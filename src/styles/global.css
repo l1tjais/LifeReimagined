@@ -303,6 +303,15 @@ input, select, textarea {
   border-radius: 99px;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* ---- Glass card primitive ---- */
 .card {
   background: var(--surface-glass);
@@ -338,6 +347,14 @@ input, select, textarea {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+  .scroll-y {
+    scrollbar-width: none;
+  }
+  .scroll-y::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
 }
 :root[data-platform='android'] .app-canvas {
   animation: none;
@@ -347,6 +364,14 @@ input, select, textarea {
   background: var(--surface-glass-strong);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+:root[data-platform='android'] .scroll-y {
+  scrollbar-width: none;
+}
+:root[data-platform='android'] .scroll-y::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Utility text */

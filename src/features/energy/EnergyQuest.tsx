@@ -7,7 +7,7 @@ import { Card, Chip, Icon, Ring, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { StaggerItem, springControl, springSoft, springBouncy } from '../../ui/motion';
 import { ENERGY_LEVELS, EnergySheet } from './EnergyLog';
-import { greeting, weekdayShort, todayISO } from '../../lib/date';
+import { weekdayShort, todayISO } from '../../lib/date';
 import { hapticTick, useIsCompact } from '../../lib/native';
 import type { ContextMode } from '../../types';
 
@@ -36,8 +36,9 @@ export function ContextCard() {
     update((d) => { d.settings.contextMode = next; });
   };
 
+  const h = new Date().getHours();
   const title = mode === 'home'
-    ? `${greeting()}, ${name}.`
+    ? (h < 12 ? 'Slow start to the day.' : h < 18 ? 'Easy afternoon reset.' : 'Ease into the evening.')
     : card.title.replace('{name}', name);
   const body = card.body.replace('{name}', name);
 

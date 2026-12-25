@@ -179,11 +179,17 @@ export function SpotlightCard({
 }
 
 // ==================== Celebration — calm canvas-confetti burst ====================
+let confettiResetTimer: number | null = null;
+
 export function Celebration({ trigger }: { trigger: number }) {
   const reduced = useReducedMotion();
 
   useEffect(() => {
     if (reduced || trigger <= 0) return;
+    if (confettiResetTimer !== null) {
+      window.clearTimeout(confettiResetTimer);
+      confettiResetTimer = null;
+    }
     const cs = getComputedStyle(document.documentElement);
     const pick = (v: string, fb: string) => {
       const val = cs.getPropertyValue(v).trim();
@@ -196,18 +202,33 @@ export function Celebration({ trigger }: { trigger: number }) {
       '#f4d9b5',
       '#9bb3ff',
     ];
-    void confetti({
+    const p = confetti({
       particleCount: 42,
       spread: 68,
       startVelocity: 26,
-      gravity: 0.72,
+      gravity: 1.05,
       decay: 0.92,
-      ticks: 180,
+      ticks: 95,
       scalar: 0.85,
       origin: { x: 0.5, y: 0.44 },
       colors,
       disableForReducedMotion: true,
     });
+    void p?.finally(() => {
+      try { confetti.reset(); } catch { /* ignore */ }
+    });
+    confettiResetTimer = window.setTimeout(() => {
+      confettiResetTimer = null;
+      try { confetti.reset(); } catch { /* ignore */ }
+    }, 2200);
+
+    return () => {
+      if (confettiResetTimer !== null) {
+        window.clearTimeout(confettiResetTimer);
+        confettiResetTimer = null;
+      }
+      try { confetti.reset(); } catch { /* ignore */ }
+    };
   }, [trigger, reduced]);
 
   return null;

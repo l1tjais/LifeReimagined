@@ -195,6 +195,21 @@ export function Shell({
   return (
     <div style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%', display: 'flex', overflowX: 'hidden' }}>
       {isDesktop && <Sidebar tab={tab} onTab={onTab} name={name} />}
+      {!isDesktop && (
+        <div
+          aria-hidden
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 'calc(12px + env(safe-area-inset-top))',
+            background: 'linear-gradient(to bottom, var(--bg) 65%, transparent)',
+            pointerEvents: 'none',
+            zIndex: 15,
+          }}
+        />
+      )}
       <main ref={mainRef} className="scroll-y" style={{ flex: 1, minWidth: 0, width: '100%', overflowX: 'hidden' }}>
         <AnimatePresenceHelper tab={tab} isDesktop={isDesktop}>{children}</AnimatePresenceHelper>
       </main>
@@ -226,7 +241,7 @@ function AnimatePresenceHelper({ tab, isDesktop, children }: { tab: TabId; isDes
           width: '100%',
           padding: isDesktop
             ? '18px 18px 110px'
-            : 'calc(10px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom))',
+            : 'calc(16px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom))',
         }}
         className="page-pad"
       >

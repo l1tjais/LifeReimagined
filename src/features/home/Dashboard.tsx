@@ -569,6 +569,7 @@ export function Dashboard({
         {/* Quick actions (horizontal scroll rail on Android/compact, grid on desktop) */}
         <StaggerItem>
           <div
+            className={compact ? 'no-scrollbar' : undefined}
             style={compact
               ? { display: 'flex', gap: 8, overflowX: 'auto', flexWrap: 'nowrap', paddingBottom: 4, WebkitOverflowScrolling: 'touch' }
               : { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}

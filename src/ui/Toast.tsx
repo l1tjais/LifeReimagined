@@ -27,6 +27,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
       <Toaster
         position="bottom-center"
         offset={96}
+        mobileOffset={{ bottom: 92, left: 16, right: 16 }}
         gap={8}
         visibleToasts={3}
         toastOptions={{
@@ -41,6 +42,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
             padding: '10px 16px',
             width: 'fit-content',
             maxWidth: 'calc(100vw - 32px)',
+            margin: '0 auto',
           },
           classNames: {
             toast: 'lr-toast',

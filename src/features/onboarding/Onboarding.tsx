@@ -15,7 +15,7 @@ import { money, uid } from '../../lib/format';
 import { PALETTES } from '../../lib/palettes';
 import { requestNotificationPermission } from '../../lib/notifications';
 import { getSavedSyncUrl, ingestTransferData, pullFromSyncHost } from '../../lib/sync';
-import { hapticSuccess, hapticTap, hapticTick, isAndroidNative, useAndroidBackButton, useIsCompact } from '../../lib/native';
+import { hapticSuccess, hapticTap, hapticTick, isAndroidNative, syncSystemBars, useAndroidBackButton, useIsCompact } from '../../lib/native';
 import { QrScannerSheet } from '../../ui/QrSync';
 import type { AppData, DayZeroBaseline, HabitKind } from '../../types';
 
@@ -445,6 +445,20 @@ export function Onboarding() {
 
   useEffect(() => { saveDraft(draft); }, [draft]);
   useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [draft.step]);
+
+  // Keep status bar icons light over the dark Step 0 Welcome screen, restore theme otherwise.
+  useEffect(() => {
+    const restore = () => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      void syncSystemBars(dark, dark ? '#11161f' : '#eef1f6');
+    };
+    if (draft.step === 0) {
+      void syncSystemBars(true, '#141a2b');
+    } else {
+      restore();
+    }
+    return () => { restore(); };
+  }, [draft.step]);
 
   // Step 0 cinematic opening sequence
   const [introReady, setIntroReady] = useState(Boolean(reduced || draft.step > 0));
@@ -1142,7 +1156,7 @@ export function Onboarding() {
             ? {
                 width: '100%', maxWidth: 'none', height: '100dvh',
                 display: 'flex', flexDirection: 'column',
-                padding: 'calc(14px + env(safe-area-inset-top)) 18px calc(14px + env(safe-area-inset-bottom))',
+                padding: 'calc(20px + env(safe-area-inset-top)) 18px calc(14px + env(safe-area-inset-bottom))',
                 position: 'relative', borderRadius: 0, border: 'none',
                 background: 'transparent', boxShadow: 'none', backdropFilter: 'none',
                 overflow: 'hidden',
@@ -1354,11 +1368,11 @@ export function Onboarding() {
 
                 <div>
                   <p className="eyebrow" style={{ marginBottom: 8 }}>Color palette</p>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 9 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9 }}>
                     {PALETTES.map((p) => {
                       const active = data.settings.accentPalette === p.id;
                       return (
-                        <SpotlightCard key={p.id} style={{ borderRadius: 'var(--r-md)' }}>
+                        <SpotlightCard key={p.id} style={{ borderRadius: 'var(--r-md)', minWidth: 0 }}>
                           <motion.button
                             type="button"
                             whileHover={{ y: -2 }}
@@ -1367,8 +1381,9 @@ export function Onboarding() {
                             onClick={() => { hapticTick(); update((d) => { d.settings.accentPalette = p.id; }); }}
                             style={{
                               width: '100%',
-                              display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left',
-                              padding: '11px 12px', borderRadius: 'var(--r-md)',
+                              display: 'flex', alignItems: 'center', gap: compactScreen ? 8 : 11, textAlign: 'left',
+                              padding: compactScreen ? '10px 10px' : '11px 12px', borderRadius: 'var(--r-md)',
+                              overflow: 'hidden',
                               background: active ? 'var(--surface-glass-strong)' : 'var(--surface-tint)',
                               border: active ? `1.5px solid ${p.accent}` : '1.5px solid transparent',
                               boxShadow: active ? 'var(--shadow-card)' : 'none',
