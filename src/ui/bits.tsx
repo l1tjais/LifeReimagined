@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { useId } from 'react';
 import type { ReactNode, CSSProperties } from 'react';
-import { springSnappy, springSoft } from './motion';
+import { springControl } from './motion';
 import {
   IconWalk, IconGlassFilled, IconMoonStars, IconStretching, IconBook, IconActivity,
   IconHeart, IconWallet, IconChefHat, IconCalendarCheck, IconScale, IconSettings,
@@ -169,7 +169,7 @@ export function Segmented<T extends string>({
             {active && (
               <motion.span
                 layoutId={`seg-${id}`}
-                transition={springSoft}
+                transition={springControl}
                 style={{
                   position: 'absolute', inset: 0, borderRadius: 'var(--r-pill)',
                   background: 'var(--accent)', boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
@@ -234,7 +234,7 @@ export function Button({
       onClick={onClick}
       whileHover={disabled ? undefined : { y: -1 }}
       whileTap={disabled ? undefined : { scale: 0.96 }}
-      transition={springSnappy}
+      transition={springControl}
       style={{ ...base, ...variants[variant], ...style }}
     >
       {children}
@@ -260,10 +260,10 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       }}
     >
       <motion.span
-        layout
-        transition={springSoft}
+        animate={{ x: checked ? 18 : 0 }}
+        transition={springControl}
         style={{
-          position: 'absolute', top: 2, left: checked ? 20 : 2,
+          position: 'absolute', top: 2, left: 2,
           width: 20, height: 20, borderRadius: '50%',
           background: checked ? 'var(--accent-contrast)' : 'var(--surface-solid)',
           boxShadow: 'var(--shadow-card)',

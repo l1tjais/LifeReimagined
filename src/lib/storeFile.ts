@@ -79,17 +79,18 @@ export function useAppData(): { data: AppData; update: (fn: (d: AppData) => void
   const ref = useRef(data);
   ref.current = data;
   const storageWarned = useRef(false);
+  const dirtyRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
 
-  const update = (fn: (d: AppData) => void) => {
-    const draft = structuredClone(ref.current);
-    fn(draft);
-    ref.current = draft;
-    setData(draft);
-  };
-
-  useEffect(() => {
+  const flushSave = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
     try {
-      localStorage.setItem(KEY, JSON.stringify(data));
+      localStorage.setItem(KEY, JSON.stringify(ref.current));
       storageWarned.current = false;
     } catch {
       if (!storageWarned.current) {
@@ -97,7 +98,41 @@ export function useAppData(): { data: AppData; update: (fn: (d: AppData) => void
         window.dispatchEvent(new CustomEvent('lr:storage-error'));
       }
     }
+  };
+
+  const update = (fn: (d: AppData) => void) => {
+    const draft = structuredClone(ref.current);
+    fn(draft);
+    ref.current = draft;
+    dirtyRef.current = true;
+    setData(draft);
+  };
+
+  useEffect(() => {
+    if (!dirtyRef.current) return;
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(flushSave, 220);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  useEffect(() => {
+    const onHide = () => { if (document.hidden) flushSave(); };
+    const onPageHide = () => flushSave();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+      flushSave();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Cross-tab sync
   useEffect(() => {

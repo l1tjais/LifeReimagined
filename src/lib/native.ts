@@ -50,17 +50,17 @@ export function hapticSuccess(): void {
 }
 
 // ==================== System bars sync ====================
-export async function syncSystemBars(dark: boolean, bgHex: string): Promise<void> {
+export async function syncSystemBars(dark: boolean, _bgHex: string): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
+    await StatusBar.setOverlaysWebView({ overlay: true });
   } catch {
     // ignore
   }
   try {
-    await StatusBar.setBackgroundColor({ color: bgHex });
+    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
   } catch {
-    // ignore (e.g. Android 15+ edge-to-edge ignores background color)
+    // ignore
   }
 }
 

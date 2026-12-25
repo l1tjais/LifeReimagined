@@ -21,7 +21,7 @@ import { useAddEffect } from '../../lib/useAddEffect';
 import { Button, Card, Chip, Icon, Ring, Sparkline, Toggle, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { Sheet } from '../../ui/Sheet';
-import { Stagger, StaggerItem, springSoft } from '../../ui/motion';
+import { Stagger, StaggerItem, springControl, springSoft } from '../../ui/motion';
 import { useToast } from '../../ui/Toast';
 import { useIsDesktop } from '../../app/Shell';
 import type { TabId } from '../../app/Shell';
@@ -202,8 +202,8 @@ export function Dashboard({
   })();
 
   return (
-    <div style={{ maxWidth: 'var(--content-max)', margin: '0 auto' }}>
-      <Stagger style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
+    <div style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--content-max)', margin: '0 auto' }}>
+      <Stagger style={{ display: 'flex', flexDirection: 'column', gap: compact ? 10 : 'var(--page-gap)' }}>
         {/* Header */}
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
@@ -334,7 +334,7 @@ export function Dashboard({
         )}
 
         {/* Hero row */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fit, minmax(290px, 1fr))', gap: compact ? 10 : 14 }}>
           {/* Interactive Health Hero */}
           <StaggerItem style={{ height: '100%' }}>
             <SpotlightCard style={{ borderRadius: 'var(--r-lg)', height: '100%' }}>
@@ -384,7 +384,7 @@ export function Dashboard({
                           key={h.id}
                           type="button"
                           whileTap={{ scale: 0.94 }}
-                          transition={springSoft}
+                          transition={springControl}
                           onClick={() => toggleHabit(h)}
                           className={streak >= 7 ? 'streak-glow' : undefined}
                           title={`${h.name}${streak >= 2 ? ` · ${streak}-day streak` : ''}`}
@@ -580,7 +580,7 @@ export function Dashboard({
                 onClick={a.fn}
                 whileHover={compact ? undefined : { y: -2 }}
                 whileTap={{ scale: 0.96 }}
-                transition={springSoft}
+                transition={springControl}
                 className="card press"
                 style={{
                   display: 'flex',
@@ -623,7 +623,7 @@ export function Dashboard({
 
         {/* Real life-remake Vitals row (Home mode) */}
         {isHome && !curtainActive && cards.vitals && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: compact ? 10 : 12 }}>
             <StatTile
               tab="life"
               onTab={onTab}
@@ -671,7 +671,7 @@ export function Dashboard({
         )}
 
         {/* Energy + Weight + Next up */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fit, minmax(290px, 1fr))', gap: compact ? 10 : 14 }}>
           {cards.energyQuest && <EnergyQuestCard />}
 
           {isHome && !curtainActive && cards.weight && (

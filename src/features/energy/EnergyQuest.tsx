@@ -5,10 +5,10 @@ import { contextCards } from '../../lib/seed';
 import { energyQuest } from '../../lib/selectors';
 import { Card, Chip, Icon, Ring, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
-import { StaggerItem, springSoft, springBouncy } from '../../ui/motion';
+import { StaggerItem, springControl, springSoft, springBouncy } from '../../ui/motion';
 import { ENERGY_LEVELS, EnergySheet } from './EnergyLog';
 import { greeting, weekdayShort, todayISO } from '../../lib/date';
-import { hapticTick } from '../../lib/native';
+import { hapticTick, useIsCompact } from '../../lib/native';
 import type { ContextMode } from '../../types';
 
 const MODE_PILLS: { id: ContextMode; label: string; icon: IconName }[] = [
@@ -25,6 +25,7 @@ const MODE_PILLS: { id: ContextMode; label: string; icon: IconName }[] = [
 
 export function ContextCard() {
   const { data, update } = useStore();
+  const compact = useIsCompact();
   const mode = data.settings.contextMode;
   const card = contextCards.find((c) => c.id === mode) ?? contextCards[0];
   const name = data.profile.name || 'friend';
@@ -47,15 +48,26 @@ export function ContextCard() {
           <div
             role="tablist"
             aria-label="Current context"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: 'var(--surface-tint)',
-              borderRadius: 'var(--r-pill)',
-              padding: 3,
-              gap: 2,
-              flexWrap: 'wrap',
-            }}
+            style={compact
+              ? {
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  width: '100%',
+                  alignItems: 'center',
+                  background: 'var(--surface-tint)',
+                  borderRadius: 'var(--r-pill)',
+                  padding: 3,
+                  gap: 2,
+                }
+              : {
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  background: 'var(--surface-tint)',
+                  borderRadius: 'var(--r-pill)',
+                  padding: 3,
+                  gap: 2,
+                  flexWrap: 'wrap',
+                }}
           >
             {MODE_PILLS.map((m) => {
               const active = m.id === mode;
@@ -71,19 +83,21 @@ export function ContextCard() {
                     position: 'relative',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 5,
-                    padding: '6px 11px',
+                    justifyContent: compact ? 'center' : undefined,
+                    gap: compact ? 4 : 5,
+                    padding: compact ? '7px 4px' : '6px 11px',
                     borderRadius: 'var(--r-pill)',
-                    fontSize: 12,
+                    fontSize: compact ? 11.5 : 12,
                     fontWeight: 500,
                     color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                     whiteSpace: 'nowrap',
+                    minWidth: 0,
                   }}
                 >
                   {active && (
                     <motion.span
                       layoutId="ctx-mode-pill"
-                      transition={springSoft}
+                      transition={springControl}
                       style={{
                         position: 'absolute',
                         inset: 0,

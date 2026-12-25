@@ -28,7 +28,7 @@ import { useAutomations } from './features/automations/Automations';
 import { useNotifications } from './lib/notifications';
 import { isPhotoRef, savePhoto, toPhotoRef } from './lib/photoStore';
 import { ingestTransferData } from './lib/sync';
-import { syncSystemBars, useAndroidBackButton } from './lib/native';
+import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/native';
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
 import { daypart } from './lib/date';
 
@@ -178,6 +178,11 @@ function Main() {
     if (tab !== 'home') { setTab('home'); return true; }
     return false;
   }, data.settings.onboarded);
+
+  // Tag platform for mobile-tuned GPU styles (avoids expensive WebView blur-over-aurora).
+  useEffect(() => {
+    document.documentElement.setAttribute('data-platform', isAndroidNative() ? 'android' : 'web');
+  }, []);
 
   // Confirm Android OTA bundle booted cleanly so CapacitorUpdater never rolls back.
   useEffect(() => {
