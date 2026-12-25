@@ -1,4 +1,4 @@
-export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.2.2';
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.2.3';
 
 // Bump this integer only when adding/changing native Android plugins or manifest permissions.
 export const NATIVE_SCHEMA = 2;

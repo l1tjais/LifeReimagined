@@ -126,7 +126,8 @@ jobs:
             TAG="v${VERSION}"
           fi
           SCHEMA=$(grep -oE 'NATIVE_SCHEMA\s*=\s*[0-9]+' src/lib/version.ts | grep -oE '[0-9]+' || echo 1)
-          NOTES="Automated release for Windows & Android.\n\n<!-- native-schema: ${SCHEMA} -->"
+          OTA_SHA=$(sha256sum artifacts/web-bundle.zip | awk '{print $1}')
+          NOTES="Automated release for Windows & Android.\n\n<!-- native-schema: ${SCHEMA} -->\n<!-- ota-sha256: ${OTA_SHA} -->"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
           else

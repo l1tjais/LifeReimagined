@@ -819,12 +819,12 @@ function UpdatesCard() {
       }
       return;
     }
-    if (android && latest?.otaZipUrl && !latest.requiresFullApk) {
+    if (android && latest?.otaZipUrl && latest?.otaChecksum && !latest.requiresFullApk) {
       setProgress(0);
       setStatus('downloading');
       try {
         toast('Downloading instant update…');
-        await applyAndroidOtaUpdate(latest.otaZipUrl, latest.latestVersion, setProgress);
+        await applyAndroidOtaUpdate(latest.otaZipUrl, latest.latestVersion, latest.otaChecksum, setProgress);
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Instant update failed');
         setStatus('error');
@@ -863,7 +863,7 @@ function UpdatesCard() {
         )}
 
         {status === 'error' && errorMsg && (
-          <p style={{ fontSize: 12.5, color: 'var(--bad)', marginBottom: 12 }}>
+          <p style={{ fontSize: 12.5, color: 'var(--bad)', marginBottom: 12, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
             {errorMsg}
           </p>
         )}
@@ -872,7 +872,7 @@ function UpdatesCard() {
           <div style={{ background: 'var(--accent-soft)', borderRadius: 'var(--r-md)', padding: 12, marginBottom: 12 }}>
             <p style={{ fontSize: 13.5, fontWeight: 500 }}>Version v{availableVersion} is available</p>
             {latest?.notes && !usingElectronLive && (
-              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                 {latest.notes.replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 240)}
               </p>
             )}
@@ -907,7 +907,7 @@ function UpdatesCard() {
               <Button onClick={() => { void handleDownload(); }}>
                 <Icon name="Download" size={14} /> Download update
               </Button>
-            ) : android && latest?.otaZipUrl && !latest.requiresFullApk ? (
+            ) : android && latest?.otaZipUrl && latest?.otaChecksum && !latest.requiresFullApk ? (
               <>
                 <Button onClick={() => { void handleDownload(); }}>
                   <Icon name="Sparkles" size={14} /> Install instant update

@@ -9,6 +9,7 @@ export interface UpdateCheckResult {
   notes: string;
   releaseUrl: string;
   otaZipUrl?: string;
+  otaChecksum?: string;
   apkUrl?: string;
   exeUrl?: string;
   requiresFullApk: boolean;
@@ -43,6 +44,7 @@ export function notifyOtaReady(): void {
 interface GitHubAsset {
   name?: string;
   browser_download_url?: string;
+  digest?: string;
 }
 
 interface GitHubRelease {
@@ -81,18 +83,24 @@ export async function checkForGitHubUpdate(): Promise<UpdateCheckResult> {
     : GITHUB_RELEASES_URL;
   const assets = Array.isArray(release.assets) ? release.assets : [];
 
-  const findAsset = (pred: (name: string) => boolean): string | undefined => {
-    const match = assets.find((a) => typeof a.name === 'string' && typeof a.browser_download_url === 'string' && pred(a.name.toLowerCase()));
-    return match?.browser_download_url;
-  };
+  const findAssetObj = (pred: (name: string) => boolean): GitHubAsset | undefined =>
+    assets.find((a) => typeof a.name === 'string' && typeof a.browser_download_url === 'string' && pred(a.name.toLowerCase()));
 
-  const otaZipUrl = findAsset((n) => n === 'web-bundle.zip' || (n.includes('bundle') && n.endsWith('.zip')));
-  const apkUrl = findAsset((n) => n.endsWith('.apk'));
-  const exeUrl = findAsset((n) => n.endsWith('.exe'));
+  const otaAsset = findAssetObj((n) => n === 'web-bundle.zip' || (n.includes('bundle') && n.endsWith('.zip')));
+  const otaZipUrl = otaAsset?.browser_download_url;
+  const rawDigest = typeof otaAsset?.digest === 'string' ? otaAsset.digest.trim().replace(/^sha256:/i, '').toLowerCase() : '';
+  const notesShaMatch = notes.match(/<!--\s*ota-sha256:\s*([a-f0-9]{64})\s*-->/i);
+  const otaChecksum = /^[a-f0-9]{64}$/.test(rawDigest)
+    ? rawDigest
+    : notesShaMatch
+      ? notesShaMatch[1].toLowerCase()
+      : undefined;
+  const apkUrl = findAssetObj((n) => n.endsWith('.apk'))?.browser_download_url;
+  const exeUrl = findAssetObj((n) => n.endsWith('.exe'))?.browser_download_url;
 
   const schemaMatch = notes.match(/<!--\s*native-schema:\s*(\d+)\s*-->/i);
   const releaseSchema = schemaMatch ? parseInt(schemaMatch[1], 10) : 1;
-  const requiresFullApk = releaseSchema > NATIVE_SCHEMA || !otaZipUrl;
+  const requiresFullApk = releaseSchema > NATIVE_SCHEMA || !otaZipUrl || !otaChecksum;
 
   return {
     currentVersion: APP_VERSION,
@@ -101,6 +109,7 @@ export async function checkForGitHubUpdate(): Promise<UpdateCheckResult> {
     notes,
     releaseUrl,
     otaZipUrl,
+    otaChecksum,
     apkUrl,
     exeUrl,
     requiresFullApk,
@@ -110,6 +119,7 @@ export async function checkForGitHubUpdate(): Promise<UpdateCheckResult> {
 export async function applyAndroidOtaUpdate(
   zipUrl: string,
   version: string,
+  checksum: string,
   onProgress?: (percent: number) => void,
 ): Promise<void> {
   let listenerHandle: { remove: () => Promise<void> } | null = null;
@@ -122,6 +132,7 @@ export async function applyAndroidOtaUpdate(
     const bundle = await CapacitorUpdater.download({
       url: zipUrl,
       version: cleanVersion(version),
+      checksum,
     });
     onProgress?.(100);
     await CapacitorUpdater.set(bundle);
