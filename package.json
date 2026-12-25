@@ -1,0 +1,82 @@
+{
+  "name": "lifereimagined",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "android:build": "vite build --base=./ && npx cap sync android && cd android && .\\gradlew.bat assembleDebug",
+    "desktop:build": "vite build && electron-builder --win nsis portable",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/status-bar": "^9.0.3",
+    "@capgo/capacitor-updater": "^9.1.9",
+    "@number-flow/react": "^0.6.2",
+    "@radix-ui/react-popover": "^1.4.1",
+    "@radix-ui/react-select": "^2.5.1",
+    "@radix-ui/react-slider": "^1.7.1",
+    "@radix-ui/react-tooltip": "^1.5.1",
+    "@tabler/icons-react": "^3.59.0",
+    "canvas-confetti": "^1.9.4",
+    "electron-updater": "^6.8.11",
+    "framer-motion": "^15.0.3",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-day-picker": "^10.0.3",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "sonner": "^2.0.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "agentation": "^3.1.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "build": {
+    "appId": "com.lifereimagined.app",
+    "productName": "LifeReimagined",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "artifactName": "LifeReimagined-Setup-${version}.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "l1tjais",
+        "repo": "LifeReimagined"
+      }
+    ]
+  }
+}

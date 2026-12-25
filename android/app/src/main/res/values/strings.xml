@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LifeReimagined</string>
+    <string name="title_activity_main">LifeReimagined</string>
+    <string name="package_name">com.lifereimagined.app</string>
+    <string name="custom_url_scheme">com.lifereimagined.app</string>
+</resources>

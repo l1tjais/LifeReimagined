@@ -1,0 +1,332 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { motion, MotionConfig } from 'framer-motion';
+import { Shell, useIsDesktop } from './app/Shell';
+import type { TabId } from './app/Shell';
+import { useAppData } from './lib/storeFile';
+import { StoreContext, useStore } from './lib/store';
+import { UIContext } from './lib/ui';
+import { ToastHost, useToast } from './ui/Toast';
+import { TooltipProvider } from './ui/Tooltip';
+import { AddMenu } from './ui/AddMenu';
+import type { AddTarget } from './ui/AddMenu';
+import { Dashboard } from './features/home/Dashboard';
+import { Health } from './features/health/Health';
+import { Money } from './features/money/Money';
+import { Meals } from './features/meals/Meals';
+import { Plans } from './features/plans/Plans';
+import { Life } from './features/life/Life';
+import { Settings } from './features/settings/Settings';
+import { Icon } from './ui/bits';
+import { springBouncy } from './ui/motion';
+import { Palette } from './ui/Palette';
+import { Onboarding } from './features/onboarding/Onboarding';
+import { LaunchSplash } from './features/onboarding/LaunchSplash';
+import { Tour } from './features/onboarding/Tour';
+import { WindDownGuard } from './features/onboarding/WindDownGuard';
+import { Interceptor, useInterceptor } from './features/interceptor/AntiBrowser';
+import { useAutomations } from './features/automations/Automations';
+import { useNotifications } from './lib/notifications';
+import { isPhotoRef, savePhoto, toPhotoRef } from './lib/photoStore';
+import { ingestTransferData } from './lib/sync';
+import { syncSystemBars, useAndroidBackButton } from './lib/native';
+import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
+import { daypart } from './lib/date';
+
+const CANVAS_BG = {
+  light: { morning: '#f6f1ea', afternoon: '#f3f2ef', night: '#ecedf4' },
+  dark: { morning: '#15141e', afternoon: '#111622', night: '#0d101b' },
+} as const;
+
+function useTheme(
+  theme: 'system' | 'light' | 'dark',
+  accentPalette: string,
+  immersive: boolean,
+  layoutDensity: 'comfortable' | 'compact',
+  contentWidth: 'centered' | 'full',
+  reducedMotion: boolean,
+) {
+  useEffect(() => {
+    const root = document.documentElement;
+
+    const isDark = () =>
+      theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+    const apply = () => {
+      const dark = isDark();
+      root.setAttribute('data-theme', dark ? 'dark' : 'light');
+      root.setAttribute('data-palette', accentPalette || 'horizon');
+
+      // Layout & motion controls from Settings
+      root.setAttribute('data-density', layoutDensity);
+      root.setAttribute('data-width', contentWidth);
+      root.setAttribute('data-reduced-motion', String(reducedMotion));
+
+      // Time-of-day tint only when Immersive Mode is on — otherwise the
+      // calm, neutral canvas is the baseline (:root has no data-daypart).
+      if (immersive) root.setAttribute('data-daypart', daypart());
+      else root.removeAttribute('data-daypart');
+
+      const dp = immersive ? daypart() : 'afternoon';
+      const bgHex = CANVAS_BG[dark ? 'dark' : 'light'][dp];
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', bgHex);
+      }
+      void syncSystemBars(dark, bgHex);
+    };
+
+    apply();
+
+    // Re-check the clock so the canvas drifts as morning→afternoon→night.
+    const tick = window.setInterval(apply, 60_000);
+    // Catch up immediately when the tab/window is brought back.
+    const onVis = () => { if (!document.hidden) apply(); };
+    document.addEventListener('visibilitychange', onVis);
+
+    let mq: MediaQueryList | undefined;
+    if (theme === 'system') {
+      mq = window.matchMedia('(prefers-color-scheme: dark)');
+      mq.addEventListener('change', apply);
+    }
+    return () => {
+      window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', onVis);
+      mq?.removeEventListener('change', apply);
+    };
+  }, [theme, accentPalette, immersive, layoutDensity, contentWidth, reducedMotion]);
+}
+
+function FloatingAdd({ onClick }: { onClick: () => void }) {
+  return (
+    <motion.button
+      onClick={onClick}
+      whileHover={{ scale: 1.06, rotate: 90 }}
+      whileTap={{ scale: 0.92 }}
+      transition={springBouncy}
+      aria-label="Add"
+      style={{
+        width: 42, height: 42, borderRadius: 'var(--r-pill)',
+        background: 'var(--hero-grad)', color: '#fff',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        boxShadow: 'var(--shadow-lift)',
+      }}
+    >
+      <Icon name="Plus" size={20} style={{ color: 'var(--hero-glow)' }} />
+    </motion.button>
+  );
+}
+
+const DevAgentation = import.meta.env.DEV
+  ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation })))
+  : null;
+
+function StorageWatcher() {
+  const toast = useToast();
+  useEffect(() => {
+    const h = () => {
+      toast("Storage is full — changes couldn't be saved. Export a backup or remove old photos.");
+    };
+    window.addEventListener('lr:storage-error', h);
+    return () => window.removeEventListener('lr:storage-error', h);
+  }, [toast]);
+  return null;
+}
+
+export default function App() {
+  const { data, update } = useAppData();
+  useTheme(
+    data.settings.theme,
+    data.settings.accentPalette,
+    data.settings.immersiveMode,
+    data.settings.layoutDensity,
+    data.settings.contentWidth,
+    data.settings.reducedMotion,
+  );
+
+  return (
+    <StoreContext.Provider value={{ data, update }}>
+      <MotionConfig reducedMotion={data.settings.reducedMotion ? 'always' : 'never'}>
+        <Main />
+      </MotionConfig>
+    </StoreContext.Provider>
+  );
+}
+
+// Everything that reads the store through context lives below the provider —
+// including the interceptor and automations, which run app-wide.
+function Main() {
+  const { data, update } = useStore();
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const toast = useToast();
+  const [tab, setTab] = useState<TabId>('home');
+  const [addOpen, setAddOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const isDesktop = useIsDesktop();
+
+  // Anti-browser interceptor: armed app-wide, renders above everything.
+  const interceptor = useInterceptor();
+  // Quiet automations: rollover, shopping digest, win celebrations.
+  useAutomations();
+  // Local / desktop gentle notifications (off by default).
+  useNotifications();
+
+  // Android hardware Back button post-onboarding: close overlays or return to Today.
+  useAndroidBackButton(() => {
+    if (paletteOpen) { setPaletteOpen(false); return true; }
+    if (addOpen) { setAddOpen(false); return true; }
+    if (tab !== 'home') { setTab('home'); return true; }
+    return false;
+  }, data.settings.onboarded);
+
+  // Confirm Android OTA bundle booted cleanly so CapacitorUpdater never rolls back.
+  useEffect(() => {
+    notifyOtaReady();
+  }, []);
+
+  // Quiet background update check once per session after startup.
+  useEffect(() => {
+    if (!data.settings.onboarded) return;
+    try {
+      if (sessionStorage.getItem('lr-update-checked') === '1') return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try { sessionStorage.setItem('lr-update-checked', '1'); } catch { /* ignore */ }
+      void checkForGitHubUpdate()
+        .then((res) => {
+          if (res.hasUpdate) {
+            toast(`LifeReimagined v${res.latestVersion} is ready`, () => setTab('settings'), 'Update');
+          }
+        })
+        .catch(() => { /* silent when offline */ });
+    }, 5000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.settings.onboarded]);
+
+  // Migrate any inline base64 progress photos into IndexedDB once.
+  useEffect(() => {
+    const inline = data.weighIns.filter((w) => w.photo && w.photo.startsWith('data:') && !isPhotoRef(w.photo));
+    if (inline.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      await Promise.all(inline.map((w) => savePhoto(w.id, w.photo!)));
+      if (cancelled) return;
+      const migratedIds = new Set(inline.map((w) => w.id));
+      update((d) => {
+        for (const w of d.weighIns) {
+          if (migratedIds.has(w.id) && w.photo && w.photo.startsWith('data:')) {
+            w.photo = toPhotoRef(w.id);
+          }
+        }
+      });
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.weighIns]);
+
+  const handlePick = (t: AddTarget) => {
+    setAddOpen(false);
+    const map: Record<AddTarget, TabId> = { expense: 'money', task: 'plans', weigh: 'health', meal: 'meals', habit: 'health', energy: 'home' };
+    setTab(map[t]);
+    // small delay so the page mounts, then trigger its add — screens read this via a custom event
+    setTimeout(() => window.dispatchEvent(new CustomEvent('lr:add', { detail: t })), 260);
+  };
+
+  const openAdd = (t?: AddTarget) => {
+    if (t) handlePick(t);
+    else setAddOpen(true);
+  };
+
+  // Ctrl+K / Cmd+K palette + "/" quick add shortcuts
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  // Desktop shell: global quick-capture hotkey (Ctrl+Shift+L) + incoming Wi-Fi sync push
+  useEffect(() => {
+    type Shell = {
+      onQuickCapture?: (cb: () => void) => () => void;
+      onSyncReceived?: (cb: (json: string) => void) => () => void;
+    };
+    const shell = (window as unknown as { lrShell?: Shell }).lrShell;
+    const offQuick = shell?.onQuickCapture?.(() => setPaletteOpen(true));
+    const offSync = shell?.onSyncReceived?.((json) => {
+      void (async () => {
+        try {
+          const parsed = JSON.parse(json) as unknown;
+          const clean = await ingestTransferData(parsed);
+          const backup = structuredClone(dataRef.current);
+          update((d) => { Object.assign(d, clean); });
+          toast('Synced from phone', () => { update((d) => { Object.assign(d, backup); }); });
+        } catch {
+          toast('Received invalid sync payload');
+        }
+      })();
+    });
+    return () => {
+      offQuick?.();
+      offSync?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const screens: Record<TabId, React.ReactNode> = {
+    home: <Dashboard onTab={setTab} onOpenPalette={() => setPaletteOpen(true)} />,
+    health: <Health />,
+    money: <Money />,
+    meals: <Meals />,
+    plans: <Plans />,
+    life: <Life />,
+    settings: <Settings />,
+  };
+
+  return (
+    <UIContext.Provider value={{ openAdd, navigate: setTab }}>
+      <TooltipProvider delayDuration={300}>
+      <ToastHost>
+        <StorageWatcher />
+        <div className="app-canvas" />
+        <Shell tab={tab} onTab={setTab} name={data.profile.name} fab={isDesktop ? undefined : <FloatingAdd onClick={() => setAddOpen((v) => !v)} />}>
+          {screens[tab]}
+        </Shell>
+
+        {/* Desktop floating add */}
+        {isDesktop && (
+          <div style={{ position: 'fixed', right: 26, bottom: 26, zIndex: 30 }}>
+            <FloatingAdd onClick={() => setAddOpen((v) => !v)} />
+          </div>
+        )}
+        <AddMenu open={addOpen} onPick={handlePick} onClose={() => setAddOpen(false)} />
+        <Palette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onNavigate={setTab}
+          onQuickAdd={handlePick}
+        />
+        {data.settings.onboarded && data.settings.guardEnabled && <WindDownGuard sunset={data.settings.sunsetTime} />}
+        {data.settings.onboarded && !data.settings.tourSeen && <Tour />}
+        {interceptor.target !== null && (
+          <Interceptor target={interceptor.target} onClose={interceptor.close} />
+        )}
+        {data.settings.onboarded && <LaunchSplash />}
+        {!data.settings.onboarded && <Onboarding />}
+        {DevAgentation && (
+          <Suspense fallback={null}>
+            <DevAgentation endpoint="http://localhost:4747" />
+          </Suspense>
+        )}
+      </ToastHost>
+      </TooltipProvider>
+    </UIContext.Provider>
+  );
+}

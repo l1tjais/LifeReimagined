@@ -1,0 +1,355 @@
+import type { AppData } from '../types';
+import { addDays, daysInMonth, todayISO, lastNDays } from './date';
+
+export const habitsToday = (d: AppData) => d.habits.filter((h) => !h.archived);
+
+export const checkedOn = (d: AppData, habitId: string, date: string) =>
+  d.checks.some((c) => c.habitId === habitId && c.date === date);
+
+export const doneCountToday = (d: AppData) =>
+  habitsToday(d).filter((h) => checkedOn(d, h.id, todayISO())).length;
+
+// Week completion across all active habits (last 7 days)
+export const weekCompletion = (d: AppData): number => {
+  const habits = habitsToday(d);
+  if (!habits.length) return 0;
+  const days = lastNDays(7);
+  let total = 0;
+  for (const h of habits) for (const day of days) if (checkedOn(d, h.id, day)) total += 1;
+  return total / (habits.length * 7);
+};
+
+// Streak for a habit (consecutive days up to today, today optional)
+export const habitStreak = (d: AppData, habitId: string): number => {
+  let streak = 0;
+  let day = todayISO();
+  if (!checkedOn(d, habitId, day)) day = addDays(day, -1); // allow today not yet done
+  while (checkedOn(d, habitId, day)) {
+    streak += 1;
+    day = addDays(day, -1);
+  }
+  return streak;
+};
+
+// ---- Money ----
+export const txThisMonth = (d: AppData) => {
+  const month = todayISO().slice(0, 7);
+  return d.transactions.filter((t) => t.date.slice(0, 7) === month);
+};
+
+export const spentInCategory = (d: AppData, category: string): number => {
+  return txThisMonth(d)
+    .filter((t) => t.category === category && t.amountCents < 0)
+    .reduce((s, t) => s + Math.abs(t.amountCents), 0);
+};
+
+export const totalSpentThisMonth = (d: AppData): number =>
+  txThisMonth(d).filter((t) => t.amountCents < 0).reduce((s, t) => s + Math.abs(t.amountCents), 0);
+
+export const totalIncomeThisMonth = (d: AppData): number =>
+  txThisMonth(d).filter((t) => t.amountCents > 0).reduce((s, t) => s + t.amountCents, 0);
+
+// Days left in the current calendar month, counting today (1 on the last day).
+export const daysLeftInMonth = (): number => {
+  const t = todayISO();
+  return Math.max(1, daysInMonth(t) - Number(t.slice(8, 10)) + 1);
+};
+
+// Days until next payday (useful for display; budgets themselves are monthly).
+export const daysToPayday = (d: AppData): number => {
+  const today = Number(todayISO().slice(8, 10));
+  const pd = d.profile.payday;
+  const dim = daysInMonth(todayISO());
+  if (pd <= today) return dim - today + pd;
+  return pd - today;
+};
+
+export const budgetTotals = (d: AppData) => {
+  const limit = d.budgets.reduce((s, b) => s + b.limitCents, 0);
+  const spent = d.budgets.reduce((s, b) => s + spentInCategory(d, b.category), 0);
+  return { limit, spent, remaining: limit - spent };
+};
+
+export const monthlySafeSummary = (
+  d: AppData,
+): { source: 'budgets' | 'income' | 'unset'; limit: number; spent: number; remaining: number; dailySafe: number } => {
+  const days = daysLeftInMonth();
+  const bt = budgetTotals(d);
+  if (d.budgets.length > 0 && bt.limit > 0) {
+    return {
+      source: 'budgets',
+      limit: bt.limit,
+      spent: bt.spent,
+      remaining: bt.remaining,
+      dailySafe: Math.max(0, Math.round(bt.remaining / days)),
+    };
+  }
+  if (d.profile.monthlyIncomeCents > 0) {
+    const fixedCents = d.fixedBills.reduce((s, b) => s + Math.max(0, b.amountCents), 0);
+    const limit = Math.max(0, d.profile.monthlyIncomeCents - fixedCents);
+    const spent = totalSpentThisMonth(d);
+    const remaining = limit - spent;
+    return {
+      source: 'income',
+      limit,
+      spent,
+      remaining,
+      dailySafe: Math.max(0, Math.round(remaining / days)),
+    };
+  }
+  return { source: 'unset', limit: 0, spent: 0, remaining: 0, dailySafe: 0 };
+};
+
+export const safeToSpend = (d: AppData): number => {
+  const summary = monthlySafeSummary(d);
+  return Math.round(summary.remaining / daysLeftInMonth());
+};
+
+export const upcomingBills = (
+  d: AppData,
+  windowDays = 5,
+): Array<{ id: string; name: string; amountCents: number; dayOfMonth: number; daysUntil: number }> => {
+  const t = todayISO();
+  const todayDay = Number(t.slice(8, 10));
+  const dim = daysInMonth(t);
+  return d.fixedBills
+    .filter((b) => typeof b.dayOfMonth === 'number' && b.dayOfMonth >= 1 && b.dayOfMonth <= 28)
+    .map((b) => {
+      const dom = b.dayOfMonth!;
+      const daysUntil = dom >= todayDay ? dom - todayDay : dim - todayDay + dom;
+      return { id: b.id, name: b.name, amountCents: b.amountCents, dayOfMonth: dom, daysUntil };
+    })
+    .filter((b) => b.daysUntil <= windowDays)
+    .sort((a, b) => a.daysUntil - b.daysUntil || b.amountCents - a.amountCents);
+};
+
+export const daysSinceStart = (d: AppData): number | null => {
+  const created = d.baseline?.createdAt;
+  if (!created || !/^\d{4}-\d{2}-\d{2}$/.test(created)) return null;
+  const [cy, cm, cd] = created.split('-').map(Number);
+  const t = todayISO();
+  const [ty, tm, td] = t.split('-').map(Number);
+  const startUtc = Date.UTC(cy, cm - 1, cd);
+  const todayUtc = Date.UTC(ty, tm - 1, td);
+  const diffDays = Math.floor((todayUtc - startUtc) / 86400000);
+  return Math.max(1, diffDays + 1);
+};
+
+// ---- Weight ----
+export const latestWeight = (d: AppData): number | null => {
+  if (!d.weighIns.length) return null;
+  const sorted = [...d.weighIns].sort((a, b) => a.date.localeCompare(b.date));
+  return sorted[sorted.length - 1].kg;
+};
+
+export const weightDelta30 = (d: AppData): number => {
+  const sorted = [...d.weighIns].sort((a, b) => a.date.localeCompare(b.date));
+  if (sorted.length < 2) return 0;
+  const cutoff = addDays(todayISO(), -30);
+  const recent = sorted.filter((w) => w.date >= cutoff);
+  const first = recent[0] ?? sorted[0];
+  const last = sorted[sorted.length - 1];
+  return last.kg - first.kg;
+};
+
+export const weightSeries = (d: AppData, days: number) => {
+  const cutoff = addDays(todayISO(), -days);
+  return [...d.weighIns]
+    .filter((w) => w.date >= cutoff)
+    .sort((a, b) => a.date.localeCompare(b.date));
+};
+
+// ---- Meals ----
+// "Chicken thighs 4" -> "Chicken thighs"; "Peanut butter 2 tbsp" -> "Peanut butter";
+// "Black pepper" stays "Black pepper"; "Salmon fillet 2" -> "Salmon fillet".
+const QTY_UNITS = new Set([
+  'g', 'gr', 'kg', 'mg', 'ml', 'l', 'cl', 'dl', 'oz', 'lb', 'lbs',
+  'tbsp', 'tbs', 'tsp', 'cup', 'cups', 'glass', 'glasses',
+  'clove', 'cloves', 'slice', 'slices', 'head', 'heads', 'piece', 'pieces', 'pcs', 'pc',
+  'can', 'cans', 'pack', 'packs', 'bunch', 'bunches', 'handful', 'handfuls', 'pinch', 'pinches',
+  'sprig', 'sprigs', 'stick', 'sticks', 'fillet', 'fillets', 'sheet', 'sheets',
+  'large', 'medium', 'small', 'whole', 'half',
+]);
+const TRAILING_QUALIFIERS = new Set(['drizzle', 'dash', 'splash', 'pinch', 'knob']);
+const QTY_NUMBER = /^\d+([.,/]\d+)?$/;
+const QTY_ATTACHED = /^\d+([.,/]\d+)?(g|gr|kg|mg|ml|l|cl|dl|oz|lb|lbs|tbsp|tbs|tsp|pcs|pc)$/i;
+
+const cleanToken = (w: string): string => w.toLowerCase().replace(/[().]/g, '');
+
+export const ingredientName = (ing: string): string => {
+  const words = ing.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return ing.trim();
+  const out = [...words];
+  if (out.length > 2 && cleanToken(out[out.length - 2]) === 'to' && cleanToken(out[out.length - 1]) === 'taste') {
+    out.pop();
+    out.pop();
+  }
+  while (out.length > 1) {
+    const last = cleanToken(out[out.length - 1]);
+    const prev = cleanToken(out[out.length - 2]);
+    if (QTY_ATTACHED.test(last) || QTY_NUMBER.test(last)) {
+      out.pop();
+    } else if (out.length > 2 && QTY_UNITS.has(last) && (QTY_NUMBER.test(prev) || QTY_ATTACHED.test(prev))) {
+      out.pop();
+      out.pop();
+    } else if (TRAILING_QUALIFIERS.has(last)) {
+      out.pop();
+    } else {
+      break;
+    }
+  }
+  // Something like "2 eggs" would leave only the number — keep the original then.
+  if (out.length === 0 || out.every((w) => QTY_NUMBER.test(cleanToken(w)))) return ing.trim();
+  return out.join(' ');
+};
+
+export const mealsToday = (d: AppData) =>
+  d.mealPlan.filter((m) => m.date === todayISO());
+
+export const recipeById = (d: AppData, id: string) => d.recipes.find((r) => r.id === id);
+
+export const kcalToday = (d: AppData): number =>
+  mealsToday(d).reduce((s, m) => s + (recipeById(d, m.recipeId)?.kcal ?? 0), 0);
+
+export const proteinToday = (d: AppData): number =>
+  mealsToday(d).reduce((s, m) => s + (recipeById(d, m.recipeId)?.protein ?? 0), 0);
+
+// ---- Tasks ----
+export const tasksToday = (d: AppData) =>
+  d.tasks.filter((t) => t.date === todayISO() && !t.done);
+
+// ---- Energy ----
+// Average energy level per day over the last `days` days (oldest → newest).
+// Returns one point per day, in order; `level` is the mean of that day's
+// entries rounded to one decimal, or null when nothing was logged that day.
+export const energySeries = (
+  d: AppData,
+  days = 7,
+): { date: string; level: number | null }[] => {
+  const byDate = new Map<string, number[]>();
+  for (const e of d.energy) {
+    const arr = byDate.get(e.date);
+    if (arr) arr.push(e.level);
+    else byDate.set(e.date, [e.level]);
+  }
+  return lastNDays(days).map((date) => {
+    const vals = byDate.get(date);
+    if (!vals || !vals.length) return { date, level: null };
+    const avg = vals.reduce((s, v) => s + v, 0) / vals.length;
+    return { date, level: Math.round(avg * 10) / 10 };
+  });
+};
+
+export const energyToday = (d: AppData): number | null => {
+  const t = todayISO();
+  const vals = d.energy.filter((e) => e.date === t).map((e) => e.level);
+  if (!vals.length) return null;
+  return Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 10) / 10;
+};
+
+export const latestEnergy = (d: AppData): { level: number; date: string } | null => {
+  if (!d.energy.length) return null;
+  const sorted = [...d.energy].sort((a, b) => a.date.localeCompare(b.date));
+  const last = sorted[sorted.length - 1];
+  return { level: last.level, date: last.date };
+};
+
+export const tasksUpcoming = (d: AppData) =>
+  d.tasks
+    .filter((t) => !t.done && t.date && t.date > todayISO())
+    .sort((a, b) => (a.date! + (a.time ?? '')).localeCompare(b.date! + (b.time ?? '')));
+
+// ---- Anti-browser pauses ----
+export const pausesOn = (d: AppData, date: string): number =>
+  d.pauses.filter((p) => p.date === date).length;
+
+export const pausesToday = (d: AppData): number => pausesOn(d, todayISO());
+
+export const pausesLast7 = (d: AppData): number => {
+  const days = lastNDays(7);
+  return d.pauses.filter((p) => days.includes(p.date)).length;
+};
+
+// ---- Daily Energy quest ----
+// Turns the passive 7-day energy chart into a small, winnable daily goal:
+// log once, clear your "energy bar". Streaks reward consistency, not intensity.
+export interface EnergyQuest {
+  today: number | null;
+  goal: number;
+  met: boolean;
+  logged: number; // days logged in the last 7
+  streak: number; // consecutive days (back from today/yesterday) that met the goal
+  series: { date: string; level: number | null }[];
+}
+
+export const energyQuest = (d: AppData): EnergyQuest => {
+  const goal = d.settings.energyGoal;
+  const series = energySeries(d, 7);
+  const today = energyToday(d);
+  const logged = series.filter((p) => p.level !== null).length;
+
+  // Average energy per day across all history (same rule as energyToday/energySeries).
+  const acc = new Map<string, { sum: number; n: number }>();
+  for (const e of d.energy) {
+    const a = acc.get(e.date);
+    if (a) { a.sum += e.level; a.n += 1; } else acc.set(e.date, { sum: e.level, n: 1 });
+  }
+  const avgOn = (day: string): number | null => {
+    const a = acc.get(day);
+    return a ? Math.round((a.sum / a.n) * 10) / 10 : null;
+  };
+
+  // Consecutive goal-meeting days back from today (today optional until logged) — no cap.
+  let streak = 0;
+  let day = todayISO();
+  if (avgOn(day) === null) day = addDays(day, -1);
+  for (let i = 0; i < 3660; i += 1) {
+    const avg = avgOn(day);
+    if (avg === null || avg < goal) break;
+    streak += 1;
+    day = addDays(day, -1);
+  }
+
+  return { today, goal, met: today !== null && today >= goal, logged, streak, series };
+};
+
+// ---- No-spend day streak ----
+export interface NoSpendSummary {
+  streak: number;
+  noSpendToday: boolean;
+  daysLast7: { date: string; spentCents: number }[];
+  countLast7: number;
+}
+
+export const noSpendSummary = (d: AppData): NoSpendSummary => {
+  const spentByDate = new Map<string, number>();
+  let earliestExpense: string | null = null;
+  for (const t of d.transactions) {
+    if (t.amountCents >= 0) continue;
+    spentByDate.set(t.date, (spentByDate.get(t.date) ?? 0) + Math.abs(t.amountCents));
+    if (earliestExpense === null || t.date < earliestExpense) earliestExpense = t.date;
+  }
+
+  const today = todayISO();
+  const daysLast7 = lastNDays(7).map((date) => ({
+    date,
+    spentCents: spentByDate.get(date) ?? 0,
+  }));
+  const countLast7 = daysLast7.filter((x) => x.spentCents === 0).length;
+  const noSpendToday = (spentByDate.get(today) ?? 0) === 0;
+
+  // Brand-new account with no recorded expenses shouldn't report a fake 365-day streak.
+  if (earliestExpense === null) {
+    return { streak: 0, noSpendToday: true, daysLast7, countLast7 };
+  }
+
+  let streak = 0;
+  let day = today;
+  for (let i = 0; i < 365; i += 1) {
+    if ((spentByDate.get(day) ?? 0) > 0) break;
+    streak += 1;
+    if (day <= earliestExpense) break;
+    day = addDays(day, -1);
+  }
+  return { streak, noSpendToday, daysLast7, countLast7 };
+};

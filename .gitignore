@@ -1,0 +1,25 @@
+# Dependencies & build output
+node_modules/
+dist/
+release/
+*.tsbuildinfo
+
+# Local assistant/workspace metadata
+.claude/
+
+# Environment & secrets
+.env
+.env.*
+*.local
+
+# Android signing keys & local SDK config (NEVER commit)
+*.jks
+*.keystore
+*.p12
+android/app/release.keystore
+android/local.properties
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,151 @@
+import { useMemo } from 'react';
+import {
+  Bar,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { useStore } from '../../lib/store';
+import { lastNDays, prettyDate, weekdayShort } from '../../lib/date';
+import { Card, Chip } from '../../ui/bits';
+
+interface GlanceDatum {
+  date: string;
+  label: string;
+  outdoor: number;
+  outdoorNorm: number;
+  energy: number | null;
+  energyNorm: number | null;
+  screen: number | null;
+  screenNorm: number | null;
+}
+
+function GlanceTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: GlanceDatum }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const d = payload[0].payload;
+  return (
+    <div
+      className="card-solid"
+      style={{
+        padding: '7px 11px',
+        borderRadius: 'var(--r-sm)',
+        boxShadow: 'var(--shadow-lift)',
+        fontSize: 11.5,
+      }}
+    >
+      <p style={{ fontWeight: 500, marginBottom: 4 }}>{prettyDate(d.date)}</p>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <Chip tone="good">{d.outdoor}m out</Chip>
+        {d.energy !== null && <Chip tone="accent">E {d.energy.toFixed(1)}</Chip>}
+        {d.screen !== null && <Chip>{d.screen.toFixed(1)}h</Chip>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Compact 7-day multi-metric view powered by Recharts combining
+ * Outdoor minutes (bars), average Energy 1–5 (accent line), and Screen hours (sand dashed line).
+ */
+export function WeekGlanceCard() {
+  const { data } = useStore();
+
+  const { days, hasAny } = useMemo(() => {
+    const raw = lastNDays(7).map((date) => {
+      const outdoor = data.outdoor.filter((o) => o.date === date).reduce((s, o) => s + o.minutes, 0);
+      const en = data.energy.filter((e) => e.date === date);
+      const energy = en.length ? en.reduce((s, e) => s + e.level, 0) / en.length : null;
+      const screen = data.screenLogs.find((s) => s.date === date)?.hours ?? null;
+      return { date, label: weekdayShort(date), outdoor, energy, screen };
+    });
+    const maxOut = Math.max(data.settings.outdoorGoalMin || 20, ...raw.map((r) => r.outdoor), 20);
+    const normalized: GlanceDatum[] = raw.map((r) => ({
+      ...r,
+      outdoorNorm: Math.round((r.outdoor / maxOut) * 100),
+      energyNorm: r.energy !== null ? Math.round(((r.energy - 1) / 4) * 100) : null,
+      screenNorm: r.screen !== null ? Math.round(Math.min(1, r.screen / 12) * 100) : null,
+    }));
+    const any = raw.some((r) => r.outdoor > 0 || r.energy !== null || r.screen !== null);
+    return { days: normalized, hasAny: any };
+  }, [data.outdoor, data.energy, data.screenLogs, data.settings.outdoorGoalMin]);
+
+  return (
+    <Card style={{ padding: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+        <p style={{ fontSize: 15, fontWeight: 500 }}>Week at a glance</p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 11, color: 'var(--text-muted)' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 3, background: 'var(--good-soft)', border: '1px solid var(--good)' }} /> Outside
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ width: 10, height: 2, borderRadius: 9, background: 'var(--accent)' }} /> Energy
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ width: 10, height: 2, borderRadius: 9, background: 'var(--sand)' }} /> Screens
+          </span>
+        </div>
+      </div>
+
+      {!hasAny ? (
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '14px 0 6px' }}>
+          Log a walk, energy check-in, or screen hours and your last 7 days will come together here.
+        </p>
+      ) : (
+        <div style={{ width: '100%', height: 150 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={days} margin={{ top: 10, right: 8, left: 8, bottom: 0 }}>
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              />
+              <YAxis hide domain={[0, 108]} />
+              <Tooltip
+                cursor={{ fill: 'var(--surface-tint)', radius: 8 }}
+                content={<GlanceTooltip />}
+              />
+              <Bar
+                dataKey="outdoorNorm"
+                barSize={26}
+                radius={[7, 7, 4, 4]}
+                fill="var(--good-soft)"
+                stroke="var(--good)"
+                strokeWidth={1}
+                strokeOpacity={0.35}
+              />
+              <Line
+                type="monotone"
+                dataKey="screenNorm"
+                connectNulls
+                stroke="var(--sand)"
+                strokeWidth={2}
+                strokeDasharray="4 4"
+                dot={{ r: 3, fill: 'var(--sand)', strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: 'var(--sand)' }}
+              />
+              <Line
+                type="monotone"
+                dataKey="energyNorm"
+                connectNulls
+                stroke="var(--accent)"
+                strokeWidth={2.4}
+                dot={{ r: 3.5, fill: 'var(--accent)', stroke: 'var(--surface-solid)', strokeWidth: 1.5 }}
+                activeDot={{ r: 5.5, fill: 'var(--accent)', stroke: 'var(--surface-solid)', strokeWidth: 2 }}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </Card>
+  );
+}

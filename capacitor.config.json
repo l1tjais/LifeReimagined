@@ -1,0 +1,10 @@
+{
+  "appId": "com.lifereimagined.app",
+  "appName": "LifeReimagined",
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false
+    }
+  }
+}

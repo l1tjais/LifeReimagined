@@ -1,0 +1,206 @@
+import { useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import type { AppData } from '../types';
+import { useStore } from './store';
+import { parseHHMM, reviewWeekOf, todayISO } from './date';
+
+const OUTSIDE_ID = 1001;
+const SUNSET_ID = 1002;
+const REVIEW_ID = 1003;
+const TEST_ID = 1099;
+
+const WEB_NOTIFY_KEY = (kind: string, day: string) => `lr-web-notify-${kind}-${day}`;
+
+function claimWebNotify(kind: string, day: string): boolean {
+  try {
+    const key = WEB_NOTIFY_KEY(kind, day);
+    if (localStorage.getItem(key) === '1') return false;
+    localStorage.setItem(key, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNotificationPermission(): Promise<boolean> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const res = await LocalNotifications.requestPermissions();
+      return res.display === 'granted';
+    } catch {
+      return false;
+    }
+  }
+  if (typeof Notification === 'undefined') return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  try {
+    const res = await Notification.requestPermission();
+    return res === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+export async function syncNotifications(data: AppData): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalNotifications.cancel({
+      notifications: [{ id: OUTSIDE_ID }, { id: SUNSET_ID }, { id: REVIEW_ID }],
+    });
+  } catch {
+    return;
+  }
+
+  if (!data.settings.notificationsEnabled) return;
+
+  try {
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return;
+  } catch {
+    return;
+  }
+
+  const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
+
+  if (data.settings.outsideNotify) {
+    notifications.push({
+      id: OUTSIDE_ID,
+      title: 'Step outside for a bit',
+      body: `Aim for ${data.settings.outdoorGoalMin} min of fresh air today — a short walk counts.`,
+      schedule: { on: { hour: 15, minute: 0 }, allowWhileIdle: true },
+    });
+  }
+
+  const sunsetMin = parseHHMM(data.settings.sunsetTime);
+  if (data.settings.guardEnabled && sunsetMin !== null) {
+    const hour = Math.floor(sunsetMin / 60);
+    const minute = sunsetMin % 60;
+    notifications.push({
+      id: SUNSET_ID,
+      title: 'Digital sunset',
+      body: `It's ${data.settings.sunsetTime}. Wind down — tomorrow is already planned.`,
+      schedule: { on: { hour, minute }, allowWhileIdle: true },
+    });
+  }
+
+  notifications.push({
+    id: REVIEW_ID,
+    title: 'Sunday review',
+    body: 'Five quiet minutes to look back at your week and pick one focus.',
+    // Capacitor weekday: 1 = Sunday
+    schedule: { on: { weekday: 1, hour: 18, minute: 0 }, allowWhileIdle: true },
+  });
+
+  try {
+    await LocalNotifications.schedule({ notifications });
+  } catch {
+    // ignore schedule errors on unsupported emulators
+  }
+}
+
+export async function sendTestNotification(): Promise<boolean> {
+  const granted = await requestNotificationPermission();
+  if (!granted) return false;
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: TEST_ID,
+            title: 'LifeReimagined',
+            body: 'Gentle reminders are working. Now go live your day.',
+            schedule: { at: new Date(Date.now() + 1000) },
+          },
+        ],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  try {
+    new Notification('LifeReimagined', {
+      body: 'Gentle reminders are working. Now go live your day.',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function useNotifications() {
+  const { data } = useStore();
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  // Keep native schedules aligned with settings changes.
+  useEffect(() => {
+    void syncNotifications(data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    data.settings.notificationsEnabled,
+    data.settings.outsideNotify,
+    data.settings.guardEnabled,
+    data.settings.sunsetTime,
+    data.settings.outdoorGoalMin,
+  ]);
+
+  // Web / Electron desktop fallback: check every 60s and send once-per-day Notifications.
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    if (!data.settings.notificationsEnabled) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+
+    const check = () => {
+      const d = dataRef.current;
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const t = todayISO();
+
+      // Afternoon outside nudge (15:00–19:59) if goal isn't met yet
+      if (d.settings.outsideNotify && now.getHours() >= 15 && now.getHours() < 20) {
+        const mins = d.outdoor.filter((o) => o.date === t).reduce((s, o) => s + o.minutes, 0);
+        if (mins < d.settings.outdoorGoalMin && claimWebNotify('outside', t)) {
+          try {
+            new Notification('Step outside for a bit', {
+              body: `${d.settings.outdoorGoalMin - mins} min left on today's outside goal.`,
+            });
+          } catch { /* ignore */ }
+        }
+      }
+
+      // Digital sunset reminder (within 30 min after sunsetTime)
+      const sunsetMin = parseHHMM(d.settings.sunsetTime);
+      if (d.settings.guardEnabled && sunsetMin !== null && nowMin >= sunsetMin && nowMin < sunsetMin + 30) {
+        if (claimWebNotify('sunset', t)) {
+          try {
+            new Notification('Digital sunset', {
+              body: `It's past ${d.settings.sunsetTime}. Close the screen and rest.`,
+            });
+          } catch { /* ignore */ }
+        }
+      }
+
+      // Sunday review reminder (Sunday 18:00+)
+      if (now.getDay() === 0 && now.getHours() >= 18) {
+        const weekOf = reviewWeekOf(now);
+        const reviewed = d.reviews.some((r) => r.weekOf === weekOf);
+        if (!reviewed && claimWebNotify('review', weekOf)) {
+          try {
+            new Notification('Sunday review pending', {
+              body: 'Five quiet minutes to close the week properly.',
+            });
+          } catch { /* ignore */ }
+        }
+      }
+    };
+
+    check();
+    const iv = window.setInterval(check, 60_000);
+    return () => window.clearInterval(iv);
+  }, [data.settings.notificationsEnabled]);
+}

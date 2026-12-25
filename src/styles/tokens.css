@@ -1,0 +1,262 @@
+/* ============================================================
+   LifeReimagined design tokens — "Luminous Glass"
+   Rich without clutter: balanced between calm and expressive.
+   Supports Light/Dark + 4 live color palettes (data-palette).
+   ============================================================ */
+
+:root {
+  /* Canvas + surfaces (Horizon Light default) */
+  --bg: #f3f2ef;
+  --bg-accent-a: rgba(76, 110, 245, 0.16);
+  --bg-accent-b: rgba(212, 134, 59, 0.16);
+  --bg-accent-c: rgba(111, 82, 232, 0.09);
+  --surface-glass: rgba(255, 255, 255, 0.70);
+  --surface-glass-strong: rgba(255, 255, 255, 0.88);
+  --surface-solid: #fcfbf9;
+  --surface-tint: rgba(30, 41, 66, 0.055);
+  --surface-tint-strong: rgba(30, 41, 66, 0.105);
+  --glass-highlight: rgba(255, 255, 255, 0.72);
+
+  /* Text */
+  --text: #1c2436;
+  --text-secondary: #536076;
+  --text-muted: #7f8b9f;
+  --text-on-dark: #ffffff;
+  --text-on-dark-secondary: rgba(255, 255, 255, 0.76);
+
+  /* Accent + secondary (Horizon) */
+  --accent: #4c6ef5;
+  --accent-strong: #3b5bdb;
+  --accent-soft: rgba(76, 110, 245, 0.11);
+  --accent-contrast: #ffffff;
+  --sand: #cf8238;
+  --sand-soft: rgba(207, 130, 56, 0.13);
+
+  /* Semantic */
+  --good: #2d8a64;
+  --good-soft: rgba(45, 138, 100, 0.12);
+  --warn: #c48420;
+  --warn-soft: rgba(196, 132, 32, 0.13);
+  --bad: #c44f45;
+  --bad-soft: rgba(196, 79, 69, 0.12);
+
+  /* Hero card (deep luminous slate) */
+  --hero-grad: linear-gradient(145deg, #2d3c63 0%, #192136 100%);
+  --hero-glow: rgba(242, 198, 140, 0.56);
+
+  /* Lines */
+  --line: rgba(28, 36, 54, 0.08);
+  --line-strong: rgba(28, 36, 54, 0.16);
+
+  /* Depth */
+  --shadow-card: 0 12px 32px rgba(24, 34, 58, 0.08), 0 2px 6px rgba(24, 34, 58, 0.04);
+  --shadow-lift: 0 20px 48px rgba(24, 34, 58, 0.14), 0 4px 12px rgba(24, 34, 58, 0.06);
+  --shadow-pop: 0 28px 72px rgba(24, 34, 58, 0.22), 0 8px 20px rgba(24, 34, 58, 0.08);
+  --blur: saturate(1.55) blur(20px);
+
+  /* Shape */
+  --r-sm: 11px;
+  --r-md: 17px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+
+  /* Motion */
+  --spring: cubic-bezier(0.32, 1.4, 0.4, 1);
+  --ease: cubic-bezier(0.26, 0.9, 0.3, 1);
+  --dur-fast: 160ms;
+  --dur-base: 260ms;
+  --dur-slow: 460ms;
+
+  /* Type */
+  --font-sans: 'Inter var', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-voice: 'Georgia', 'Times New Roman', serif;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #111622;
+  --bg-accent-a: rgba(124, 155, 255, 0.16);
+  --bg-accent-b: rgba(240, 181, 109, 0.12);
+  --bg-accent-c: rgba(156, 133, 255, 0.11);
+  --surface-glass: rgba(26, 33, 48, 0.64);
+  --surface-glass-strong: rgba(31, 39, 56, 0.86);
+  --surface-solid: #1b2232;
+  --surface-tint: rgba(255, 255, 255, 0.055);
+  --surface-tint-strong: rgba(255, 255, 255, 0.105);
+  --glass-highlight: rgba(255, 255, 255, 0.09);
+
+  --text: #eef1f7;
+  --text-secondary: #a2aec2;
+  --text-muted: #707d94;
+  --text-on-dark: #ffffff;
+  --text-on-dark-secondary: rgba(255, 255, 255, 0.76);
+
+  --accent: #7c9bff;
+  --accent-strong: #9bb3ff;
+  --accent-soft: rgba(124, 155, 255, 0.15);
+  --accent-contrast: #0d1220;
+  --sand: #f0b56d;
+  --sand-soft: rgba(240, 181, 109, 0.14);
+
+  --good: #5fd09d;
+  --good-soft: rgba(95, 208, 157, 0.14);
+  --warn: #ebb55c;
+  --warn-soft: rgba(235, 181, 92, 0.14);
+  --bad: #e67e73;
+  --bad-soft: rgba(230, 126, 115, 0.14);
+
+  --hero-grad: linear-gradient(145deg, #27375c 0%, #151c2e 100%);
+  --hero-glow: rgba(240, 181, 109, 0.42);
+
+  --line: rgba(238, 241, 247, 0.085);
+  --line-strong: rgba(238, 241, 247, 0.17);
+
+  --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.26);
+  --shadow-lift: 0 22px 50px rgba(0, 0, 0, 0.46), 0 4px 12px rgba(0, 0, 0, 0.30);
+  --shadow-pop: 0 28px 72px rgba(0, 0, 0, 0.56), 0 8px 20px rgba(0, 0, 0, 0.36);
+
+  color-scheme: dark;
+}
+
+/* ==================== Color Palette Overrides ==================== */
+
+/* Forest Dawn: emerald sage + terracotta amber */
+:root[data-palette='forest'] {
+  --accent: #2c8c68;
+  --accent-strong: #226f52;
+  --accent-soft: rgba(44, 140, 104, 0.12);
+  --sand: #d07c45;
+  --sand-soft: rgba(208, 124, 69, 0.13);
+  --bg-accent-a: rgba(44, 140, 104, 0.16);
+  --bg-accent-b: rgba(208, 124, 69, 0.14);
+  --bg-accent-c: rgba(114, 173, 142, 0.10);
+  --hero-grad: linear-gradient(145deg, #244f42 0%, #152b25 100%);
+  --hero-glow: rgba(235, 186, 134, 0.50);
+}
+[data-theme='dark'][data-palette='forest'] {
+  --accent: #56c79a;
+  --accent-strong: #7cd8b4;
+  --accent-soft: rgba(86, 199, 154, 0.15);
+  --sand: #eba06e;
+  --sand-soft: rgba(235, 160, 110, 0.14);
+  --bg-accent-a: rgba(86, 199, 154, 0.15);
+  --bg-accent-b: rgba(235, 160, 110, 0.11);
+  --bg-accent-c: rgba(70, 130, 120, 0.10);
+  --hero-grad: linear-gradient(145deg, #1f4539 0%, #11211c 100%);
+  --hero-glow: rgba(235, 160, 110, 0.36);
+}
+
+/* Dusk Violet: twilight violet + warm apricot-rose */
+:root[data-palette='violet'] {
+  --accent: #6f52e8;
+  --accent-strong: #583dd0;
+  --accent-soft: rgba(111, 82, 232, 0.11);
+  --sand: #df7668;
+  --sand-soft: rgba(223, 118, 104, 0.13);
+  --bg-accent-a: rgba(111, 82, 232, 0.15);
+  --bg-accent-b: rgba(223, 118, 104, 0.14);
+  --bg-accent-c: rgba(130, 150, 240, 0.10);
+  --hero-grad: linear-gradient(145deg, #3c326e 0%, #1e1938 100%);
+  --hero-glow: rgba(242, 174, 158, 0.50);
+}
+[data-theme='dark'][data-palette='violet'] {
+  --accent: #9c85ff;
+  --accent-strong: #b8a7ff;
+  --accent-soft: rgba(156, 133, 255, 0.15);
+  --sand: #f29a8d;
+  --sand-soft: rgba(242, 154, 141, 0.14);
+  --bg-accent-a: rgba(156, 133, 255, 0.16);
+  --bg-accent-b: rgba(242, 154, 141, 0.11);
+  --bg-accent-c: rgba(104, 136, 224, 0.10);
+  --hero-grad: linear-gradient(145deg, #352b63 0%, #171329 100%);
+  --hero-glow: rgba(242, 154, 141, 0.36);
+}
+
+/* Warm Ember: terracotta coral + slate teal */
+:root[data-palette='ember'] {
+  --accent: #d4603c;
+  --accent-strong: #b84b2a;
+  --accent-soft: rgba(212, 96, 60, 0.12);
+  --sand: #368594;
+  --sand-soft: rgba(54, 133, 148, 0.13);
+  --bg-accent-a: rgba(212, 96, 60, 0.15);
+  --bg-accent-b: rgba(54, 133, 148, 0.13);
+  --bg-accent-c: rgba(235, 175, 110, 0.11);
+  --hero-grad: linear-gradient(145deg, #59332a 0%, #2b1a18 100%);
+  --hero-glow: rgba(245, 184, 135, 0.52);
+}
+[data-theme='dark'][data-palette='ember'] {
+  --accent: #f28c6b;
+  --accent-strong: #f6aa90;
+  --accent-soft: rgba(242, 140, 107, 0.15);
+  --sand: #64b7c7;
+  --sand-soft: rgba(100, 183, 199, 0.14);
+  --bg-accent-a: rgba(242, 140, 107, 0.15);
+  --bg-accent-b: rgba(100, 183, 199, 0.11);
+  --bg-accent-c: rgba(235, 175, 110, 0.08);
+  --hero-grad: linear-gradient(145deg, #4f2c24 0%, #211412 100%);
+  --hero-glow: rgba(242, 184, 140, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --spring: cubic-bezier(0.3, 0.9, 0.3, 1);
+    --dur-fast: 1ms;
+    --dur-base: 1ms;
+    --dur-slow: 1ms;
+  }
+}
+
+/* ============================================================
+   Immersive Mode — time-of-day ambient tinting
+   ============================================================ */
+
+@property --bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f3f2ef;
+}
+@property --bg-accent-a {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(76, 110, 245, 0.16);
+}
+@property --bg-accent-b {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(212, 134, 59, 0.16);
+}
+@property --bg-accent-c {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(111, 82, 232, 0.09);
+}
+
+:root {
+  transition:
+    --bg var(--dur-slow) var(--ease),
+    --bg-accent-a 900ms var(--ease),
+    --bg-accent-b 900ms var(--ease),
+    --bg-accent-c 900ms var(--ease);
+}
+
+/* ---- Morning: warm peach sunrise ---- */
+:root[data-daypart='morning'] {
+  --bg: #f6f1ea;
+  --bg-accent-b: rgba(238, 174, 126, 0.24);
+}
+[data-theme='dark'][data-daypart='morning'] {
+  --bg: #15141e;
+  --bg-accent-b: rgba(224, 152, 108, 0.15);
+}
+
+/* ---- Night: deeper twilight indigo ---- */
+:root[data-daypart='night'] {
+  --bg: #ecedf4;
+  --bg-accent-c: rgba(112, 106, 212, 0.15);
+}
+[data-theme='dark'][data-daypart='night'] {
+  --bg: #0d101b;
+  --bg-accent-c: rgba(116, 102, 212, 0.17);
+}

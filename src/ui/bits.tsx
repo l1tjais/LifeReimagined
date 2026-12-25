@@ -1,0 +1,290 @@
+import { motion } from 'framer-motion';
+import { useId } from 'react';
+import type { ReactNode, CSSProperties } from 'react';
+import { springSnappy, springSoft } from './motion';
+import {
+  IconWalk, IconGlassFilled, IconMoonStars, IconStretching, IconBook, IconActivity,
+  IconHeart, IconWallet, IconChefHat, IconCalendarCheck, IconScale, IconSettings,
+  IconHome, IconPlus, IconCheck, IconX, IconTrash, IconChevronRight, IconFlame,
+  IconTrendingDown, IconTrendingUp, IconSearch, IconDownload, IconUpload, IconSun,
+  IconMoon, IconDeviceDesktop, IconShoppingCart, IconClock, IconDotsVertical,
+  IconSparkles, IconBattery, IconBattery3, IconBattery4, IconShield, IconRefresh,
+  IconWand, IconBolt, IconPencil, IconArrowUp, IconArrowDown, IconWifi, IconCompass, IconAdjustmentsHorizontal,
+} from '@tabler/icons-react';
+
+export const iconMap = {
+  Walk: IconWalk,
+  GlassFilled: IconGlassFilled,
+  MoonStars: IconMoonStars,
+  Stretching: IconStretching,
+  Book: IconBook,
+  Activity: IconActivity,
+  Heart: IconHeart,
+  Wallet: IconWallet,
+  ChefHat: IconChefHat,
+  CalendarCheck: IconCalendarCheck,
+  Scale: IconScale,
+  Settings: IconSettings,
+  Home: IconHome,
+  Plus: IconPlus,
+  Check: IconCheck,
+  X: IconX,
+  Trash: IconTrash,
+  ChevronRight: IconChevronRight,
+  Flame: IconFlame,
+  TrendingDown: IconTrendingDown,
+  TrendingUp: IconTrendingUp,
+  Search: IconSearch,
+  Download: IconDownload,
+  Upload: IconUpload,
+  Sun: IconSun,
+  Moon: IconMoon,
+  DeviceDesktop: IconDeviceDesktop,
+  ShoppingCart: IconShoppingCart,
+  Clock: IconClock,
+  DotsVertical: IconDotsVertical,
+  Sparkles: IconSparkles,
+  Battery: IconBattery,
+  Battery3: IconBattery3,
+  Battery4: IconBattery4,
+  Shield: IconShield,
+  Refresh: IconRefresh,
+  Wand: IconWand,
+  Bolt: IconBolt,
+  Pencil: IconPencil,
+  ArrowUp: IconArrowUp,
+  ArrowDown: IconArrowDown,
+  Wifi: IconWifi,
+  Compass: IconCompass,
+  Sliders: IconAdjustmentsHorizontal,
+} as const;
+
+export type IconName = keyof typeof iconMap;
+
+export function Icon({ name, size = 20, style }: { name: IconName; size?: number; style?: CSSProperties }) {
+  const C = iconMap[name] ?? IconActivity;
+  return <C size={size} stroke={1.8} style={style} aria-hidden />;
+}
+
+export const colorVar = (key: string): string =>
+  ({ accent: 'var(--accent)', sand: 'var(--sand)', good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)' }[key] ?? 'var(--accent)');
+
+export const colorSoftVar = (key: string): string =>
+  ({ accent: 'var(--accent-soft)', sand: 'var(--sand-soft)', good: 'var(--good-soft)', warn: 'var(--warn-soft)', bad: 'var(--bad-soft)' }[key] ?? 'var(--accent-soft)');
+
+// ---------- Progress ring ----------
+export function Ring({
+  value, size = 64, stroke = 7, color = 'var(--accent)', trackColor = 'var(--surface-tint-strong)', children,
+}: {
+  value: number; size?: number; stroke?: number; color?: string; trackColor?: string; children?: ReactNode;
+}) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} style={{ display: 'block', transform: 'rotate(-90deg)' }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={trackColor} strokeWidth={stroke} />
+        <motion.circle
+          cx={size / 2} cy={size / 2} r={r} fill="none"
+          stroke={color} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={c}
+          initial={{ strokeDashoffset: c }}
+          animate={{ strokeDashoffset: c * (1 - v) }}
+          transition={{ type: 'spring', stiffness: 70, damping: 20 }}
+        />
+      </svg>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Sparkline ----------
+export function Sparkline({
+  points, width = 220, height = 64, color = 'var(--accent)', fill = true,
+}: {
+  points: number[]; width?: number; height?: number; color?: string; fill?: boolean;
+}) {
+  if (points.length < 2) {
+    return <div style={{ height, display: 'flex', alignItems: 'center', color: 'var(--text-muted)', fontSize: 13 }}>Not enough data yet</div>;
+  }
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const pad = 6;
+  const step = (width - pad * 2) / (points.length - 1);
+  const xy = points.map((p, i) => [pad + i * step, pad + (1 - (p - min) / span) * (height - pad * 2)] as const);
+
+  let d = `M ${xy[0][0]} ${xy[0][1]}`;
+  for (let i = 1; i < xy.length; i++) {
+    const [x0, y0] = xy[i - 1];
+    const [x1, y1] = xy[i];
+    const mx = (x0 + x1) / 2;
+    d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
+  }
+  const area = `${d} L ${xy[xy.length - 1][0]} ${height - 2} L ${xy[0][0]} ${height - 2} Z`;
+
+  return (
+    <svg width="100%" viewBox={`0 0 ${width} ${height}`} style={{ display: 'block' }} preserveAspectRatio="none">
+      {fill && <path d={area} fill={color} opacity={0.10} />}
+      <motion.path
+        d={d} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 0.9, ease: [0.3, 0.9, 0.3, 1] }}
+      />
+      <circle cx={xy[xy.length - 1][0]} cy={xy[xy.length - 1][1]} r={3.2} fill={color} />
+    </svg>
+  );
+}
+
+// ---------- Segmented control ----------
+export function Segmented<T extends string>({
+  value, options, onChange,
+}: {
+  value: T; options: { value: T; label: string }[]; onChange: (v: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div style={{ display: 'inline-flex', background: 'var(--surface-tint)', borderRadius: 'var(--r-pill)', padding: 3, gap: 2 }}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <motion.button
+            key={o.value}
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => onChange(o.value)}
+            style={{
+              position: 'relative',
+              padding: '6px 14px',
+              borderRadius: 'var(--r-pill)',
+              fontSize: 13,
+              fontWeight: 500,
+              color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+            }}
+          >
+            {active && (
+              <motion.span
+                layoutId={`seg-${id}`}
+                transition={springSoft}
+                style={{
+                  position: 'absolute', inset: 0, borderRadius: 'var(--r-pill)',
+                  background: 'var(--accent)', boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                }}
+              />
+            )}
+            <span style={{ position: 'relative' }}>{o.label}</span>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------- Card ----------
+export function Card({ children, className, style, onClick }: { children: ReactNode; className?: string; style?: CSSProperties; onClick?: () => void }) {
+  return (
+    <div className={`card ${className ?? ''}`} style={style} onClick={onClick}>
+      {children}
+    </div>
+  );
+}
+
+// ---------- Empty state ----------
+export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body: string; action?: ReactNode }) {
+  return (
+    <div style={{ textAlign: 'center', padding: '36px 20px' }}>
+      <div style={{
+        width: 52, height: 52, borderRadius: 18, background: 'var(--accent-soft)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px',
+      }}>
+        <Icon name={icon} size={24} style={{ color: 'var(--accent)' }} />
+      </div>
+      <h3 style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>{title}</h3>
+      <p style={{ fontSize: 13, color: 'var(--text-secondary)', maxWidth: 260, margin: '0 auto 14px', lineHeight: 1.5 }}>{body}</p>
+      {action}
+    </div>
+  );
+}
+
+// ---------- Primary button ----------
+export function Button({
+  children, onClick, variant = 'primary', style, disabled,
+}: {
+  children: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost' | 'danger'; style?: CSSProperties; disabled?: boolean;
+}) {
+  const base: CSSProperties = {
+    display: 'inline-flex', alignItems: 'center', gap: 7, borderRadius: 'var(--r-pill)',
+    padding: '9px 18px', fontSize: 13.5, fontWeight: 500,
+    opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer',
+    transition: 'box-shadow var(--dur-base) var(--ease), background var(--dur-base)',
+  };
+  const variants: Record<string, CSSProperties> = {
+    primary: { background: 'var(--accent)', color: 'var(--accent-contrast)', boxShadow: 'var(--shadow-card)' },
+    ghost: { background: 'var(--surface-tint)', color: 'var(--text)' },
+    danger: { background: 'var(--bad-soft)', color: 'var(--bad)' },
+  };
+  return (
+    <motion.button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      whileHover={disabled ? undefined : { y: -1 }}
+      whileTap={disabled ? undefined : { scale: 0.96 }}
+      transition={springSnappy}
+      style={{ ...base, ...variants[variant], ...style }}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+// ---------- Toggle switch ----------
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className="press"
+      style={{
+        position: 'relative', width: 44, height: 26, borderRadius: 'var(--r-pill)', flexShrink: 0,
+        background: checked ? 'var(--accent)' : 'var(--surface-tint-strong)',
+        border: '1px solid var(--line)',
+        transition: 'background var(--dur-base) var(--ease)',
+      }}
+    >
+      <motion.span
+        layout
+        transition={springSoft}
+        style={{
+          position: 'absolute', top: 2, left: checked ? 20 : 2,
+          width: 20, height: 20, borderRadius: '50%',
+          background: checked ? 'var(--accent-contrast)' : 'var(--surface-solid)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      />
+    </button>
+  );
+}
+
+// ---------- Chip ----------
+export function Chip({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'accent' }) {
+  const tones: Record<string, CSSProperties> = {
+    neutral: { background: 'var(--surface-tint)', color: 'var(--text-secondary)' },
+    good: { background: 'var(--good-soft)', color: 'var(--good)' },
+    warn: { background: 'var(--warn-soft)', color: 'var(--warn)' },
+    bad: { background: 'var(--bad-soft)', color: 'var(--bad)' },
+    accent: { background: 'var(--accent-soft)', color: 'var(--accent)' },
+  };
+  return (
+    <span style={{ ...tones[tone], fontSize: 11.5, fontWeight: 500, padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
+      {children}
+    </span>
+  );
+}
