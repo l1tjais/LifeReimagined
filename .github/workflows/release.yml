@@ -15,25 +15,6 @@ permissions:
   contents: write
 
 jobs:
-  build-web:
-    name: Build Web OTA Bundle
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npm run build
-      - name: Zip web bundle for Android OTA
-        run: cd dist && zip -r ../web-bundle.zip .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-bundle
-          path: web-bundle.zip
-
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
@@ -95,19 +76,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Build NSIS installer & update manifest
+      - name: Build NSIS installer
         run: npx electron-builder --win nsis --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: |
-            release/LifeReimagined-Setup-*.exe
-            release/*.blockmap
-            release/latest.yml
+          path: release/LifeReimagined-Setup-*.exe
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-web, build-android, build-windows]
+    needs: [build-android, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -125,14 +103,12 @@ jobs:
           if [[ "$TAG" != v* ]]; then
             TAG="v${VERSION}"
           fi
-          SCHEMA=$(grep -oE 'NATIVE_SCHEMA\s*=\s*[0-9]+' src/lib/version.ts | grep -oE '[0-9]+' || echo 1)
-          OTA_SHA=$(sha256sum artifacts/web-bundle.zip | awk '{print $1}')
-          NOTES="Automated release for Windows & Android.\n\n<!-- native-schema: ${SCHEMA} -->\n<!-- ota-sha256: ${OTA_SHA} -->"
+          NOTES="Automated release for Windows & Android."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
           else
             gh release create "$TAG" artifacts/* \
               --title "LifeReimagined ${TAG}" \
               --generate-notes \
-              --notes "$(printf '%b' "$NOTES")"
+              --notes "$NOTES"
           fi
