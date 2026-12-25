@@ -72,7 +72,7 @@ export function Money() {
     });
   };
 
-  useAddEffect(() => setOpen(true));
+  useAddEffect((t) => { if (t === 'expense') setOpen(true); });
 
   const currency = data.profile.currency;
   const spent = totalSpentThisMonth(data);

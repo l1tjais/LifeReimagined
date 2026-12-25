@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/bits';
 import type { IconName } from '../ui/bits';
-import { easeSilk, springControl, springSoft } from '../ui/motion';
+import { springSoft } from '../ui/motion';
 import { hapticTap } from '../lib/native';
 
 export type TabId = 'home' | 'health' | 'money' | 'meals' | 'plans' | 'life' | 'settings';
@@ -162,16 +162,18 @@ function NavIcon({ t, active, onClick }: { t: { id: TabId; label: string; icon: 
       className="press"
       style={{ position: 'relative', width: 44, height: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}
     >
-      {active && (
-        <motion.span
-          layoutId="bottom-pill"
-          transition={springControl}
-          style={{
-            position: 'absolute', top: 2, width: 38, height: 34, borderRadius: 12,
-            background: 'var(--accent-soft)',
-          }}
-        />
-      )}
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute',
+          top: 2,
+          width: 38,
+          height: 34,
+          borderRadius: 12,
+          background: active ? 'var(--accent-soft)' : 'transparent',
+          transition: 'background 110ms ease',
+        }}
+      />
       <span style={{ position: 'relative', display: 'flex' }}>
         <Icon name={t.icon} size={18} style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }} />
       </span>
@@ -181,20 +183,28 @@ function NavIcon({ t, active, onClick }: { t: { id: TabId; label: string; icon: 
 }
 
 export function Shell({
-  tab, onTab, children, fab, name,
+  tab, onTab, panels, fab, name,
 }: {
-  tab: TabId; onTab: (t: TabId) => void; children: React.ReactNode; fab?: React.ReactNode; name: string;
+  tab: TabId;
+  onTab: (t: TabId) => void;
+  panels: { id: TabId; node: React.ReactNode }[];
+  fab?: React.ReactNode;
+  name: string;
 }) {
   const isDesktop = useIsDesktop();
-  const mainRef = useRef<HTMLElement>(null);
+  const scrollRefs = useRef<Partial<Record<TabId, HTMLElement | null>>>({});
 
-  useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 });
-  }, [tab]);
+  const handleTab = (next: TabId) => {
+    if (next === tab) {
+      scrollRefs.current[next]?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    onTab(next);
+  };
 
   return (
     <div style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%', display: 'flex', overflowX: 'hidden' }}>
-      {isDesktop && <Sidebar tab={tab} onTab={onTab} name={name} />}
+      {isDesktop && <Sidebar tab={tab} onTab={handleTab} name={name} />}
       {!isDesktop && (
         <div
           aria-hidden
@@ -210,43 +220,39 @@ export function Shell({
           }}
         />
       )}
-      <main ref={mainRef} className="scroll-y" style={{ flex: 1, minWidth: 0, width: '100%', overflowX: 'hidden' }}>
-        <AnimatePresenceHelper tab={tab} isDesktop={isDesktop}>{children}</AnimatePresenceHelper>
-      </main>
-      {!isDesktop && <BottomBar tab={tab} onTab={onTab} addSlot={fab} />}
+      <div style={{ position: 'relative', flex: 1, minWidth: 0, width: '100%', height: '100%', overflow: 'hidden' }}>
+        {panels.map((p) => {
+          const active = p.id === tab;
+          return (
+            <section
+              key={p.id}
+              ref={(el) => { scrollRefs.current[p.id] = el; }}
+              className={active ? 'scroll-y lr-tab-active' : 'scroll-y'}
+              aria-hidden={!active}
+              style={{
+                display: active ? 'block' : 'none',
+                width: '100%',
+                height: '100%',
+                overflowX: 'hidden',
+              }}
+            >
+              <div
+                className="page-pad"
+                style={{
+                  minHeight: '100%',
+                  width: '100%',
+                  padding: isDesktop
+                    ? '18px 18px 110px'
+                    : 'calc(16px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom))',
+                }}
+              >
+                {p.node}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {!isDesktop && <BottomBar tab={tab} onTab={handleTab} addSlot={fab} />}
     </div>
-  );
-}
-
-// Page transition wrapper — crisp GPU-only fade/slide on tab change
-import { AnimatePresence } from 'framer-motion';
-
-function AnimatePresenceHelper({ tab, isDesktop, children }: { tab: TabId; isDesktop: boolean; children: React.ReactNode }) {
-  return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={tab}
-        initial={{ opacity: 0, y: 6 }}
-        animate={{
-          opacity: 1,
-          y: 0,
-          transition: { duration: 0.18, ease: easeSilk },
-        }}
-        exit={{
-          opacity: 0,
-          transition: { duration: 0.09 },
-        }}
-        style={{
-          minHeight: '100%',
-          width: '100%',
-          padding: isDesktop
-            ? '18px 18px 110px'
-            : 'calc(16px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom))',
-        }}
-        className="page-pad"
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
   );
 }

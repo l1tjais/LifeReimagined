@@ -289,6 +289,15 @@ input, select, textarea {
   color: var(--accent-contrast);
 }
 
+/* Instant keep-alive tab reveal (GPU opacity only) */
+@keyframes lr-tab-in {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+.lr-tab-active {
+  animation: lr-tab-in 95ms ease-out;
+}
+
 /* Scrollbars */
 .scroll-y {
   overflow-y: auto;

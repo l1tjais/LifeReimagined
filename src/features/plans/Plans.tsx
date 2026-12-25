@@ -71,7 +71,7 @@ export function Plans() {
   const [time, setTime] = useState('');
   const [area, setArea] = useState<Task['area']>('personal');
 
-  useAddEffect(() => setOpen(true));
+  useAddEffect((t) => { if (t === 'task') setOpen(true); });
 
   const active = data.tasks.filter((t) => !t.done);
   const today = active.filter((t) => t.date === todayISO()).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));

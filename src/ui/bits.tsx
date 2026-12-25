@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useId } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, CSSProperties } from 'react';
 import { springControl } from './motion';
 import {
@@ -146,36 +146,73 @@ export function Segmented<T extends string>({
 }: {
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void;
 }) {
-  const id = useId();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [pill, setPill] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const btn = btnRefs.current[value];
+      if (btn) {
+        setPill({ left: btn.offsetLeft, width: btn.offsetWidth });
+      }
+    };
+    measure();
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(track);
+    return () => ro.disconnect();
+  }, [value, options.length]);
+
   return (
-    <div style={{ display: 'inline-flex', background: 'var(--surface-tint)', borderRadius: 'var(--r-pill)', padding: 3, gap: 2 }}>
+    <div
+      ref={trackRef}
+      style={{
+        position: 'relative',
+        display: 'inline-flex',
+        background: 'var(--surface-tint)',
+        borderRadius: 'var(--r-pill)',
+        padding: 3,
+        gap: 2,
+      }}
+    >
+      <motion.span
+        aria-hidden
+        initial={false}
+        animate={{ x: pill.left, width: pill.width, opacity: pill.width > 0 ? 1 : 0 }}
+        transition={springControl}
+        style={{
+          position: 'absolute',
+          top: 3,
+          bottom: 3,
+          left: 0,
+          borderRadius: 'var(--r-pill)',
+          background: 'var(--accent)',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+          pointerEvents: 'none',
+        }}
+      />
       {options.map((o) => {
         const active = o.value === value;
         return (
           <motion.button
             key={o.value}
+            ref={(el) => { btnRefs.current[o.value] = el; }}
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={() => onChange(o.value)}
             style={{
               position: 'relative',
+              zIndex: 1,
               padding: '6px 14px',
               borderRadius: 'var(--r-pill)',
               fontSize: 13,
               fontWeight: 500,
               color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+              transition: 'color 150ms ease',
             }}
           >
-            {active && (
-              <motion.span
-                layoutId={`seg-${id}`}
-                transition={springControl}
-                style={{
-                  position: 'absolute', inset: 0, borderRadius: 'var(--r-pill)',
-                  background: 'var(--accent)', boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-                }}
-              />
-            )}
             <span style={{ position: 'relative' }}>{o.label}</span>
           </motion.button>
         );

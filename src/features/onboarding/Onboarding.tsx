@@ -1301,6 +1301,11 @@ export function Onboarding() {
                     border: '1px solid var(--line)',
                     borderRadius: 'var(--r-md)',
                     padding: compact ? 8 : 11,
+                    height: 112,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    transition: 'padding 180ms ease',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: compact ? 6 : 8, fontSize: 10.5, color: 'var(--text-muted)' }}>

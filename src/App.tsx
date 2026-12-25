@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { Shell, useIsDesktop } from './app/Shell';
 import type { TabId } from './app/Shell';
@@ -152,6 +152,14 @@ export default function App() {
   );
 }
 
+const TabSlot = memo(
+  function TabSlot({ active, children }: { active: boolean; children: React.ReactNode }) {
+    void active;
+    return <>{children}</>;
+  },
+  (prev, next) => !next.active && prev.active === next.active,
+);
+
 // Everything that reads the store through context lives below the provider —
 // including the interceptor and automations, which run app-wide.
 function Main() {
@@ -160,9 +168,15 @@ function Main() {
   dataRef.current = data;
   const toast = useToast();
   const [tab, setTab] = useState<TabId>('home');
+  const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['home']);
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const isDesktop = useIsDesktop();
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev.includes(tab) ? prev : [...prev, tab]));
+  }, [tab]);
 
   // Anti-browser interceptor: armed app-wide, renders above everything.
   const interceptor = useInterceptor();
@@ -237,7 +251,7 @@ function Main() {
     const map: Record<AddTarget, TabId> = { expense: 'money', task: 'plans', weigh: 'health', meal: 'meals', habit: 'health', energy: 'home' };
     setTab(map[t]);
     // small delay so the page mounts, then trigger its add — screens read this via a custom event
-    setTimeout(() => window.dispatchEvent(new CustomEvent('lr:add', { detail: t })), 260);
+    setTimeout(() => window.dispatchEvent(new CustomEvent('lr:add', { detail: t })), 50);
   };
 
   const openAdd = (t?: AddTarget) => {
@@ -285,15 +299,25 @@ function Main() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const screens: Record<TabId, React.ReactNode> = {
-    home: <Dashboard onTab={setTab} onOpenPalette={() => setPaletteOpen(true)} />,
-    health: <Health />,
-    money: <Money />,
-    meals: <Meals />,
-    plans: <Plans />,
-    life: <Life />,
-    settings: <Settings />,
-  };
+  const renderTab = useCallback((id: TabId): React.ReactNode => {
+    switch (id) {
+      case 'home': return <Dashboard onTab={setTab} onOpenPalette={openPalette} />;
+      case 'health': return <Health />;
+      case 'money': return <Money />;
+      case 'meals': return <Meals />;
+      case 'plans': return <Plans />;
+      case 'life': return <Life />;
+      case 'settings': return <Settings />;
+    }
+  }, [openPalette]);
+
+  const panels = useMemo(
+    () => visitedTabs.map((id) => ({
+      id,
+      node: <TabSlot active={id === tab}>{renderTab(id)}</TabSlot>,
+    })),
+    [visitedTabs, tab, renderTab],
+  );
 
   return (
     <UIContext.Provider value={{ openAdd, navigate: setTab }}>
@@ -301,9 +325,7 @@ function Main() {
       <ToastHost>
         <StorageWatcher />
         <div className="app-canvas" />
-        <Shell tab={tab} onTab={setTab} name={data.profile.name} fab={isDesktop ? undefined : <FloatingAdd onClick={() => setAddOpen((v) => !v)} />}>
-          {screens[tab]}
-        </Shell>
+        <Shell tab={tab} onTab={setTab} name={data.profile.name} panels={panels} fab={isDesktop ? undefined : <FloatingAdd onClick={() => setAddOpen((v) => !v)} />} />
 
         {/* Desktop floating add */}
         {isDesktop && (
@@ -323,7 +345,7 @@ function Main() {
         {interceptor.target !== null && (
           <Interceptor target={interceptor.target} onClose={interceptor.close} />
         )}
-        {data.settings.onboarded && <LaunchSplash />}
+        {data.settings.onboarded && !isAndroidNative() && <LaunchSplash />}
         {!data.settings.onboarded && <Onboarding />}
         {DevAgentation && (
           <Suspense fallback={null}>
