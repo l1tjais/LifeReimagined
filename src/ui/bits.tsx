@@ -10,7 +10,7 @@ import {
   IconMoon, IconDeviceDesktop, IconShoppingCart, IconClock, IconDotsVertical,
   IconSparkles, IconBattery, IconBattery3, IconBattery4, IconShield, IconRefresh,
   IconWand, IconBolt, IconPencil, IconArrowUp, IconArrowDown, IconWifi, IconCompass, IconAdjustmentsHorizontal,
-  IconTrees, IconMessageCircle, IconDeviceGamepad2, IconShoe, IconNotes, IconBed, IconMapPin, IconLeaf, IconUser,
+  IconChevronDown, IconChevronUp, IconTrees, IconMessageCircle, IconDeviceGamepad2, IconShoe, IconNotes, IconBed, IconMapPin, IconLeaf, IconUser,
 } from '@tabler/icons-react';
 
 export const iconMap = {
@@ -32,6 +32,8 @@ export const iconMap = {
   X: IconX,
   Trash: IconTrash,
   ChevronRight: IconChevronRight,
+  ChevronDown: IconChevronDown,
+  ChevronUp: IconChevronUp,
   Flame: IconFlame,
   TrendingDown: IconTrendingDown,
   TrendingUp: IconTrendingUp,

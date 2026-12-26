@@ -9,6 +9,7 @@ import { Button, Card, Chip, EmptyState, Icon, Segmented } from '../../ui/bits';
 import { Stagger, StaggerItem, springSnappy, springSoft } from '../../ui/motion';
 import { Field, NumberInput, Select, Sheet, TextArea, TextInput } from '../../ui/Sheet';
 import { useAddEffect } from '../../lib/useAddEffect';
+import { useIsCompact } from '../../lib/native';
 import type { Recipe, ShoppingItem } from '../../types';
 
 type View = 'plan' | 'recipes' | 'shopping';
@@ -37,6 +38,7 @@ export function Meals() {
   const { data, update } = useStore();
   const toast = useToast();
   const [view, setView] = useState<View>('plan');
+  const compact = useIsCompact();
   const [recipeOpen, setRecipeOpen] = useState<Recipe | null>(null);
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
   const [surprisedId, setSurprisedId] = useState<string | null>(null);
@@ -316,6 +318,7 @@ export function Meals() {
               <p className="eyebrow">Plan, cook, enjoy</p>
               <h1 className="lr-page-title">Meals</h1>
             </div>
+            {(view === 'recipes' || !compact) && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <Button variant="ghost" onClick={surpriseMe}>
                 <motion.span
@@ -333,6 +336,7 @@ export function Meals() {
                 <Icon name="Plus" size={15} /> New recipe
               </Button>
             </div>
+            )}
           </div>
         </StaggerItem>
 
@@ -347,14 +351,48 @@ export function Meals() {
                 { value: 'shopping', label: `Shopping (${shoppingLeft})` },
               ]}
             />
-            <Chip tone="accent">{kcalToday(data)} kcal planned today</Chip>
-            <Chip>{proteinToday(data)} g protein</Chip>
+            {!compact && <Chip tone="accent">{kcalToday(data)} kcal planned today</Chip>}
+            {!compact && <Chip>{proteinToday(data)} g protein</Chip>}
           </div>
         </StaggerItem>
 
         <AnimatePresence mode="wait">
           {view === 'plan' && (
             <motion.div key="plan" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}>
+              {compact ? (
+                <Card style={{ padding: '6px 16px' }}>
+                  {week.map((day, di) => {
+                    const slots = (['breakfast', 'lunch', 'dinner'] as const).map((slot) => {
+                      const entry = data.mealPlan.find((m) => m.date === day && m.slot === slot);
+                      return { slot, r: entry ? data.recipes.find((x) => x.id === entry.recipeId) ?? null : null };
+                    });
+                    const planned = slots.filter((x) => x.r);
+                    const empty = slots.filter((x) => !x.r);
+                    const isToday = day === todayISO();
+                    return (
+                      <div key={day} className="lr-mealday">
+                        <div className="lr-mealday-head">
+                          <span style={{ color: isToday ? 'var(--accent)' : undefined }}>{di === 0 ? 'Today' : weekdayShort(day)}</span>
+                          {isToday && planned.length > 0 && <small>{kcalToday(data)} kcal · {proteinToday(data)} g protein</small>}
+                        </div>
+                        {planned.map(({ slot, r }) => (
+                          <button key={slot} type="button" className="lr-mealday-row press" onClick={() => setAssignOpen({ date: day, slot })}>
+                            <span className="lr-mealday-slot">{slot}</span>
+                            <span className="lr-mealday-name">{r!.name}</span>
+                          </button>
+                        ))}
+                        {empty.length > 0 && (
+                          <div className="lr-mealday-add">
+                            {empty.map(({ slot }) => (
+                              <button key={slot} type="button" onClick={() => setAssignOpen({ date: day, slot })}>+ {slot}</button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </Card>
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
                 <Card style={{ padding: 20, gridColumn: '1 / -1' }}>
                   <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>Next 7 days</p>
@@ -397,6 +435,7 @@ export function Meals() {
                   </div>
                 </Card>
               </div>
+              )}
             </motion.div>
           )}
 

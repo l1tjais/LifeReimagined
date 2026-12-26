@@ -1,3 +1,4 @@
+import { Fold } from '../../ui/Fold';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
@@ -284,6 +285,7 @@ export function Settings() {
           <h1 className="lr-page-title">Settings</h1>
         </StaggerItem>
 
+        <Fold id="set-look" icon="Sun" title="Look and layout" summary="Light or dark, motion, card size">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>Appearance</p>
@@ -341,6 +343,7 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
         {/* ---- The pause before games and apps (Android) ---- */}
         {isAndroidNative() && (
@@ -400,6 +403,7 @@ export function Settings() {
         )}
 
         {/* ---- Daily energy quest ---- */}
+        <Fold id="set-energy" icon="Bolt" title="Energy goal" summary="Your daily energy check-in level">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Daily energy quest</p>
@@ -417,13 +421,19 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
         {/* ---- Quiet automations ---- */}
+        <Fold id="set-auto" icon="Wand" title="Quiet automations" summary="Small things the app does by itself">
         <AutomationsCard />
+        </Fold>
 
         {/* ---- Where you are (automatic place) ---- */}
+        <Fold id="set-place" icon="MapPin" title="Where you are" summary="Home, Work, Commute and Out">
         <PlaceSettingsCard />
+        </Fold>
 
+        <Fold id="set-profile" icon="User" title="Profile" summary="Name, currency, payday, income">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>Profile</p>
@@ -465,7 +475,9 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
+        <Fold id="set-rhythms" icon="MoonStars" title="Life rhythms" summary="Digital sunset, outdoor goal, reminders">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Life rhythms</p>
@@ -573,7 +585,9 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
+        <Fold id="set-sync" icon="Wifi" title="Sync with your PC" summary="Over your home Wi-Fi, no accounts">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 4 }}>
@@ -627,6 +641,7 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
         <QrScannerSheet
           open={qrOpen}
           onClose={() => setQrOpen(false)}
@@ -637,8 +652,11 @@ export function Settings() {
           }}
         />
 
+        <Fold id="set-updates" icon="Refresh" title="Updates" summary={`v${APP_VERSION}`}>
         <UpdatesCard />
+        </Fold>
 
+        <Fold id="set-data" icon="Download" title="Your data" summary="Backups and the tour">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Your data</p>
@@ -656,7 +674,9 @@ export function Settings() {
             <SafetyCopies />
           </Card>
         </StaggerItem>
+        </Fold>
 
+        <Fold id="set-reset" icon="Settings" title="Setup and reset" summary="Re-run setup, start clean, demo data">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Setup &amp; Reset</p>
@@ -689,6 +709,7 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 0 4px' }}>

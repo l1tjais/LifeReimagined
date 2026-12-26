@@ -10,6 +10,7 @@ import { money, uid } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, Icon, colorVar } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
 import { NestedRings } from '../home/TodayFocus';
+import { Fold, FoldLabel } from '../../ui/Fold';
 import { Stagger, StaggerItem, springSnappy } from '../../ui/motion';
 import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { useAddEffect } from '../../lib/useAddEffect';
@@ -24,6 +25,7 @@ const FALLBACK_CATEGORIES = ['Groceries', 'Eating out', 'Transport', 'Home', 'He
 export function Money() {
   const { data, update } = useStore();
   const toast = useToast();
+  const [showAllTx, setShowAllTx] = useState(false);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -114,12 +116,9 @@ export function Money() {
               <p className="eyebrow">{new Date().toLocaleDateString(undefined, { month: 'long' })}</p>
               <h1 className="lr-page-title">Money</h1>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-              <Button variant="ghost" onClick={() => setOpen(true)}>
-                <Icon name="Plus" size={15} /> Add expense
-              </Button>
-              <LifeValueSettingsRow />
-            </div>
+            <Button variant="ghost" onClick={() => setOpen(true)}>
+              <Icon name="Plus" size={15} /> Add expense
+            </Button>
           </div>
         </StaggerItem>
 
@@ -165,9 +164,72 @@ export function Money() {
             </Card>
           </StaggerItem>
 
-          {/* Budget overview */}
-          <StaggerItem>
-            <Card style={{ padding: 20, height: '100%' }}>
+        </div>
+
+        {/* Transactions */}
+        <StaggerItem>
+          <Card style={{ padding: '8px 8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px 8px' }}>
+              <p style={{ fontSize: 14, fontWeight: 500 }}>Recent activity</p>
+              <Chip>This month</Chip>
+            </div>
+            {tx.length === 0 ? (
+              <EmptyState icon="Wallet" title="No activity yet" body="Add your first expense to see where your money goes." action={<Button onClick={() => setOpen(true)}>Add expense</Button>} />
+            ) : (
+              <AnimatePresence initial={false}>
+              {(showAllTx ? tx : tx.slice(0, 4)).map((t, i, list) => {
+                const isIncome = t.amountCents > 0;
+                return (
+                  <motion.div
+                    key={t.id}
+                    layout
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }}
+                    transition={{ ...springSnappy, delay: i * 0.03 }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderBottom: i < list.length - 1 ? '1px solid var(--line)' : 'none' }}
+                  >
+                    <span style={{
+                      width: 36, height: 36, borderRadius: 12, flexShrink: 0,
+                      background: isIncome ? 'var(--good-soft)' : 'var(--surface-tint-strong)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <Icon name={isIncome ? 'TrendingUp' : 'Wallet'} size={16} style={{ color: isIncome ? 'var(--good)' : 'var(--text-secondary)' }} />
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {t.title}{t.tag === 'experience' && <span style={{ color: 'var(--sand)', fontSize: 11, marginLeft: 6 }}>◦ exp</span>}
+                      </p>
+                      <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.category} · {prettyDate(t.date)}</p>
+                    </div>
+                    <span className="num" style={{ fontSize: 13.5, fontWeight: 500, color: isIncome ? 'var(--good)' : 'var(--text)' }}>
+                      {isIncome ? '+' : ''}{money(t.amountCents, currency)}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`Delete ${t.title}`}
+                      onClick={() => removeTx(t.id)}
+                    >
+                      <Icon name="Trash" size={14} />
+                    </button>
+                  </motion.div>
+                );
+              })}
+              </AnimatePresence>
+            )}
+            {tx.length > 4 && (
+              <button type="button" onClick={() => setShowAllTx((v) => !v)} className="lr-fold-less" style={{ marginBottom: 4 }}>
+                <Icon name={showAllTx ? 'ChevronUp' : 'ChevronDown'} size={14} /> {showAllTx ? 'Show fewer' : `Show ${tx.length - 4} more`}
+              </button>
+            )}
+          </Card>
+        </StaggerItem>
+
+        {/* Everything else folds away: one line each */}
+        <FoldLabel>More</FoldLabel>
+        <Fold id="money-budgets" icon="Wallet" tone="var(--accent)" title="Budgets" summary={categories.length ? `${categories.length} monthly limit${categories.length === 1 ? '' : 's'}${categories.some((c) => c.spent > c.limitCents) ? ' · one is over' : ''}` : 'No limits yet'}>
+          <Card style={{ padding: 20, }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <p style={{ fontSize: 14, fontWeight: 500 }}>Category budgets</p>
                 <button type="button" onClick={openBudgetsEditor} className="press" style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
@@ -207,77 +269,28 @@ export function Money() {
                 })}
               </div>
             </Card>
-          </StaggerItem>
-        </div>
-
-        {/* Transactions */}
-        <StaggerItem>
-          <Card style={{ padding: '8px 8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px 8px' }}>
-              <p style={{ fontSize: 14, fontWeight: 500 }}>Recent activity</p>
-              <Chip>This month</Chip>
-            </div>
-            {tx.length === 0 ? (
-              <EmptyState icon="Wallet" title="No activity yet" body="Add your first expense to see where your money goes." action={<Button onClick={() => setOpen(true)}>Add expense</Button>} />
-            ) : (
-              <AnimatePresence initial={false}>
-              {tx.map((t, i) => {
-                const isIncome = t.amountCents > 0;
-                return (
-                  <motion.div
-                    key={t.id}
-                    layout
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }}
-                    transition={{ ...springSnappy, delay: i * 0.03 }}
-                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderBottom: i < tx.length - 1 ? '1px solid var(--line)' : 'none' }}
-                  >
-                    <span style={{
-                      width: 36, height: 36, borderRadius: 12, flexShrink: 0,
-                      background: isIncome ? 'var(--good-soft)' : 'var(--surface-tint-strong)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      <Icon name={isIncome ? 'TrendingUp' : 'Wallet'} size={16} style={{ color: isIncome ? 'var(--good)' : 'var(--text-secondary)' }} />
-                    </span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {t.title}{t.tag === 'experience' && <span style={{ color: 'var(--sand)', fontSize: 11, marginLeft: 6 }}>◦ exp</span>}
-                      </p>
-                      <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.category} · {prettyDate(t.date)}</p>
-                    </div>
-                    <span className="num" style={{ fontSize: 13.5, fontWeight: 500, color: isIncome ? 'var(--good)' : 'var(--text)' }}>
-                      {isIncome ? '+' : ''}{money(t.amountCents, currency)}
-                    </span>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={`Delete ${t.title}`}
-                      onClick={() => removeTx(t.id)}
-                    >
-                      <Icon name="Trash" size={14} />
-                    </button>
-                  </motion.div>
-                );
-              })}
-              </AnimatePresence>
-            )}
-          </Card>
-        </StaggerItem>
-
-        {/* Financial peace engine: velocity, no-spend, ratio, radar */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-          <StaggerItem><VelocityCard /></StaggerItem>
-          <StaggerItem><NoSpendCard /></StaggerItem>
-          <StaggerItem><ExperienceRatioCard /></StaggerItem>
-          <StaggerItem><SubscriptionRadar /></StaggerItem>
-        </div>
-
-        {/* Bins + snowball */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-          <StaggerItem><BinsCard /></StaggerItem>
-          <StaggerItem><SnowballCard /></StaggerItem>
-        </div>
+        </Fold>
+        <Fold id="money-pace" icon="TrendingDown" tone="var(--good)" title="Month pace" summary="Are you spending faster than the month goes by?">
+          <VelocityCard />
+        </Fold>
+        <Fold id="money-subs" icon="Refresh" tone="var(--sand)" title="Subscriptions" summary="What repeats every month">
+          <SubscriptionRadar />
+        </Fold>
+        <Fold id="money-bins" icon="Sparkles" tone="#8b6cf0" title="Savings" summary={data.bins.length ? `${data.bins.length} saving goal${data.bins.length === 1 ? '' : 's'}` : 'Put money aside for something'}>
+          <BinsCard />
+        </Fold>
+        <Fold id="money-nospend" icon="Leaf" tone="var(--good)" title="No-spend days" summary="Free days: parks, libraries, cooking at home">
+          <NoSpendCard />
+        </Fold>
+        <Fold id="money-ratio" icon="Heart" tone="var(--sand)" title="Stuff vs. experiences" summary="Where your money really goes">
+          <ExperienceRatioCard />
+        </Fold>
+        <Fold id="money-debts" icon="TrendingUp" tone="var(--bad)" title="Debts" summary={data.debts.length ? `${data.debts.length} tracked` : 'None tracked'}>
+          <SnowballCard />
+        </Fold>
+        <Fold id="money-hourly" icon="Clock" tone="var(--text-secondary)" title="Your hourly value" summary="Shows prices as hours of your life">
+          <Card style={{ padding: '14px 18px' }}><LifeValueSettingsRow /></Card>
+        </Fold>
       </Stagger>
 
       <Sheet open={open} onClose={() => { setOpen(false); setTitle(''); setAmount(''); setCategory('Groceries'); setTag('stuff'); }} title="Add expense">

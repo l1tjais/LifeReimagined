@@ -12,6 +12,7 @@ import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { useToast } from '../../ui/Toast';
 import { useAddEffect } from '../../lib/useAddEffect';
 import { useIsCompact } from '../../lib/native';
+import { Fold, FoldLabel } from '../../ui/Fold';
 import { uid } from '../../lib/format';
 import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
 import { WeightChart } from './WeightChart';
@@ -193,60 +194,40 @@ export function Health() {
           </div>
         </StaggerItem>
 
-        {/* Today ring + week strip */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-          <StaggerItem>
-            <Card style={{ padding: 20 }}>
-              <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
-                <Ring value={habits.length ? doneToday / habits.length : 0} size={92} stroke={10}>
-                  <div style={{ textAlign: 'center' }}>
-                    <p className="num" style={{ fontSize: 20, fontWeight: 500 }}>
-                      <AnimatedNumber value={doneToday} />/{habits.length}
-                    </p>
-                    <p style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>today</p>
-                  </div>
-                </Ring>
-                <div>
-                  <p style={{ fontSize: 15, fontWeight: 500 }}>
-                    {doneToday === habits.length && habits.length > 0 ? 'All done — well played.' : 'Tap a habit to check it off'}
-                  </p>
-                  <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}>Consistency beats intensity.</p>
+        {/* Today's habits ring with the week underneath, in one card */}
+        <StaggerItem>
+          <Card style={{ padding: '16px 18px' }}>
+            <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+              <Ring value={habits.length ? doneToday / habits.length : 0} size={70} stroke={9}>
+                <p className="num" style={{ fontSize: 17, fontWeight: 650 }}>
+                  <AnimatedNumber value={doneToday} />/{habits.length}
+                </p>
+              </Ring>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ fontSize: 15, fontWeight: 600 }}>
+                  {doneToday === habits.length && habits.length > 0 ? 'All done. Well played.' : `${habits.length - doneToday} habit${habits.length - doneToday === 1 ? '' : 's'} left today`}
+                </p>
+                <div style={{ display: 'flex', gap: 5, marginTop: 9 }} aria-label="This week">
+                  {week.map((day) => {
+                    const isToday = day === todayISO();
+                    const dayDone = habits.filter((h) => checkedOn(data, h.id, day)).length;
+                    const frac = habits.length ? dayDone / habits.length : 0;
+                    return (
+                      <div key={day} title={`${weekdayShort(day)}: ${dayDone}/${habits.length}`} style={{ flex: 1, textAlign: 'center' }}>
+                        <div style={{ height: 22, borderRadius: 7, background: 'var(--surface-tint)', overflow: 'hidden', display: 'flex', alignItems: 'flex-end', outline: isToday ? '1.5px solid var(--accent)' : 'none', outlineOffset: 1 }}>
+                          <div style={{ width: '100%', height: `${frac * 100}%`, background: 'var(--accent)', opacity: 0.75 }} />
+                        </div>
+                        <p style={{ fontSize: 10, color: isToday ? 'var(--accent)' : 'var(--text-muted)', marginTop: 3, fontWeight: isToday ? 600 : 400 }}>
+                          {weekdayShort(day).slice(0, 1)}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-            </Card>
-          </StaggerItem>
-
-          <StaggerItem>
-            <Card style={{ padding: 20 }}>
-              <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>This week</p>
-              <div style={{ display: 'flex', gap: 6, justifyContent: 'space-between' }}>
-                {week.map((day) => {
-                  const isToday = day === todayISO();
-                  const dayDone = habits.filter((h) => checkedOn(data, h.id, day)).length;
-                  const frac = habits.length ? dayDone / habits.length : 0;
-                  return (
-                    <div key={day} style={{ flex: 1, textAlign: 'center' }}>
-                      <div style={{
-                        height: 44, borderRadius: 12,
-                        background: frac > 0 ? colorSoftVar('accent') : 'var(--surface-tint)',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
-                        border: isToday ? '1.5px solid var(--accent)' : '1px solid transparent',
-                      }}>
-                        <span className="num" style={{ fontSize: 12.5, fontWeight: 500, color: frac > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
-                          {dayDone}
-                        </span>
-                        <span style={{ fontSize: 8.5, color: 'var(--text-muted)' }}>/{habits.length}</span>
-                      </div>
-                      <p style={{ fontSize: 10, color: isToday ? 'var(--accent)' : 'var(--text-muted)', marginTop: 5, fontWeight: isToday ? 500 : 400 }}>
-                        {weekdayShort(day)}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          </StaggerItem>
-        </div>
+            </div>
+          </Card>
+        </StaggerItem>
 
         {/* Habit list */}
         <StaggerItem>
@@ -385,29 +366,34 @@ export function Health() {
           </Card>
         </StaggerItem>
 
-        {/* Body & mind: light, sleep, screens */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-          <StaggerItem><LightCard /></StaggerItem>
-          <StaggerItem><SleepCard /></StaggerItem>
-          <StaggerItem><ScreenCard /></StaggerItem>
-          <EnergyQuestCard />
-        </div>
-
-        {/* Energy insights — your own data talking */}
-        <StaggerItem><InsightsCard /></StaggerItem>
-
-        {/* Year mosaic */}
-        <StaggerItem><YearMosaic /></StaggerItem>
-
-        {/* Weight */}
-        <StaggerItem>
+        {/* The rest folds away: one line each, open the one you need */}
+        <FoldLabel>More</FoldLabel>
+        <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)}${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
           <WeightChart />
           {data.profile.goalWeightKg && latest !== null && (
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 8, padding: '0 20px' }}>
               {kg(Math.abs(latest - data.profile.goalWeightKg))} from your goal of {kg(data.profile.goalWeightKg)}
             </p>
           )}
-        </StaggerItem>
+        </Fold>
+        <Fold id="health-light" icon="Sun" tone="var(--sand)" title="Morning light" summary="Get outside in the first hour after waking">
+          <LightCard />
+        </Fold>
+        <Fold id="health-sleep" icon="Bed" tone="#5e5ce6" title="Sleep" summary="When you went to bed and got up">
+          <SleepCard />
+        </Fold>
+        <Fold id="health-screens" icon="DeviceDesktop" tone="var(--bad)" title="Screen time" summary="One honest number a day">
+          <ScreenCard />
+        </Fold>
+        <Fold id="health-energy" icon="Bolt" tone="#8b6cf0" title="Energy" summary="Daily check-in and what drives it">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
+            <EnergyQuestCard />
+            <InsightsCard />
+          </div>
+        </Fold>
+        <Fold id="health-year" icon="CalendarCheck" tone="var(--accent)" title="Your year" summary="One square per day">
+          <YearMosaic />
+        </Fold>
       </Stagger>
 
       {/* Weigh-in sheet */}
