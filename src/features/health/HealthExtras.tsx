@@ -295,15 +295,15 @@ export function YearMosaic() {
   return (
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-        <button onClick={() => { setOffset((o) => o - 1); setSelected(null); }} className="press" style={{ color: 'var(--text-secondary)', fontSize: 14 }} aria-label="Previous month">←</button>
+        <button onClick={() => { setOffset((o) => o - 1); setSelected(null); }} className="press lr-monthnav" aria-label="Previous month"><Icon name="ChevronRight" size={16} style={{ transform: 'rotate(180deg)' }} /></button>
         <p style={{ fontSize: 15, fontWeight: 500 }}>{monthName} {y}</p>
         <button
           onClick={() => { setOffset((o) => Math.min(0, o + 1)); setSelected(null); }}
-          className="press"
-          style={{ color: offset >= 0 ? 'var(--line-strong)' : 'var(--text-secondary)', fontSize: 14 }}
+          className="press lr-monthnav"
+          disabled={offset >= 0}
           aria-label="Next month"
         >
-          →
+          <Icon name="ChevronRight" size={16} />
         </button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 5 }}>
@@ -414,8 +414,9 @@ export function InsightsCard() {
         </p>
       ) : (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          Keep logging energy, outdoor time, sleep and screens. After about a week, this card starts finding
-          the patterns in <em>your</em> life — no generic advice, just your own numbers.
+          {points.length < 6
+            ? <>Log {6 - points.length} more day{6 - points.length === 1 ? '' : 's'} of energy and this card starts finding the patterns in <em>your</em> life. No generic advice, just your own numbers.</>
+            : <>No clear pattern yet. Keep logging energy, time outside, sleep and screens; as soon as one of them clearly lines up with your better days, it shows up here.</>}
         </p>
       )}
     </Card>

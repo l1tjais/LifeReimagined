@@ -193,6 +193,14 @@ export function Shell({
 }) {
   const isDesktop = useIsDesktop();
   const scrollRefs = useRef<Partial<Record<TabId, HTMLElement | null>>>({});
+  // Slide the new tab in from the side it sits on in the tab bar.
+  const lastTab = useRef(tab);
+  const slideFrom = useRef<'left' | 'right'>('right');
+  if (lastTab.current !== tab) {
+    const order = panels.map((x) => x.id);
+    slideFrom.current = order.indexOf(tab) >= order.indexOf(lastTab.current) ? 'right' : 'left';
+    lastTab.current = tab;
+  }
 
   const handleTab = (next: TabId) => {
     if (next === tab) {
@@ -227,7 +235,7 @@ export function Shell({
             <section
               key={p.id}
               ref={(el) => { scrollRefs.current[p.id] = el; }}
-              className={active ? 'scroll-y lr-tab-active' : 'scroll-y'}
+              className={active ? `scroll-y lr-tab-active lr-from-${slideFrom.current}` : 'scroll-y'}
               aria-hidden={!active}
               style={{
                 display: active ? 'block' : 'none',

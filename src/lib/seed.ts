@@ -259,7 +259,7 @@ export const seedData = (): AppData => {
       { id: 'b3', name: 'Camera', targetCents: 45000, savedCents: 6000 },
     ],
     debts: [],
-    settings: { theme: 'system', accentPalette: 'horizon', reducedMotion: false, immersiveMode: true, sunsetTime: '22:00', outdoorGoalMin: 20, outsideNotify: true, notificationsEnabled: false, guardEnabled: true, softCurtainEnabled: true, onboarded: false, tourSeen: false, contextMode: 'home', distractionSites: [
+    settings: { theme: 'system', accentPalette: 'midnight', reducedMotion: false, immersiveMode: true, sunsetTime: '22:00', outdoorGoalMin: 20, outsideNotify: true, notificationsEnabled: false, guardEnabled: true, softCurtainEnabled: true, onboarded: false, tourSeen: false, contextMode: 'home', distractionSites: [
       { id: 'ds1', name: 'reddit.com' },
       { id: 'ds2', name: 'youtube.com' },
       { id: 'ds3', name: 'x.com' },
@@ -306,7 +306,7 @@ export const initialCleanData = (): AppData => ({
   baseline: undefined,
   settings: {
     theme: 'system',
-    accentPalette: 'horizon',
+    accentPalette: 'midnight',
     reducedMotion: false,
     immersiveMode: true,
     sunsetTime: '22:00',

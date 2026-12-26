@@ -290,13 +290,18 @@ input, select, textarea {
 }
 
 /* Instant keep-alive tab reveal (GPU opacity only) */
-@keyframes lr-tab-in {
-  from { opacity: 0.72; }
-  to { opacity: 1; }
+@keyframes lr-tab-in-right {
+  from { opacity: 0.4; transform: translate3d(18px, 0, 0); }
+  to { opacity: 1; transform: none; }
 }
-.lr-tab-active {
-  animation: lr-tab-in 95ms ease-out;
+@keyframes lr-tab-in-left {
+  from { opacity: 0.4; transform: translate3d(-18px, 0, 0); }
+  to { opacity: 1; transform: none; }
 }
+.lr-tab-active > .page-pad { animation: lr-tab-in-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lr-tab-active.lr-from-left > .page-pad { animation-name: lr-tab-in-left; }
+@media (prefers-reduced-motion: reduce) { .lr-tab-active > .page-pad { animation: none; } }
+:root[data-reduced-motion='true'] .lr-tab-active > .page-pad { animation: none; }
 
 /* Scrollbars */
 .scroll-y {
@@ -615,8 +620,9 @@ input, select, textarea {
   display: flex; gap: 2px; padding: 3px; border-radius: 99px; align-self: flex-start;
   background: var(--surface-tint); border: 1px solid var(--line);
 }
-.lr-glance-tabs button { padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
-.lr-glance-tabs button.on { background: var(--surface-solid); color: var(--text); box-shadow: 0 1px 3px rgba(20, 30, 50, 0.12); }
+.lr-glance-tabs button { position: relative; padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.lr-glance-tabs button.on { color: var(--text); }
+.lr-glance-pill { position: absolute; inset: 0; border-radius: 99px; background: var(--surface-solid); box-shadow: 0 1px 3px rgba(20, 30, 50, 0.12); }
 .lr-glance-dots { display: flex; justify-content: center; gap: 6px; }
 .lr-glance-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); transition: width 0.2s, background 0.2s; }
 .lr-glance-dots i.on { width: 16px; border-radius: 99px; background: var(--text-muted); }
@@ -637,3 +643,19 @@ input, select, textarea {
 @media (max-width: 380px) {
   .lr-place-pills button { padding: 7px 8px; }
 }
+
+/* ===== Screenshot fixes ===== */
+.lr-glance-body { width: 100%; }
+.lr-glance-body > * { width: 100%; }
+.lr-monthnav {
+  width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-secondary); background: var(--surface-tint);
+}
+.lr-monthnav:disabled { opacity: 0.35; cursor: default; }
+.lr-addpill {
+  display: inline-flex; align-items: center; margin-top: 8px; padding: 5px 12px; border-radius: 99px;
+  font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+}
+.lr-later-title { align-self: flex-start; max-width: 100%; transition: color 0.25s, opacity 0.25s; background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 55%; background-size: 0 1.5px; }
+.lr-later-row.is-settling .lr-later-title { opacity: 0.55; background-size: 100% 1.5px; transition: background-size 0.32s ease-out, opacity 0.25s; }
+@media (prefers-reduced-motion: reduce) { .lr-later-title { transition: none; } }

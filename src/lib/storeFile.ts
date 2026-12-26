@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppData } from '../types';
 import { DEFAULT_DASHBOARD_CARDS, initialCleanData, seedData } from './seed';
+import { migratePalette } from './palettes';
 
 const KEY = 'lifereimagined-data-v1';
 
@@ -26,6 +27,8 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     // starter sites when the field is missing (older save).
     settings: {
       ...settings,
+      // Old color themes (Horizon, Forest Dawn, Dusk Violet, Warm Ember) move to Midnight; light/dark stays as it was.
+      accentPalette: migratePalette(settings.accentPalette),
       distractionSites: Array.isArray(d.settings?.distractionSites)
         ? d.settings.distractionSites
         : base.settings.distractionSites,

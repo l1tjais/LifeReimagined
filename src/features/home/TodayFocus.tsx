@@ -1,9 +1,9 @@
 // "One focus" Today layout: a big "Do this now" tile with nested activity
 // rings, a Later-today list, ring tiles, this month's spending and tonight's
 // dinner. Data comes from the store; nothing here keeps its own records.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useStore } from '../../lib/store';
 import { money } from '../../lib/format';
@@ -25,28 +25,54 @@ export interface RingSpec { value: number; color: string; key: string }
 export function NestedRings({ rings, size, stroke, gap = 4, track }: {
   rings: RingSpec[]; size: number; stroke: number; gap?: number; track?: string;
 }) {
+  const reduced = useReducedMotion();
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block', transform: 'rotate(-90deg)', flexShrink: 0 }} aria-hidden>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block', transform: 'rotate(-90deg)', flexShrink: 0, overflow: 'visible' }} aria-hidden>
       {rings.map((r, i) => {
         const radius = size / 2 - stroke / 2 - i * (stroke + gap);
         if (radius <= stroke / 2) return null;
-        const c = 2 * Math.PI * radius;
-        const v = Math.max(0, Math.min(1, r.value));
-        return (
-          <g key={r.key}>
-            <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} style={{ stroke: track ?? r.color, opacity: track ? 1 : 0.18 }} />
-            <motion.circle
-              cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} strokeLinecap="round"
-              style={{ stroke: r.color }}
-              strokeDasharray={c}
-              initial={{ strokeDashoffset: c }}
-              animate={{ strokeDashoffset: c * (1 - v) }}
-              transition={{ type: 'spring', stiffness: 60, damping: 18, delay: 0.1 + i * 0.08 }}
-            />
-          </g>
-        );
+        return <RingArc key={r.key} spec={r} size={size} radius={radius} stroke={stroke} track={track} delay={0.1 + i * 0.08} reduced={Boolean(reduced)} />;
       })}
     </svg>
+  );
+}
+
+// One ring. It fills with a soft spring and, the moment it closes, gives a short glow and pop.
+function RingArc({ spec, size, radius, stroke, track, delay, reduced }: {
+  spec: RingSpec; size: number; radius: number; stroke: number; track?: string; delay: number; reduced: boolean;
+}) {
+  const c = 2 * Math.PI * radius;
+  const v = Math.max(0, Math.min(1, spec.value));
+  const closed = v >= 1;
+  const prevClosed = useRef(closed);
+  const [burst, setBurst] = useState(0);
+  useEffect(() => {
+    if (closed && !prevClosed.current && !reduced) setBurst((n) => n + 1);
+    prevClosed.current = closed;
+  }, [closed, reduced]);
+  const cx = size / 2;
+  return (
+    <g>
+      <circle cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke} style={{ stroke: track ?? spec.color, opacity: track ? 1 : 0.18 }} />
+      <motion.circle
+        cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke} strokeLinecap="round"
+        style={{ stroke: spec.color, opacity: v === 0 ? 0 : 1, transformOrigin: `${cx}px ${cx}px` }}
+        strokeDasharray={c}
+        initial={reduced ? false : { strokeDashoffset: c }}
+        animate={burst ? { strokeDashoffset: c * (1 - v), scale: [1, 1.06, 1] } : { strokeDashoffset: c * (1 - v) }}
+        transition={reduced ? { duration: 0 } : { strokeDashoffset: { type: 'spring', stiffness: 70, damping: 18, delay }, scale: { duration: 0.45, ease: 'easeOut' } }}
+      />
+      {burst > 0 && (
+        <motion.circle
+          key={burst}
+          cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke}
+          style={{ stroke: spec.color, transformOrigin: `${cx}px ${cx}px` }}
+          initial={{ opacity: 0.55, scale: 1 }}
+          animate={{ opacity: 0, scale: 1.18 }}
+          transition={{ duration: 0.7, ease: 'easeOut', delay: 0.25 }}
+        />
+      )}
+    </g>
   );
 }
 
@@ -171,6 +197,20 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
   const doneCount = items.filter((i) => i.done && i.kind !== 'golden').length;
   const total = items.filter((i) => i.kind !== 'golden').length;
   const shown = nextUpItems(items, nowMin, data.settings.contextMode, limit);
+  const reduced = useReducedMotion();
+  // A ticked item fills its check and crosses out first, then slides away.
+  const [settling, setSettling] = useState<Set<string>>(() => new Set());
+  const tick = (i: DayItem) => {
+    if (settling.has(i.id)) return;
+    hapticTap();
+    const commit = () => {
+      if (i.habitId) onToggleHabit(i.habitId); else if (i.taskId) onCompleteTask(i.taskId, i.title);
+      setSettling((s) => { const n = new Set(s); n.delete(i.id); return n; });
+    };
+    if (reduced) { commit(); return; }
+    setSettling((s) => new Set(s).add(i.id));
+    window.setTimeout(commit, 520);
+  };
 
   const label = (i: DayItem) => {
     if (i.minute === null) return 'Today';
@@ -197,14 +237,17 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
           <AnimatePresence initial={false}>
             {shown.map((i) => {
               const checkable = i.kind === 'habit' || i.kind === 'task';
+              const isSettling = settling.has(i.id);
               return (
                 <motion.div
                   key={i.id}
-                  layout
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }}
-                  className="lr-later-row"
+                  layout={!reduced}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, x: 28, height: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.28, ease: 'easeIn' } }}
+                  transition={springSoft}
+                  className={`lr-later-row${isSettling ? ' is-settling' : ''}`}
+                  style={{ overflow: 'hidden' }}
                 >
                   <span className="lr-later-time">{label(i)}</span>
                   <span className="lr-later-dot" style={{ background: colorVar(i.color) }} />
@@ -220,10 +263,12 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.8 }}
+                      animate={isSettling ? { scale: [1, 1.25, 1] } : { scale: 1 }}
+                      transition={{ duration: 0.35 }}
                       aria-label={`Mark ${i.title} done`}
-                      onClick={() => (i.habitId ? onToggleHabit(i.habitId) : i.taskId && onCompleteTask(i.taskId, i.title))}
+                      onClick={() => tick(i)}
                       className="lr-later-check"
-                      style={{ borderColor: colorVar(i.color) }}
+                      style={{ borderColor: colorVar(i.color), background: isSettling ? colorVar(i.color) : undefined, color: isSettling ? '#fff' : undefined }}
                     >
                       <Icon name="Check" size={12} />
                     </motion.button>
@@ -513,7 +558,10 @@ export function nextUpItems(items: DayItem[], nowMin: number, mode: string, limi
     if ((mode === 'commute' || mode === 'outdoors') && (i.kind === 'golden' || i.kind === 'meal')) w -= 120;
     return w;
   };
-  return [...open].sort((a, b) => weight(a) - weight(b)).slice(0, limit);
+  // Pick what matters most for where you are, then list it in time order so it reads like a schedule.
+  const picked = [...open].sort((a, b) => weight(a) - weight(b)).slice(0, limit);
+  const at = (i: DayItem) => (i.minute === null ? 24 * 60 : i.kind === 'habit' && nowMin - i.minute > 180 ? 24 * 60 + 1 : Math.max(nowMin - 1, i.minute));
+  return picked.sort((a, b) => at(a) - at(b));
 }
 
 // ---------- Slim ring row ----------
@@ -547,33 +595,58 @@ export function GlanceSwipeCard({ initial, renderTab }: { initial: GlanceTab; re
   const tabs: { id: GlanceTab; label: string }[] = [{ id: 'week', label: 'Week' }, { id: 'money', label: 'Money' }, { id: 'dinner', label: 'Dinner' }];
   const [tab, setTab] = useState<GlanceTab>(initial);
   const [touched, setTouched] = useState(false);
+  const [dir, setDir] = useState(1);
+  const reduced = useReducedMotion();
   // Follow the time of day until you pick a tab yourself.
   const current = touched ? tab : initial;
   const idx = tabs.findIndex((x) => x.id === current);
-  const go = (i: number) => { setTouched(true); setTab(tabs[(i + tabs.length) % tabs.length].id); hapticTap(); };
+  const go = (i: number) => {
+    const next = (i + tabs.length) % tabs.length;
+    if (next === idx) return;
+    setDir(i > idx ? 1 : -1);
+    setTouched(true); setTab(tabs[next].id); hapticTap();
+  };
 
   return (
     <div className="lr-glance">
       <div className="lr-glance-tabs" role="tablist" aria-label="Week, money or dinner">
         {tabs.map((x, i) => (
           <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => go(i)} className={x.id === current ? 'on' : undefined}>
-            {x.label}
+            {x.id === current && <motion.span layoutId="lr-glance-pill" className="lr-glance-pill" transition={springSoft} />}
+            <span style={{ position: 'relative' }}>{x.label}</span>
           </button>
         ))}
       </div>
-      <motion.div
-        key={current}
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.25}
-        onDragEnd={(_, info) => { if (info.offset.x < -50) go(idx + 1); else if (info.offset.x > 50) go(idx - 1); }}
-        initial={{ opacity: 0, x: 12 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.2 }}
-        style={{ touchAction: 'pan-y' }}
-      >
-        {renderTab(current)}
-      </motion.div>
+      <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 'var(--r-lg)' }}>
+        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+          <motion.div
+            key={current}
+            custom={dir}
+            // The card follows your finger and springs to the next one when you let go.
+            drag={reduced ? false : 'x'}
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.7}
+            dragMomentum={false}
+            onDragEnd={(_, info) => {
+              const swipe = info.offset.x + info.velocity.x * 0.2;
+              if (swipe < -60) go(idx + 1); else if (swipe > 60) go(idx - 1);
+            }}
+            variants={{
+              enter: (d: number) => (reduced ? { opacity: 0 } : { x: d > 0 ? '60%' : '-60%', opacity: 0 }),
+              center: { x: 0, opacity: 1 },
+              exit: (d: number) => (reduced ? { opacity: 0 } : { x: d > 0 ? '-60%' : '60%', opacity: 0 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ x: { type: 'spring', stiffness: 380, damping: 36 }, opacity: { duration: 0.18 } }}
+            className="lr-glance-body"
+            style={{ touchAction: 'pan-y' }}
+          >
+            {renderTab(current)}
+          </motion.div>
+        </AnimatePresence>
+      </div>
       <div className="lr-glance-dots" aria-hidden>
         {tabs.map((x) => <i key={x.id} className={x.id === current ? 'on' : undefined} />)}
       </div>

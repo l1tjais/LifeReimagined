@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Icon } from './bits';
 import { springSnappy, springBouncy } from './motion';
 
@@ -13,7 +13,9 @@ const ITEMS: { id: AddTarget; label: string; icon: Parameters<typeof Icon>[0]['n
   { id: 'habit', label: 'Habit', icon: 'Heart' },
 ];
 
-export function AddMenu({ open, onPick, onClose }: { open: boolean; onPick: (t: AddTarget) => void; onClose: () => void }) {
+export function AddMenu({ open, onPick, onClose, centered = false }: { open: boolean; onPick: (t: AddTarget) => void; onClose: () => void; centered?: boolean }) {
+  // On the phone the + sits in the middle of the tab bar, so the menu grows up out of it.
+  const reduced = useReducedMotion();
   return (
     <AnimatePresence>
       {open && (
@@ -23,23 +25,28 @@ export function AddMenu({ open, onPick, onClose }: { open: boolean; onPick: (t: 
             onClick={onClose}
             style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(20,26,38,0.28)', backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)' }}
           />
+          <div
+            style={centered
+              ? { position: 'fixed', zIndex: 51, left: 0, right: 0, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 112px)', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }
+              : { position: 'fixed', zIndex: 51, right: 18, bottom: 92 }}
+          >
           <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.92 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 40, scale: 0.4 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.94, transition: { duration: 0.15 } }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: 30, scale: 0.5, transition: { duration: 0.16 } }}
             transition={springBouncy}
             className="card-solid"
             style={{
-              position: 'fixed', zIndex: 51, right: 18, bottom: 92,
-              padding: 8, minWidth: 190, transformOrigin: 'bottom right',
+              padding: 8, minWidth: 210, pointerEvents: 'auto',
+              transformOrigin: centered ? 'bottom center' : 'bottom right',
             }}
           >
             {ITEMS.map((it, i) => (
               <motion.button
                 key={it.id}
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ ...springSnappy, delay: 0.03 * i }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...springSnappy, delay: 0.025 * (ITEMS.length - 1 - i) }}
                 onClick={() => onPick(it.id)}
                 className="press"
                 style={{
@@ -60,6 +67,7 @@ export function AddMenu({ open, onPick, onClose }: { open: boolean; onPick: (t: 
               </motion.button>
             ))}
           </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>

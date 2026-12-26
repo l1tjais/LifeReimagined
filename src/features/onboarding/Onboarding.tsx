@@ -1410,17 +1410,6 @@ export function Onboarding() {
                 </div>
 
                 <div style={{ height: 1, background: 'var(--line)' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                  <div>
-                    <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Immersive time-of-day tint</p>
-                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Warm dawn, clear midday, cool night.</p>
-                  </div>
-                  <Toggle
-                    checked={data.settings.immersiveMode}
-                    onChange={(v) => update((d) => { d.settings.immersiveMode = v; })}
-                    label="Immersive mode"
-                  />
-                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Card density</span>
                   <Segmented

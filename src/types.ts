@@ -148,7 +148,7 @@ export interface WeeklyReview {
 
 export type ContextMode = 'home' | 'work' | 'commute' | 'outdoors';
 
-export type AccentPalette = 'horizon' | 'forest' | 'violet' | 'ember';
+export type AccentPalette = 'midnight' | 'paper' | 'dawn' | 'custom';
 
 export interface ContextCard {
   id: string; // contextMode this card belongs to
@@ -288,6 +288,8 @@ export interface AppData {
   settings: {
     theme: 'system' | 'light' | 'dark';
     accentPalette: AccentPalette;
+    /** The color picked for the "Your color" theme. */
+    customAccent?: string;
     reducedMotion: boolean;
     immersiveMode: boolean; // time-of-day ambient tinting (morning / afternoon / night)
     sunsetTime: string; // HH:mm digital sunset

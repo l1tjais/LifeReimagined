@@ -247,7 +247,8 @@ export function Shimmer({ children, className, style }: { children: ReactNode; c
           transition={{ duration: 3.2, repeat: Infinity, repeatDelay: 6.5, ease: 'easeInOut' }}
           style={{
             position: 'absolute', top: 0, bottom: 0, width: '40%',
-            background: 'linear-gradient(100deg, transparent, rgba(255,255,255,0.08), transparent)',
+            background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.07) 50%, rgba(255,255,255,0) 100%)',
+            willChange: 'transform',
             pointerEvents: 'none',
           }}
         />

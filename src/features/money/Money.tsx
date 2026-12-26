@@ -78,6 +78,8 @@ export function Money() {
   const spent = totalSpentThisMonth(data);
   const income = totalIncomeThisMonth(data);
   const budget = budgetTotals(data);
+  const hasBudgets = data.budgets.some((b) => b.limitCents > 0);
+  const leftValue = hasBudgets ? budget.remaining : income - spent;
   const daysLeft = daysLeftInMonth();
   const paydayDays = daysToPayday(data);
   const safe = Math.max(0, safeToSpend(data));
@@ -150,9 +152,9 @@ export function Money() {
                   </p>
                 </div>
                 <div>
-                  <p style={{ fontSize: 10.5, color: 'var(--text-on-dark-secondary)' }}>Budget left</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 500, color: budget.remaining < 0 ? '#f0a89d' : '#fff' }}>
-                    <AnimatedNumber value={budget.remaining / 100} currency={currency} />
+                  <p style={{ fontSize: 10.5, color: 'var(--text-on-dark-secondary)' }}>{hasBudgets ? 'Budget left' : 'Left this month'}</p>
+                  <p className="num" style={{ fontSize: 16, fontWeight: 500, color: leftValue < 0 ? '#f0a89d' : '#fff' }}>
+                    <AnimatedNumber value={leftValue / 100} currency={currency} />
                   </p>
                 </div>
               </div>
@@ -168,6 +170,14 @@ export function Money() {
                   Edit budgets
                 </button>
               </div>
+              {categories.length === 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+                  <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                    No limits yet. Give groceries or eating out a monthly limit and you'll see how close you are at a glance.
+                  </p>
+                  <Button onClick={openBudgetsEditor}><Icon name="Plus" size={14} /> Set a limit</Button>
+                </div>
+              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
                 {categories.map((c) => {
                   const frac = Math.min(1, c.limitCents ? c.spent / c.limitCents : 0);

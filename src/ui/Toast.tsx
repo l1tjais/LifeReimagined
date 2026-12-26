@@ -10,6 +10,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
   const show = useCallback((msg: string, undo?: () => void, actionLabel = 'Undo') => {
     if (undo) {
       sonnerToast(msg, {
+        id: msg,
         duration: 4200,
         action: {
           label: actionLabel,
@@ -17,7 +18,8 @@ export function ToastHost({ children }: { children: ReactNode }) {
         },
       });
     } else {
-      sonnerToast(msg, { duration: 3600 });
+      // The same message again replaces the old one instead of piling up.
+      sonnerToast(msg, { id: msg, duration: 3600 });
     }
   }, []);
 
@@ -27,7 +29,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
       <Toaster
         position="bottom-center"
         offset={96}
-        mobileOffset={{ bottom: 92, left: 16, right: 16 }}
+        mobileOffset={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 116px)', left: 16, right: 16 }}
         gap={8}
         visibleToasts={3}
         toastOptions={{
