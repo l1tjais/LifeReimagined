@@ -199,6 +199,7 @@ export interface AppPauseSettings {
   outingSince?: number; // epoch ms: you chose to go out from the pause
   outingTitle?: string;
   restUntil?: number; // epoch ms: a rest you started from the pause
+  feedsOffered?: boolean; // asked once whether to add social media apps too
 }
 
 export interface Place {

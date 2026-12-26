@@ -23,7 +23,7 @@ export function usePause(data: AppData, onTrigger: () => void) {
 
   useEffect(() => onPauseTrigger((t) => { setTrigger(t); onTrigger(); }), [onTrigger, setTrigger]);
 
-  const tryIt = useCallback((mode: 'open' | 'timeup' = 'open') => setTrigger({ pkg: '', label: 'a game', mode, at: Date.now() }), [setTrigger]);
+  const tryIt = useCallback((mode: 'open' | 'timeup' = 'open', pkg = '', label = 'a game') => setTrigger({ pkg, label, mode, at: Date.now() }), [setTrigger]);
   const close = useCallback(() => setTrigger(null), [setTrigger]);
   return { trigger, tryIt, close };
 }

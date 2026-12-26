@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useStore } from '../../lib/store';
 import { requestPlansView } from '../../lib/ui';
-import { greeting, isPastSunset, prettyDate, todayISO, lastNDays, reviewWeekOf } from '../../lib/date';
+import { greeting, isPastSunset, parseHHMM, prettyDate, todayISO, lastNDays, reviewWeekOf } from '../../lib/date';
 import { money, uid } from '../../lib/format';
 import { DEFAULT_DASHBOARD_CARDS } from '../../lib/seed';
 import {
@@ -645,7 +645,10 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
     );
   }
 
-  const isEvening = nowHour >= 17 || pastSunset || expandedEarly;
+  // Offer to close the day an hour before your digital sunset (never before 19:00), not as soon as it's evening.
+  const sunsetMin = parseHHMM(data.settings.sunsetTime) ?? 22 * 60;
+  const nowMinOfDay = nowHour * 60 + new Date().getMinutes();
+  const isEvening = nowMinOfDay >= Math.max(19 * 60, sunsetMin - 60) || pastSunset || expandedEarly;
   if (!isEvening) {
     return (
       <StaggerItem>
@@ -673,10 +676,15 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
   }
 
   const habitsDone = habitsToday(data).filter((h) => checkedOn(data, h.id, t)).length;
-  const habitsTotal = habitsToday(data).length;
   const tasksDone = data.tasks.filter((x) => x.done && x.date === t).length;
   const outMin = data.outdoor.filter((o) => o.date === t).reduce((s, o) => s + o.minutes, 0);
-  const summary = `${habitsDone}/${habitsTotal} habits · ${outMin} min outside · ${tasksDone} task${tasksDone === 1 ? '' : 's'} done`;
+  // Only what you did, never a row of zeros.
+  const doneBits = [
+    habitsDone > 0 ? `${habitsDone} habit${habitsDone === 1 ? '' : 's'}` : null,
+    outMin > 0 ? `${outMin} min outside` : null,
+    tasksDone > 0 ? `${tasksDone} task${tasksDone === 1 ? '' : 's'} done` : null,
+  ].filter(Boolean);
+  const summary = doneBits.length > 0 ? doneBits.join(' · ') : 'A quiet day. That counts too.';
 
   const seal = () => {
     update((d) => {

@@ -19,6 +19,7 @@ import { letMeIn } from '../../lib/pauseGuard';
 import type { PauseTrigger } from '../../lib/pauseGuard';
 import type { AppData, AppPauseEntry, PauseNeed } from '../../types';
 import { OTHER_STEP, isLateAgain, peopleToReach, placeIcon, placesToGo, realThingNow, stepTopics } from './logic';
+import { isFeedLike } from './appKinds';
 import './pause.css';
 
 type Step = 'ask' | 'rest' | 'avoid' | 'out' | 'play' | 'timeup' | 'mind';
@@ -48,6 +49,8 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
   const late = useMemo(() => trigger.mode === 'open' && isLateAgain(data, now), [data, now, trigger.mode]);
   const appName = trigger.label || 'the app';
   const isDemo = !trigger.pkg;
+  // Social media, video and browsers get "The feed can wait." Games keep their own words.
+  const feed = isFeedLike(data.settings.appPause?.apps.find((a) => a.pkg === trigger.pkg));
 
   useAndroidBackButton(() => {
     if (step !== 'ask' && step !== 'timeup') { setStep('ask'); return true; }
@@ -121,12 +124,12 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
     switch (step) {
       case 'ask':
         return late
-          ? <LateAsk appName={appName}
+          ? <LateAsk appName={appName} feed={feed}
               onTired={() => { record('tired', { helped: 'rested' }); hapticTap(); toast('Good call. Sleep well.'); onGoToday(); onClose(); }}
               onMind={() => { record('mind'); setStep('mind'); }}
               onOneMore={() => { record('play'); void openAnyway(20, true); }}
               onSkip={() => { record('skip'); void openAnyway(askAgainMinutes(data), false); }} />
-          : <Ask data={data} appName={appName} hideThing={hideThing} onHideThing={() => setHideThing(true)}
+          : <Ask data={data} appName={appName} feed={feed} hideThing={hideThing} onHideThing={() => setHideThing(true)}
               onReal={(thing) => {
                 if (thing.kind === 'place' || thing.kind === 'walk') {
                   record('outside');
@@ -175,7 +178,7 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
           onPerson={(id, name) => reachedOut(id, name)}
           onLonely={() => record('lonely')} />;
       case 'play':
-        return <Play data={data} onBack={() => setStep('ask')} onPlay={(min) => void openAnyway(min, true)} />;
+        return <Play data={data} feed={feed} onBack={() => setStep('ask')} onPlay={(min) => void openAnyway(min, true)} />;
       case 'mind':
         return <Mind onBack={() => setStep('ask')} onSave={(text) => {
           hapticSuccess();
@@ -188,7 +191,7 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
           onClose();
         }} />;
       case 'timeup':
-        return <TimeUp data={data} pkg={trigger.pkg}
+        return <TimeUp data={data} pkg={trigger.pkg} feed={feed}
           onStop={() => { record('play', { helped: 'stopped' }); hapticSuccess(); onGoToday(); onClose(); }}
           onMore={() => {
             try { sessionStorage.setItem(moreUsedKey(trigger.pkg), '1'); } catch { /* ignore */ }
@@ -255,9 +258,10 @@ function Back({ onClick, label = 'Back' }: { onClick: () => void; label?: string
 }
 
 // ---------- The question (version B: something real first) ----------
-function Ask({ data, appName, hideThing, onHideThing, onReal, onPick, onSkip }: {
+function Ask({ data, appName, feed, hideThing, onHideThing, onReal, onPick, onSkip }: {
   data: AppData;
   appName: string;
+  feed: boolean;
   hideThing: boolean;
   onHideThing: () => void;
   onReal: (t: ReturnType<typeof realThingNow>) => void;
@@ -265,10 +269,11 @@ function Ask({ data, appName, hideThing, onHideThing, onReal, onPick, onSkip }: 
   onSkip: () => void;
 }) {
   // Worked out once per pause, so it doesn't change under your finger.
-  const [thing] = useState(() => realThingNow(data));
+  const [thing] = useState(() => realThingNow(data, new Date(), feed));
   return (
     <>
-      <p className="lrp-eyebrow"><Icon name="Gamepad" size={13} /> Before {appName}</p>
+      <p className="lrp-eyebrow"><Icon name={feed ? 'Leaf' : 'Gamepad'} size={13} /> Before {appName}</p>
+      {feed && !hideThing && <p className="lrp-title">The feed can wait.</p>}
       {!hideThing ? (
         <div className="lrp-tile">
           <p className="lrp-eyebrow"><Icon name={thing.icon} size={13} /> {thing.eyebrow}</p>
@@ -280,7 +285,7 @@ function Ask({ data, appName, hideThing, onHideThing, onReal, onPick, onSkip }: 
           </div>
         </div>
       ) : (
-        <p className="lrp-title">What do you need right now?</p>
+        <p className="lrp-title">{feed ? 'The feed can wait. What do you need right now?' : 'What do you need right now?'}</p>
       )}
       {!hideThing && <p className="lrp-label">Or, what do you need?</p>}
       {hideThing && <p className="lrp-sub">Any answer is fine.</p>}
@@ -288,14 +293,14 @@ function Ask({ data, appName, hideThing, onHideThing, onReal, onPick, onSkip }: 
         <Choice icon="Moon" tone="lrp-rest" title="Rest" desc={hideThing ? 'A real break, no guilt' : undefined} onClick={() => onPick('rest')} />
         <Choice icon="Shoe" tone="lrp-step" title={hideThing ? "I'm avoiding something" : 'Avoiding something'} desc={hideThing ? 'Find one tiny first step' : undefined} onClick={() => onPick('avoid')} />
         <Choice icon="Sun" tone="lrp-out" title={hideThing ? "I'm bored or lonely" : 'Bored or lonely'} desc={hideThing ? 'Something real, close by' : undefined} onClick={() => onPick('outside')} />
-        <Choice icon="Gamepad" tone="lrp-play" title="Just play" desc={hideThing ? "Pick how long, I'll tell you" : undefined} onClick={() => onPick('play')} />
+        <Choice icon={feed ? 'Clock' : 'Gamepad'} tone="lrp-play" title={feed ? 'Just scroll' : 'Just play'} desc={hideThing ? "Pick how long, I'll tell you" : undefined} onClick={() => onPick('play')} />
       </div>
       <Back onClick={onSkip} label="Open it without choosing" />
     </>
   );
 }
 
-function LateAsk({ appName, onTired, onMind, onOneMore, onSkip }: { appName: string; onTired: () => void; onMind: () => void; onOneMore: () => void; onSkip: () => void }) {
+function LateAsk({ appName, feed, onTired, onMind, onOneMore, onSkip }: { appName: string; feed: boolean; onTired: () => void; onMind: () => void; onOneMore: () => void; onSkip: () => void }) {
   return (
     <>
       <p className="lrp-eyebrow"><Icon name="MoonStars" size={13} /> Later tonight · {appName}</p>
@@ -303,7 +308,7 @@ function LateAsk({ appName, onTired, onMind, onOneMore, onSkip }: { appName: str
       <p className="lrp-sub">Late evenings can be the hard part. Tired, or is something on your mind?</p>
       <Choice icon="Bed" tone="lrp-rest" title="I'm tired" desc="Wind down now and put the phone away" onClick={onTired} />
       <Choice icon="Notes" tone="lrp-step" title="Something's on my mind" desc="Write it down, leave it for tomorrow" onClick={onMind} />
-      <Choice icon="Gamepad" tone="lrp-play" title="One more round" desc="20 minutes, then I'll tell you" onClick={onOneMore} />
+      <Choice icon={feed ? 'Clock' : 'Gamepad'} tone="lrp-play" title={feed ? 'A little longer' : 'One more round'} desc="20 minutes, then I'll tell you" onClick={onOneMore} />
       <Back onClick={onSkip} label="Open it without choosing" />
     </>
   );
@@ -447,7 +452,7 @@ function Out({ data, onBack, onPlace, onWalk, onPerson, onLonely }: {
   );
 }
 
-function Play({ data, onBack, onPlay }: { data: AppData; onBack: () => void; onPlay: (min: number) => void }) {
+function Play({ data, feed, onBack, onPlay }: { data: AppData; feed: boolean; onBack: () => void; onPlay: (min: number) => void }) {
   const [min, setMin] = useState(30);
   const ends = new Date(Date.now() + min * 60_000);
   const endMin = ends.getHours() * 60 + ends.getMinutes();
@@ -455,8 +460,8 @@ function Play({ data, onBack, onPlay }: { data: AppData; onBack: () => void; onP
   const label = (m: number) => (m === 60 ? '1 h' : String(m));
   return (
     <>
-      <p className="lrp-eyebrow" style={{ color: '#c27a07' }}><Icon name="Gamepad" size={13} /> Play</p>
-      <p className="lrp-title">Enjoy it.</p>
+      <p className="lrp-eyebrow" style={{ color: '#c27a07' }}><Icon name={feed ? 'Clock' : 'Gamepad'} size={13} /> {feed ? 'Scroll' : 'Play'}</p>
+      <p className="lrp-title">{feed ? 'Okay, with a limit.' : 'Enjoy it.'}</p>
       <p className="lrp-sub">Pick how long. I'll tap you on the shoulder when it's time.</p>
       <div className="lrp-mins">
         {[15, 30, 45, 60].map((m) => (
@@ -471,7 +476,7 @@ function Play({ data, onBack, onPlay }: { data: AppData; onBack: () => void; onP
           Done at <b>{fmtMinute(endMin)}</b>.{next ? ` ${next.title} at ${fmtMinute(next.minute!)} still fits after.` : ''}
         </span>
       </div>
-      <Btn kind="amber" wide onClick={() => onPlay(min)}>Play for {min === 60 ? '1 hour' : `${min} min`}</Btn>
+      <Btn kind="amber" wide onClick={() => onPlay(min)}>{feed ? 'Open it' : 'Play'} for {min === 60 ? '1 hour' : `${min} min`}</Btn>
       <Back onClick={onBack} />
     </>
   );
@@ -492,14 +497,14 @@ function Mind({ onBack, onSave }: { onBack: () => void; onSave: (text: string) =
   );
 }
 
-function TimeUp({ data, pkg, onStop, onMore, onKeepGoing }: { data: AppData; pkg: string; onStop: () => void; onMore: () => void; onKeepGoing: () => void }) {
+function TimeUp({ data, pkg, feed, onStop, onMore, onKeepGoing }: { data: AppData; pkg: string; feed: boolean; onStop: () => void; onMore: () => void; onKeepGoing: () => void }) {
   const moreUsed = (() => { try { return sessionStorage.getItem(moreUsedKey(pkg)) === '1'; } catch { return false; } })();
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
   const next = useMemo(() => buildDay(data).find((i) => !i.done && i.minute !== null && i.minute >= nowMin - 15), [data, nowMin]);
   return (
     <>
       <p className="lrp-eyebrow">Time's up</p>
-      <p className="lrp-title">Good game?</p>
+      <p className="lrp-title">{feed ? 'The feed can wait.' : 'Good game?'}</p>
       <p className="lrp-sub">{next ? "Here's what's next, if you want it." : 'Nice time to stop and stretch.'}</p>
       {next && (
         <div className="lrp-tile lrp-item" style={{ padding: 16 }}>
@@ -508,7 +513,7 @@ function TimeUp({ data, pkg, onStop, onMore, onKeepGoing }: { data: AppData; pkg
         </div>
       )}
       <Btn kind="dark" wide onClick={onStop}>Stop here</Btn>
-      {!moreUsed ? <Btn kind="ghost" wide onClick={onMore}>10 more minutes</Btn> : <Back onClick={onKeepGoing} label="Keep playing" />}
+      {!moreUsed ? <Btn kind="ghost" wide onClick={onMore}>10 more minutes</Btn> : <Back onClick={onKeepGoing} label={feed ? 'Keep going' : 'Keep playing'} />}
       <p className="lrp-small" style={{ textAlign: 'center' }}>No counting, no score. Either is okay.</p>
     </>
   );

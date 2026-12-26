@@ -8,7 +8,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useStore } from '../../lib/store';
 import { money } from '../../lib/format';
 import { todayISO } from '../../lib/date';
-import { buildDay, fmtMinute, solarToday } from '../../lib/dayplan';
+import { buildDay, fmtMinute, isSleepHabit, solarToday } from '../../lib/dayplan';
 import type { DayItem } from '../../lib/dayplan';
 import { monthlySafeSummary, txThisMonth } from '../../lib/selectors';
 import { Icon, colorVar } from '../../ui/bits';
@@ -430,7 +430,7 @@ export function pickFocus(opts: {
     let score = 58 - Math.min(40, Math.abs(diff) / 6);
     if (diff < 0 && diff > -180) score += 6; // a bit late is still the right moment
     if (h.keystone) score += 8;
-    if (h.kind === 'sleep' && nowMin < 19 * 60) score -= 30;
+    if (isSleepHabit(h) && nowMin < 19 * 60) score -= 30;
     if (mode === 'work' && h.kind === 'movement' && !/stretch/i.test(h.name)) score -= 15;
     if (mode === 'commute' && h.kind !== 'sleep') score -= 10;
     const when = i.learned && i.minute !== null ? `You usually do this around ${fmtMinute(i.minute)}.` : '';
