@@ -177,7 +177,7 @@ export interface PauseEntry {
 }
 
 /** What you picked when the pause asked "What do you need right now?" */
-export type PauseNeed = 'outside' | 'rest' | 'avoid' | 'lonely' | 'play' | 'skip' | 'tired' | 'mind';
+export type PauseNeed = 'outside' | 'rest' | 'avoid' | 'lonely' | 'play' | 'skip' | 'tired' | 'mind' | 'back';
 
 /** One pause before a game or app you picked (Android). Stays on this phone. */
 export interface AppPauseEntry {
@@ -187,7 +187,7 @@ export interface AppPauseEntry {
   app: string; // the app's name, as Android shows it
   need: PauseNeed;
   avoiding?: string; // what was waiting, when you said you were avoiding something
-  helped?: 'went' | 'rested' | 'step' | 'reached' | 'stopped' | 'noted';
+  helped?: 'went' | 'rested' | 'step' | 'reached' | 'stopped' | 'noted' | 'back';
 }
 
 export interface PauseApp { pkg: string; label: string; game: boolean }

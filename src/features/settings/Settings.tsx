@@ -248,6 +248,34 @@ export function Settings() {
     update((d) => { d.settings.distractionSites = d.settings.distractionSites.filter((s) => s.id !== id); });
   };
 
+  // The watched websites, shown in the one pause card on the phone and in the desktop card.
+  const siteChips = (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 14 }}>
+      {data.settings.distractionSites.length === 0 && (
+        <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No sites watched yet.</p>
+      )}
+      {data.settings.distractionSites.map((s) => (
+        <span
+          key={s.id}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            background: 'var(--surface-tint)', borderRadius: 'var(--r-pill)',
+            padding: '4px 10px', fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)',
+          }}
+        >
+          {s.name}
+          <button
+            onClick={() => removeSite(s.id)}
+            aria-label={`Remove ${s.name}`}
+            style={{ display: 'flex', color: 'var(--text-muted)' }}
+          >
+            <Icon name="X" size={12} />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+
   return (
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
       <Stagger style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
@@ -317,11 +345,19 @@ export function Settings() {
         {/* ---- The pause before games and apps (Android) ---- */}
         {isAndroidNative() && (
           <StaggerItem>
-            <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))} />
+            <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))}>
+              <p style={{ fontSize: 13.5 }}>Websites opened from this app</p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5 }}>
+                Links to these sites get the same pause. Android can't see websites in other browsers, so add your browser to the apps above for those.
+              </p>
+              {siteChips}
+              <div style={{ marginTop: 10 }}><Button variant="ghost" onClick={addSite}><Icon name="Plus" size={14} /> Watch a site</Button></div>
+            </PauseSettingsCard>
           </StaggerItem>
         )}
 
-        {/* ---- Anti-browser interceptor ---- */}
+        {/* ---- The pause for websites (desktop; on the phone it lives in the card above) ---- */}
+        {!isAndroidNative() && (
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
@@ -333,11 +369,9 @@ export function Settings() {
                   <Icon name="Shield" size={17} style={{ color: 'var(--accent)' }} />
                 </span>
                 <div>
-                  <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Anti-browser interceptor</p>
+                  <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>The pause</p>
                   <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
-                    {isAndroidNative()
-                      ? 'Catches links to distracting sites that you open from inside this app. Android doesn\'t let apps see which website another browser is showing, so to pause before your browser or social media apps, use "The pause" above.'
-                      : 'When you head to a distracting site, the app asks for one breath first. Every pause you take is counted as a win.'}
+                    When you head to a distracting site, the app asks for one slow breath first. If you carry on, it asks what you need right now.
                   </p>
                 </div>
               </div>
@@ -350,30 +384,7 @@ export function Settings() {
 
             {data.settings.interceptorEnabled && (
               <>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 14 }}>
-                  {data.settings.distractionSites.length === 0 && (
-                    <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No sites watched yet.</p>
-                  )}
-                  {data.settings.distractionSites.map((s) => (
-                    <span
-                      key={s.id}
-                      style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                        background: 'var(--surface-tint)', borderRadius: 'var(--r-pill)',
-                        padding: '4px 10px', fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)',
-                      }}
-                    >
-                      {s.name}
-                      <button
-                        onClick={() => removeSite(s.id)}
-                        aria-label={`Remove ${s.name}`}
-                        style={{ display: 'flex', color: 'var(--text-muted)' }}
-                      >
-                        <Icon name="X" size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
+                {siteChips}
                 <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
                   <Button variant="ghost" onClick={addSite}><Icon name="Plus" size={14} /> Watch a site</Button>
                   <Button variant="ghost" onClick={() => interceptor.intercept('demo')}>
@@ -386,6 +397,7 @@ export function Settings() {
             )}
           </Card>
         </StaggerItem>
+        )}
 
         {/* ---- Daily energy quest ---- */}
         <StaggerItem>
