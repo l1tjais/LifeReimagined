@@ -250,6 +250,8 @@ export interface DashboardCards {
   weight: boolean;
   nextUp: boolean;
   daySeal: boolean;
+  monthSpend: boolean;
+  tonight: boolean;
 }
 
 export interface AppData {

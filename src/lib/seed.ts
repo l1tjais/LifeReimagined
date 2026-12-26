@@ -8,6 +8,8 @@ export const DEFAULT_DASHBOARD_CARDS: DashboardCards = {
   weight: true,
   nextUp: true,
   daySeal: true,
+  monthSpend: true,
+  tonight: true,
 };
 
 // ---- Living Context dashboard cards ----

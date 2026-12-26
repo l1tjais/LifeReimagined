@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useStore } from '../../lib/store';
-import { useUI } from '../../lib/ui';
+import { requestPlansView, useUI } from '../../lib/ui';
 import { addDays, greeting, isPastSunset, prettyDate, todayISO, lastNDays, reviewWeekOf } from '../../lib/date';
 import { money, uid } from '../../lib/format';
 import { DEFAULT_DASHBOARD_CARDS } from '../../lib/seed';
 import {
-  checkedOn, daysLeftInMonth, daysSinceStart, doneCountToday, habitsToday,
+  checkedOn, daysLeftInMonth, daysSinceStart, doneCountToday, energyToday, habitsToday,
   habitStreak, latestWeight, monthlySafeSummary, tasksToday, upcomingBills,
 } from '../../lib/selectors';
 import { DEFAULT_COORDS, formatHHMM, solarTimes } from '../../lib/solar';
@@ -14,11 +14,13 @@ import { requestReview } from '../../lib/deeplink';
 import { startFocusPreset } from '../life/Life';
 import type { AppData, DashboardCards, Habit } from '../../types';
 import { ContextCard, EnergyQuestCard } from '../energy/EnergyQuest';
-import { AnimatedNumber, Celebration, Shimmer, SpotlightCard, TiltCard } from '../../ui/Animate';
+import { AnimatedNumber, Celebration } from '../../ui/Animate';
 import { WeekGlanceCard } from './WeekGlanceCard';
+import { FocusHero, LaterTodayCard, MonthSpendCard, RingTile, TonightCard, pickFocus } from './TodayFocus';
+import type { HeroRing } from './TodayFocus';
 import { EnergySheet } from '../energy/EnergyLog';
 import { useAddEffect } from '../../lib/useAddEffect';
-import { Button, Card, Chip, Icon, Ring, Sparkline, Toggle, colorVar } from '../../ui/bits';
+import { Button, Card, Chip, Icon, Sparkline, Toggle } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { Sheet } from '../../ui/Sheet';
 import { Stagger, StaggerItem, springControl, springSoft } from '../../ui/motion';
@@ -29,11 +31,13 @@ import type { AddTarget } from '../../ui/AddMenu';
 import { hapticSuccess, hapticTap, hapticTick, useIsCompact } from '../../lib/native';
 
 const CARD_TOGGLES: { key: keyof DashboardCards; label: string; desc: string }[] = [
-  { key: 'vitals', label: 'Vitals row', desc: 'Outside, water, weight, and best streak tiles.' },
+  { key: 'nextUp', label: 'Later today', desc: 'What is still ahead today: habits, meals and tasks.' },
+  { key: 'vitals', label: 'Ring cards', desc: 'Water, weight, best streak and energy rings.' },
   { key: 'weekGlance', label: 'Week at a glance', desc: '7-day outdoor, energy, and screen chart.' },
+  { key: 'monthSpend', label: 'This month', desc: 'Where your money went this month.' },
+  { key: 'tonight', label: 'Tonight', desc: 'Tonight’s planned dinner.' },
   { key: 'energyQuest', label: 'Daily energy quest', desc: 'Your daily check-in ring and 7-day trail.' },
   { key: 'weight', label: 'Weight journey', desc: 'Baseline progress or trend sparkline.' },
-  { key: 'nextUp', label: 'Next up', desc: 'Checkable tasks and today’s planned meals.' },
   { key: 'daySeal', label: 'Done-for-the-day seal', desc: 'Evening closing ritual with hold-to-seal.' },
 ];
 
@@ -149,27 +153,6 @@ export function Dashboard({
   const sortedWeighIns = data.weighIns.slice().sort((a, b) => a.date.localeCompare(b.date));
   const weightSeriesPts = sortedWeighIns.slice(-10).map((w) => w.kg);
 
-  const slotOrder: Record<string, number> = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 };
-  type NextItem =
-    | { kind: 'task'; id: string; title: string; meta: string; icon: IconName; area: TabId }
-    | { kind: 'meal'; id: string; title: string; meta: string; icon: IconName; area: TabId };
-
-  const nextUp: NextItem[] = [
-    ...tasks
-      .slice()
-      .sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'))
-      .slice(0, 3)
-      .map((x) => ({ kind: 'task' as const, id: x.id, title: x.title, meta: x.time ?? 'anytime', icon: 'CalendarCheck' as IconName, area: 'plans' as TabId })),
-    ...data.mealPlan
-      .filter((m) => m.date === t)
-      .sort((a, b) => (slotOrder[a.slot] ?? 9) - (slotOrder[b.slot] ?? 9))
-      .slice(0, 2)
-      .map((m) => {
-        const r = data.recipes.find((x) => x.id === m.recipeId);
-        return { kind: 'meal' as const, id: m.id, title: r?.name ?? 'Meal', meta: m.slot, icon: 'ChefHat' as IconName, area: 'meals' as TabId };
-      }),
-  ].slice(0, 5);
-
   const quickActions: { label: string; icon: IconName; fn: () => void }[] = isOutdoors
     ? [
         { label: 'Log 20m walk', icon: 'Walk', fn: quickLogWalk },
@@ -201,8 +184,76 @@ export function Dashboard({
     return weightTrend(data);
   })();
 
+  const toggleHabitById = (habitId: string) => {
+    const h = habits.find((x) => x.id === habitId);
+    if (h) toggleHabit(h);
+  };
+
+  const logWalk = (minutes: number) => {
+    hapticSuccess();
+    const entry = { id: uid(), date: t, minutes, kind: 'walk' as const };
+    update((d) => { d.outdoor.push(entry); });
+    toast(`+${minutes} min outside — nice one`, () => {
+      update((d) => { d.outdoor = d.outdoor.filter((o) => o.id !== entry.id); });
+    });
+  };
+
+  const openMyDay = () => {
+    requestPlansView('myday');
+    onTab('plans');
+  };
+
+  const suggestions = pickFocus({
+    data, now, pastSunset, outMin: outMinToday, outGoal, waterToday, waterGoal, onTab,
+    logWalk, addWater: quickAddWater, toggleHabit: toggleHabitById, completeTask,
+  });
+
+  const streak = bestStreak(data);
+  const streakGoal = [7, 14, 30, 60, 100, 200, 365].find((m) => m > streak) ?? streak + 100;
+  const energyNow = energyToday(data);
+  const weightProgress = (() => {
+    const start = data.profile.startWeightKg ?? sortedWeighIns[0]?.kg;
+    const goal = data.profile.goalWeightKg;
+    if (weight === null || start === undefined) return 0;
+    // No goal set: show progress toward a 10% change from where you started.
+    if (goal === undefined || start === goal) return Math.max(0, Math.min(1, Math.abs(start - weight) / (start * 0.1)));
+    return Math.max(0, Math.min(1, (start - weight) / (start - goal)));
+  })();
+
+  const heroRings: HeroRing[] = [
+    ...(!curtainActive
+      ? [{
+          key: 'spend',
+          label: 'Safe to spend',
+          color: '#5fd09d',
+          value: safeSummary.source === 'unset' || safeSummary.limit <= 0 ? 0 : safeSummary.remaining / safeSummary.limit,
+          text: safeSummary.source === 'unset'
+            ? 'Set up'
+            : <><AnimatedNumber value={safeSummary.dailySafe / 100} currency={data.profile.currency} /><small>/day</small></>,
+          sub: safeSummary.source === 'unset' ? 'add a budget in Money' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left this month`,
+          onClick: () => { hapticTap(); onTab('money'); },
+        }]
+      : []),
+    {
+      key: 'habits',
+      label: 'Habits',
+      color: 'color-mix(in oklab, var(--accent) 55%, white)',
+      value: habits.length ? done / habits.length : 0,
+      text: <>{done}<small>/{habits.length} done</small></>,
+      onClick: () => { hapticTap(); onTab('health'); },
+    },
+    {
+      key: 'outside',
+      label: 'Outside',
+      color: '#ffb86b',
+      value: outMinToday / outGoal,
+      text: <>{outMinToday}<small>/{outGoal} min</small></>,
+      onClick: () => { hapticTap(); onTab('life'); },
+    },
+  ];
+
   return (
-    <div style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--content-max)', margin: '0 auto' }}>
+    <div style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--today-max)', margin: '0 auto' }}>
       <Stagger style={{ display: 'flex', flexDirection: 'column', gap: compact ? 10 : 'var(--page-gap)' }}>
         {/* Header */}
         <StaggerItem>
@@ -317,237 +368,98 @@ export function Dashboard({
           </div>
         </StaggerItem>
 
-        {/* Living Context 4-pill switcher */}
-        <ContextCard />
+        {/* One focus: "Do this now" with nested rings */}
+        <StaggerItem>
+          <FocusHero suggestions={suggestions} rings={heroRings} onOpenDay={openMyDay} />
+        </StaggerItem>
 
-        {/* Adaptive Mode Spotlight (Outdoors / Work / Commute) */}
-        {(isOutdoors || isWork || isCommute) && (
-          <ModeSpotlightCard
-            mode={mode}
-            outMin={outMinToday}
-            outGoal={outGoal}
-            openTaskCount={tasks.length}
-            onQuickWalk={quickLogWalk}
-            onTab={onTab}
-            cardPad={cardPad}
-          />
+        {/* Soft curtain banner (after digital sunset) */}
+        {curtainActive && (
+          <StaggerItem>
+            <Card style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', background: 'var(--surface-tint)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Icon name="MoonStars" size={18} style={{ color: 'var(--sand)' }} />
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  Evening mode — Money &amp; Plans tucked away till morning.
+                </p>
+              </div>
+              <Button variant="ghost" style={{ padding: '5px 12px', fontSize: 12 }} onClick={() => setCurtainLifted(true)}>
+                Peek anyway
+              </Button>
+            </Card>
+          </StaggerItem>
         )}
 
-        {/* Hero row */}
-        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fit, minmax(290px, 1fr))', gap: compact ? 10 : 14 }}>
-          {/* Interactive Health Hero */}
-          <StaggerItem style={{ height: '100%' }}>
-            <SpotlightCard style={{ borderRadius: 'var(--r-lg)', height: '100%' }}>
-              <div
-                className="card"
-                style={{ width: '100%', height: '100%', padding: cardPad, display: 'flex', flexDirection: 'column', gap: 14 }}
-              >
-                <button
-                  type="button"
-                  onClick={() => { hapticTap(); onTab('health'); }}
-                  className="press"
-                  style={{ width: '100%', textAlign: 'left', display: 'flex', gap: 16, alignItems: 'center', cursor: 'pointer' }}
-                >
-                  <Ring value={habits.length ? done / habits.length : 0} size={78} stroke={8}>
-                    <div style={{ textAlign: 'center' }}>
-                      <p className="num" style={{ fontSize: 18, fontWeight: 500 }}>
-                        <AnimatedNumber value={done} />/{habits.length}
-                      </p>
-                      <p style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>habits</p>
-                    </div>
-                  </Ring>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ fontSize: 16, fontWeight: 500 }}>
-                      {habits.length === 0
-                        ? 'Ready for your first habit'
-                        : done === habits.length
-                          ? 'All habits done today'
-                          : 'Your day is moving'}
-                    </p>
-                    <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.45 }}>
-                      {habits.length === 0
-                        ? 'Tap to create one small daily anchor.'
-                        : habits.length - done > 0
-                          ? `Tap a habit below to check it off right here.`
-                          : 'Every habit checked. Beautiful.'}
-                    </p>
-                  </div>
-                </button>
-
-                {habits.length > 0 && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {habits.slice(0, 6).map((h) => {
-                      const on = checkedOn(data, h.id, t);
-                      const streak = habitStreak(data, h.id);
-                      return (
-                        <motion.button
-                          key={h.id}
-                          type="button"
-                          whileTap={{ scale: 0.94 }}
-                          transition={springControl}
-                          onClick={() => toggleHabit(h)}
-                          className={streak >= 7 ? 'streak-glow' : undefined}
-                          title={`${h.name}${streak >= 2 ? ` · ${streak}-day streak` : ''}`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: compact ? '7px 11px' : '6px 11px',
-                            borderRadius: 'var(--r-pill)',
-                            fontSize: 12,
-                            fontWeight: 500,
-                            maxWidth: '100%',
-                            background: on ? colorVar(h.color) : 'var(--surface-tint)',
-                            color: on ? '#fff' : 'var(--text-secondary)',
-                            border: on ? '1px solid transparent' : '1px solid var(--line)',
-                            transition: 'background 220ms ease, color 220ms ease',
-                          }}
-                        >
-                          <Icon name={(on ? 'Check' : h.icon) as IconName} size={13} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 124 }}>
-                            {h.keystone && <span style={{ marginRight: 3, color: on ? '#fff' : 'var(--sand)' }}>★</span>}
-                            {h.name}
-                          </span>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </SpotlightCard>
-          </StaggerItem>
-
-          {/* Honest Money Hero */}
-          {isHome && !curtainActive && (
-            <StaggerItem style={{ height: '100%' }}>
-              <Shimmer style={{ borderRadius: 'var(--r-lg)', height: '100%', boxShadow: 'var(--shadow-card)' }}>
-                <motion.button
-                  type="button"
-                  onClick={() => { hapticTap(); onTab('money'); }}
-                  className="press"
-                  whileHover={{ y: -2 }}
-                  transition={springSoft}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    borderRadius: 'var(--r-lg)',
-                    padding: cardPad,
-                    background: 'var(--hero-grad)',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: -46,
-                      right: -34,
-                      width: 150,
-                      height: 150,
-                      borderRadius: '50%',
-                      background: 'radial-gradient(circle, var(--hero-glow), transparent 68%)',
-                      opacity: 0.55,
-                      pointerEvents: 'none',
-                    }}
+        {/* Later today + ring tiles */}
+        {((cards.nextUp && !curtainActive) || cards.vitals) && (
+          <StaggerItem>
+            <div className="lr-today-row2" style={cards.nextUp && !curtainActive && cards.vitals ? undefined : { gridTemplateColumns: '1fr' }}>
+              {cards.nextUp && !curtainActive && (
+                <LaterTodayCard
+                  onToggleHabit={toggleHabitById}
+                  onCompleteTask={completeTask}
+                  onOpenDay={openMyDay}
+                  onTab={onTab}
+                />
+              )}
+              {cards.vitals && (
+                <div className="lr-ringtiles">
+                  <RingTile
+                    value={waterToday / waterGoal}
+                    color="#3aa6e0"
+                    label="Water"
+                    text={<>{waterToday}<small>/{waterGoal}</small></>}
+                    sub={waterToday >= waterGoal ? 'goal met' : 'tap for +1 glass'}
+                    onClick={quickAddWater}
                   />
-                  <div style={{ position: 'relative' }}>
-                    <p style={{ fontSize: 11, color: 'var(--text-on-dark-secondary)', letterSpacing: '0.07em', textTransform: 'uppercase' }}>
-                      Safe to spend
-                    </p>
-                    {safeSummary.source === 'unset' ? (
-                      <>
-                        <p className="voice" style={{ fontSize: 24, fontWeight: 400, color: '#fff', marginTop: 8 }}>
-                          Ready when you are
-                        </p>
-                        <p style={{ fontSize: 12.5, color: 'var(--text-on-dark-secondary)', marginTop: 6, lineHeight: 1.45 }}>
-                          Add monthly income or category budgets in Money to see your safe daily spend.
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="num voice" style={{ fontSize: compact ? 34 : 38, fontWeight: 500, color: '#fff', marginTop: 2, letterSpacing: '-0.02em' }}>
-                          <AnimatedNumber value={safeSummary.dailySafe / 100} currency={data.profile.currency} />
-                        </p>
-                        <p style={{ fontSize: 12.5, color: 'var(--text-on-dark-secondary)', marginTop: 2 }}>
-                          per day · {daysLeft} day{daysLeft === 1 ? '' : 's'} left this month
-                        </p>
-                      </>
-                    )}
-                  </div>
-
-                  {safeSummary.source !== 'unset' && (
-                    <div style={{ position: 'relative', marginTop: 14 }}>
-                      <div style={{ height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${safeSummary.limit ? Math.min(100, Math.max(0, (safeSummary.spent / safeSummary.limit) * 100)) : 0}%` }}
-                          transition={{ ...springSoft, delay: 0.2 }}
-                          style={{ height: '100%', borderRadius: 99, background: safeSummary.remaining < 0 ? '#f0a89d' : 'var(--hero-glow)' }}
-                        />
-                      </div>
-                      <p style={{ fontSize: 11.5, color: 'var(--text-on-dark-secondary)', marginTop: 8 }}>
-                        {safeSummary.source === 'budgets'
-                          ? `${money(safeSummary.spent, data.profile.currency)} of ${money(safeSummary.limit, data.profile.currency)} budgeted`
-                          : `${money(safeSummary.spent, data.profile.currency)} spent of ${money(safeSummary.limit, data.profile.currency)} free after bills`}
-                      </p>
-                    </div>
+                  <RingTile
+                    value={weightProgress}
+                    color="var(--good)"
+                    label="Weight"
+                    text={weight !== null ? <>{weight.toFixed(1)}<small> kg</small></> : 'Log'}
+                    sub={weightSub}
+                    onClick={() => { hapticTap(); onTab('health'); }}
+                  />
+                  <RingTile
+                    value={streak / streakGoal}
+                    color="var(--sand)"
+                    label="Best streak"
+                    text={<>{streak}<small> days</small></>}
+                    sub={`${streakGoal - streak} to ${streakGoal}`}
+                    onClick={() => { hapticTap(); onTab('health'); }}
+                  />
+                  <RingTile
+                    value={(energyNow ?? 0) / 5}
+                    color="#8b6cf0"
+                    label="Energy"
+                    text={energyNow !== null ? <>{energyNow}<small>/5</small></> : 'Check in'}
+                    sub={energyNow !== null ? 'today' : 'how do you feel?'}
+                    onClick={() => { hapticTap(); setEnergyOpen(true); }}
+                  />
+                  {!curtainActive && billsDue.length > 0 && (
+                    <button type="button" className="lr-billnote press" onClick={() => { hapticTap(); onTab('money'); }}>
+                      <Icon name="Clock" size={15} style={{ color: 'var(--sand)', flexShrink: 0 }} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        {billsDue[0].name} {billsDue[0].daysUntil === 0 ? 'is due today' : billsDue[0].daysUntil === 1 ? 'is due tomorrow' : `is due in ${billsDue[0].daysUntil} days`}
+                        {billsDue.length > 1 && <span style={{ color: 'var(--text-muted)' }}> · +{billsDue.length - 1} more</span>}
+                      </span>
+                      <b className="num">{money(billsDue[0].amountCents, data.profile.currency)}</b>
+                    </button>
                   )}
-                </motion.button>
-              </Shimmer>
-            </StaggerItem>
-          )}
-        </div>
-
-        {/* Upcoming bills strip (next 5 days) */}
-        {isHome && !curtainActive && billsDue.length > 0 && (
-          <StaggerItem>
-            <button
-              type="button"
-              onClick={() => { hapticTap(); onTab('money'); }}
-              className="card press"
-              style={{
-                width: '100%',
-                padding: '11px 15px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                flexWrap: 'wrap',
-                textAlign: 'left',
-              }}
-            >
-              <span className="eyebrow" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--sand)' }}>
-                <Icon name="Clock" size={13} /> Upcoming bills
-              </span>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                {billsDue.map((b) => (
-                  <Chip key={b.id} tone={b.daysUntil === 0 ? 'bad' : b.daysUntil <= 2 ? 'warn' : 'neutral'}>
-                    {b.name} · {money(b.amountCents, data.profile.currency)} · {b.daysUntil === 0 ? 'due today' : `in ${b.daysUntil}d`}
-                  </Chip>
-                ))}
-              </div>
-            </button>
+                </div>
+              )}
+            </div>
           </StaggerItem>
         )}
 
-        {/* Digital sunset nudge */}
-        {pastSunset && (
+        {/* Week chart, this month's spending, tonight's dinner */}
+        {((cards.weekGlance && !curtainActive) || (cards.monthSpend && !curtainActive) || cards.tonight) && (
           <StaggerItem>
-            <NudgeBanner
-              icon="MoonStars"
-              title="The day is done."
-              body={
-                tasks.length === 0 && done === habits.length
-                  ? 'Everything closed out. Sleep well — tomorrow is already planned.'
-                  : `${habits.length - done} habit${habits.length - done === 1 ? '' : 's'} and ${tasks.length} task${tasks.length === 1 ? '' : 's'} can wait for morning. Close the laptop.`
-              }
-              actionLabel="See tomorrow"
-              onAction={() => onTab('plans')}
-            />
+            <div className="lr-today-row3">
+              {cards.weekGlance && !curtainActive && <WeekGlanceCard />}
+              {cards.monthSpend && !curtainActive && <MonthSpendCard onTab={onTab} />}
+              {cards.tonight && <TonightCard onTab={onTab} />}
+            </div>
           </StaggerItem>
         )}
 
@@ -565,6 +477,20 @@ export function Dashboard({
             />
           </StaggerItem>
         ))}
+
+        {/* Where are you right now? (Living Context) */}
+        <ContextCard />
+        {(isOutdoors || isWork || isCommute) && (
+          <ModeSpotlightCard
+            mode={mode}
+            outMin={outMinToday}
+            outGoal={outGoal}
+            openTaskCount={tasks.length}
+            onQuickWalk={quickLogWalk}
+            onTab={onTab}
+            cardPad={cardPad}
+          />
+        )}
 
         {/* Quick actions (horizontal scroll rail on Android/compact, grid on desktop) */}
         <StaggerItem>
@@ -605,76 +531,10 @@ export function Dashboard({
           </div>
         </StaggerItem>
 
-        {/* Soft curtain banner (after digital sunset) */}
-        {curtainActive && (
-          <StaggerItem>
-            <Card style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', background: 'var(--surface-tint)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Icon name="MoonStars" size={18} style={{ color: 'var(--sand)' }} />
-                <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                  Evening mode — Money &amp; Plans tucked away till morning.
-                </p>
-              </div>
-              <Button variant="ghost" style={{ padding: '5px 12px', fontSize: 12 }} onClick={() => setCurtainLifted(true)}>
-                Peek anyway
-              </Button>
-            </Card>
-          </StaggerItem>
-        )}
-
-        {/* Real life-remake Vitals row (Home mode) */}
-        {isHome && !curtainActive && cards.vitals && (
-          <div style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: compact ? 10 : 12 }}>
-            <StatTile
-              tab="life"
-              onTab={onTab}
-              icon="Walk"
-              label="Outside today"
-              value={outMinToday}
-              unit={`/ ${outGoal}m`}
-              sub={outMinToday >= outGoal ? 'goal met' : `${outGoal - outMinToday} min left`}
-              progress={Math.min(1, outMinToday / outGoal)}
-              progressColor="var(--good)"
-            />
-            <WaterStatTile
-              glasses={waterToday}
-              goal={waterGoal}
-              onAdd={quickAddWater}
-              onOpen={() => { hapticTap(); onTab('life'); }}
-            />
-            <StatTile
-              tab="health"
-              onTab={onTab}
-              icon="Scale"
-              label="Weight"
-              value={weight}
-              format={(v) => v.toFixed(1)}
-              unit="kg"
-              sub={weightSub}
-            />
-            <StatTile
-              tab="health"
-              onTab={onTab}
-              icon="Flame"
-              label="Best streak"
-              value={bestStreak(data)}
-              unit="days"
-              sub="keep it alive"
-            />
-          </div>
-        )}
-
-        {/* Week at a glance (Home mode) */}
-        {isHome && !curtainActive && cards.weekGlance && (
-          <StaggerItem>
-            <WeekGlanceCard />
-          </StaggerItem>
-        )}
-
-        {/* Energy + Weight + Next up */}
+        {/* Energy quest + weight journey */}
+        {(cards.energyQuest || (isHome && !curtainActive && cards.weight)) && (
         <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fit, minmax(290px, 1fr))', gap: compact ? 10 : 14 }}>
           {cards.energyQuest && <EnergyQuestCard />}
-
           {isHome && !curtainActive && cards.weight && (
             <StaggerItem>
               <Card style={{ padding: cardPad, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -740,82 +600,8 @@ export function Dashboard({
             </StaggerItem>
           )}
 
-          {!isOutdoors && !curtainActive && cards.nextUp && (
-            <StaggerItem>
-              <Card style={{ padding: cardPad, height: '100%' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
-                  <p style={{ fontSize: 14, fontWeight: 500 }}>Next up</p>
-                  <button type="button" onClick={() => { hapticTap(); onTab('plans'); }} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
-                    All plans
-                  </button>
-                </div>
-                {nextUp.length === 0 ? (
-                  <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Nothing scheduled — enjoy the quiet.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {nextUp.map((n) => (
-                      <div
-                        key={n.id}
-                        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 2px', borderRadius: 10 }}
-                      >
-                        {n.kind === 'task' ? (
-                          <button
-                            type="button"
-                            aria-label={`Complete ${n.title}`}
-                            onClick={() => completeTask(n.id, n.title)}
-                            className="press"
-                            style={{
-                              width: 26,
-                              height: 26,
-                              borderRadius: '50%',
-                              flexShrink: 0,
-                              border: '1.8px solid var(--accent)',
-                              background: 'transparent',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'transparent',
-                            }}
-                          >
-                            <Icon name="Check" size={12} />
-                          </button>
-                        ) : (
-                          <span
-                            style={{
-                              width: 28,
-                              height: 28,
-                              borderRadius: 9,
-                              background: 'var(--sand-soft)',
-                              flexShrink: 0,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            <Icon name={n.icon} size={14} style={{ color: 'var(--sand)' }} />
-                          </span>
-                        )}
-                        <motion.button
-                          type="button"
-                          onClick={() => { hapticTap(); onTab(n.area); }}
-                          whileHover={{ x: 2 }}
-                          transition={springSoft}
-                          style={{ flex: 1, minWidth: 0, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}
-                        >
-                          <span style={{ flex: 1, minWidth: 0 }}>
-                            <p style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.title}</p>
-                            <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{n.meta}</p>
-                          </span>
-                          <Icon name="ChevronRight" size={15} style={{ color: 'var(--text-muted)' }} />
-                        </motion.button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </StaggerItem>
-          )}
         </div>
+        )}
 
         {/* Done for the day seal */}
         {cards.daySeal && <DaySealCard pastSunset={pastSunset} nowHour={now.getHours()} />}
@@ -1012,71 +798,6 @@ function ModeSpotlightCard({
 }
 
 // ==================== Water Stat Tile (with direct +1 tap) ====================
-function WaterStatTile({
-  glasses,
-  goal,
-  onAdd,
-  onOpen,
-}: {
-  glasses: number;
-  goal: number;
-  onAdd: () => void;
-  onOpen: () => void;
-}) {
-  const pct = Math.min(1, goal > 0 ? glasses / goal : 0);
-  return (
-    <StaggerItem style={{ flex: 1 }}>
-      <TiltCard style={{ height: '100%' }}>
-        <div
-          onClick={onOpen}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
-          className="card press"
-          style={{ width: '100%', height: '100%', textAlign: 'left', padding: 16, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-              <Icon name="GlassFilled" size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-              <p style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Water today</p>
-            </div>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.88 }}
-              onClick={(e) => { e.stopPropagation(); onAdd(); }}
-              aria-label="Add one glass of water"
-              style={{
-                padding: '3px 9px',
-                borderRadius: 'var(--r-pill)',
-                background: 'var(--accent-soft)',
-                color: 'var(--accent)',
-                fontSize: 11.5,
-                fontWeight: 600,
-                flexShrink: 0,
-              }}
-            >
-              +1
-            </motion.button>
-          </div>
-          <p style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-            <span className="num" style={{ fontSize: 23, fontWeight: 500 }}>
-              <AnimatedNumber value={glasses} />
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>/ {goal} glasses</span>
-          </p>
-          <div style={{ height: 4, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden', marginTop: 8 }}>
-            <motion.div
-              animate={{ width: `${pct * 100}%` }}
-              transition={springSoft}
-              style={{ height: '100%', borderRadius: 99, background: pct >= 1 ? 'var(--good)' : 'var(--accent)' }}
-            />
-          </div>
-        </div>
-      </TiltCard>
-    </StaggerItem>
-  );
-}
-
 // ==================== Done for the Day Seal (Press-and-Hold) ====================
 function DaySealHoldButton({ onComplete, reduced }: { onComplete: () => void; reduced: boolean }) {
   const [holding, setHolding] = useState(false);
@@ -1315,58 +1036,6 @@ function weightTrend(data: Parameters<typeof latestWeight>[0]): string {
 
 function bestStreak(data: Parameters<typeof habitStreak>[0]): number {
   return data.habits.reduce((max, h) => Math.max(max, habitStreak(data, h.id)), 0);
-}
-
-function StatTile({
-  tab, onTab, icon, label, value, format, unit, sub, progress, progressColor,
-}: {
-  tab: TabId;
-  onTab: (t: TabId) => void;
-  icon: IconName;
-  label: string;
-  value: number | null;
-  format?: (v: number) => string;
-  unit: string;
-  sub: string;
-  progress?: number;
-  progressColor?: string;
-}) {
-  return (
-    <StaggerItem style={{ flex: 1 }}>
-      <TiltCard style={{ height: '100%' }}>
-        <motion.button
-          type="button"
-          onClick={() => { hapticTap(); onTab(tab); }}
-          className="card press"
-          whileHover={{ y: -2 }}
-          transition={springSoft}
-          style={{ width: '100%', height: '100%', textAlign: 'left', padding: 16, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
-            <Icon name={icon} size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-            <p style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</p>
-          </div>
-          <p style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-            <span className="num" style={{ fontSize: 23, fontWeight: 500 }}>
-              {value !== null ? <AnimatedNumber value={value} format={format} /> : '—'}
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{unit}</span>
-          </p>
-          {progress !== undefined ? (
-            <div style={{ height: 4, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden', marginTop: 8 }}>
-              <motion.div
-                animate={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }}
-                transition={springSoft}
-                style={{ height: '100%', borderRadius: 99, background: progressColor ?? 'var(--accent)' }}
-              />
-            </div>
-          ) : (
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{sub}</p>
-          )}
-        </motion.button>
-      </TiltCard>
-    </StaggerItem>
-  );
 }
 
 // ==================== Nudge engine ====================
