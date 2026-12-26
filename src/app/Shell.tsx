@@ -118,18 +118,29 @@ function Sidebar({ tab, onTab, name }: { tab: TabId; onTab: (t: TabId) => void; 
   );
 }
 
-// Phone: four tabs and the add button. Life and Meals live inside Health, behind a small switch at the top.
-const PHONE_TABS: TabId[] = ['home', 'health', 'money', 'plans'];
-export const PHONE_GROUPS: Partial<Record<TabId, TabId[]>> = { health: ['health', 'life', 'meals'] };
-const groupOf = (t: TabId): TabId => (Object.entries(PHONE_GROUPS).find(([, g]) => g?.includes(t))?.[0] as TabId | undefined) ?? t;
+// Phone: four tabs and the add button. Two layouts, switchable in Settings:
+// "life" (new):    Today, Life, +, Health, Money. Meals sits inside Health, Plans opens from Today.
+// "classic" (old): Today, Health, +, Money, Plans. Life and Meals sit inside Health.
+export type PhoneBar = 'life' | 'classic';
+type BarLayout = {
+  tabs: TabId[];
+  groups: Partial<Record<TabId, TabId[]>>; // pages behind a small switch at the top
+  parents: Partial<Record<TabId, TabId>>; // pages with no tab of their own light up this tab
+};
+const BAR_LAYOUTS: Record<PhoneBar, BarLayout> = {
+  life: { tabs: ['home', 'life', 'health', 'money'], groups: { health: ['health', 'meals'] }, parents: { plans: 'home' } },
+  classic: { tabs: ['home', 'health', 'money', 'plans'], groups: { health: ['health', 'life', 'meals'] }, parents: {} },
+};
+const layoutOf = (bar?: PhoneBar): BarLayout => BAR_LAYOUTS[bar ?? 'life'] ?? BAR_LAYOUTS.life;
+const groupOf = (L: BarLayout, t: TabId): TabId =>
+  (Object.entries(L.groups).find(([, g]) => g?.includes(t))?.[0] as TabId | undefined) ?? L.parents[t] ?? t;
 
-function BottomBar({ tab, onTab, addSlot }: { tab: TabId; onTab: (t: TabId) => void; addSlot?: React.ReactNode }) {
-  const tabs = PHONE_TABS.map((id) => TABS.find((t) => t.id === id)!);
-  const activeGroup = groupOf(tab);
-  // Coming back to Health opens the part you were last on (Health, Meals or Life).
+function BottomBar({ tab, onTab, addSlot, layout }: { tab: TabId; onTab: (t: TabId) => void; addSlot?: React.ReactNode; layout: BarLayout }) {
+  const tabs = layout.tabs.map((id) => TABS.find((t) => t.id === id)!);
+  const activeGroup = groupOf(layout, tab);
+  // Coming back to Health opens the part you were last on (Health or Meals).
   const lastInGroup = useRef<Partial<Record<TabId, TabId>>>({});
-  if (activeGroup !== tab) lastInGroup.current[activeGroup] = tab;
-  else if (PHONE_GROUPS[tab]) lastInGroup.current[tab] = tab;
+  if (layout.groups[activeGroup]?.includes(tab)) lastInGroup.current[activeGroup] = tab;
   const go = (id: TabId) => {
     hapticTap();
     onTab(id === activeGroup ? id : (lastInGroup.current[id] ?? id));
@@ -157,9 +168,9 @@ function NavIcon({ t, active, onClick }: { t: { id: TabId; label: string; icon: 
   );
 }
 
-// The small switch at the top of Health / Meals / Life on the phone.
-function GroupSwitch({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) {
-  const group = PHONE_GROUPS[groupOf(tab)];
+// The small switch at the top of Health / Meals (and Life, in the classic bar) on the phone.
+function GroupSwitch({ tab, onTab, layout }: { tab: TabId; onTab: (t: TabId) => void; layout: BarLayout }) {
+  const group = layout.groups[groupOf(layout, tab)];
   if (!group) return null;
   return (
     <div className="lr-groupswitch" role="tablist">
@@ -178,21 +189,29 @@ function GroupSwitch({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) 
 }
 
 export function Shell({
-  tab, onTab, panels, fab, name,
+  tab, onTab, panels, fab, name, bar,
 }: {
   tab: TabId;
   onTab: (t: TabId) => void;
   panels: { id: TabId; node: React.ReactNode }[];
   fab?: React.ReactNode;
   name: string;
+  bar?: PhoneBar;
 }) {
   const isDesktop = useIsDesktop();
+  const layout = layoutOf(bar);
   const scrollRefs = useRef<Partial<Record<TabId, HTMLElement | null>>>({});
   // Slide the new tab in from the side it sits on in the tab bar.
   const lastTab = useRef(tab);
   const slideFrom = useRef<'left' | 'right'>('right');
   if (lastTab.current !== tab) {
-    const order = panels.map((x) => x.id);
+    // The order the tabs sit in on screen, not the order you happened to open them.
+    const order: TabId[] = isDesktop
+      ? [...TABS.map((x) => x.id), 'settings']
+      : layout.tabs.flatMap((id) => [
+          ...(layout.groups[id] ?? [id]),
+          ...(Object.keys(layout.parents) as TabId[]).filter((child) => layout.parents[child] === id),
+        ]).concat('settings');
     slideFrom.current = order.indexOf(tab) >= order.indexOf(lastTab.current) ? 'right' : 'left';
     lastTab.current = tab;
   }
@@ -252,14 +271,14 @@ export function Shell({
                     : 'calc(14px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom))',
                 }}
               >
-                {!isDesktop && <GroupSwitch tab={p.id} onTab={handleTab} />}
+                {!isDesktop && <GroupSwitch tab={p.id} onTab={handleTab} layout={layout} />}
                 {p.node}
               </div>
             </section>
           );
         })}
       </div>
-      {!isDesktop && <BottomBar tab={tab} onTab={handleTab} addSlot={fab} />}
+      {!isDesktop && <BottomBar tab={tab} onTab={handleTab} addSlot={fab} layout={layout} />}
     </div>
   );
 }

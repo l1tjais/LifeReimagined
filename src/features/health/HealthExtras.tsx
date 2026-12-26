@@ -1,11 +1,12 @@
 import { motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { todayISO, lastNDays, addDays, prettyDate } from '../../lib/date';
 import { Button, Card, Chip, Icon, Ring } from '../../ui/bits';
 import { springSnappy, springSoft } from '../../ui/motion';
 import { Field, TextInput } from '../../ui/Sheet';
+import { openUsageAccess, pauseAvailable, pauseStatus } from '../../lib/pauseGuard';
 
 export function formatDuration(totalMin: number, compact = false): string {
   const rounded = Math.round(totalMin);
@@ -23,13 +24,15 @@ export function LightCard() {
   const today = data.lightChecks.find((l) => l.date === t);
   const now = new Date();
   const late = now.getHours() >= 10 && !today;
+  // After about 4 pm the morning is long gone, so don't urge "grab what light you can now".
+  const overForToday = now.getHours() >= 16 && !today;
 
   const log = (minutes: number) => {
     update((d) => {
       d.lightChecks = d.lightChecks.filter((l) => l.date !== t);
       d.lightChecks.push({ date: t, minutes: (today?.minutes ?? 0) + minutes });
     });
-    toast(minutes === 1 ? 'Morning light — the best coffee' : `+${minutes} min of morning light`);
+    toast(`+${minutes} min of morning light`);
   };
 
   const streak = useMemo(() => {
@@ -56,7 +59,11 @@ export function LightCard() {
         <div style={{ flex: 1 }}>
           {today ? (
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Circadian clock set for the day. More is fine — step out again if you feel like it.
+              Done for today. Your body clock knows it's daytime. More is fine — step out again if you feel like it.
+            </p>
+          ) : overForToday ? (
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              The morning has passed. Tomorrow, try 10 minutes outside within an hour of waking up.
             </p>
           ) : late ? (
             <p style={{ fontSize: 13, color: 'var(--warn)', lineHeight: 1.5 }}>
@@ -67,10 +74,10 @@ export function LightCard() {
               Get outside within an hour of waking. It sets your energy for the whole day — and your sleep tonight.
             </p>
           )}
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          {!overForToday && <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             <Button variant="ghost" onClick={() => log(5)}>5 min</Button>
             <Button onClick={() => log(15)}><Icon name="Sun" size={15} /> 15 min outside</Button>
-          </div>
+          </div>}
         </div>
       </div>
     </Card>
@@ -223,13 +230,45 @@ export function ScreenCard() {
   const t = todayISO();
   const today = data.screenLogs.find((s) => s.date === t);
   const [hours, setHours] = useState(today?.hours ?? 6);
+  // 'phone': this phone fills it in; 'ask': it could, once usage access is on; 'hand': type it in (Windows, web).
+  const [source, setSource] = useState<'phone' | 'ask' | 'hand'>('hand');
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (!pauseAvailable()) return;
+    let alive = true;
+    const check = () => {
+      void pauseStatus().then((st) => { if (alive && st) setSource(st.usageAccess ? 'phone' : 'ask'); });
+    };
+    check();
+    // Coming back from Android settings after turning usage access on.
+    document.addEventListener('visibilitychange', check);
+    return () => { alive = false; document.removeEventListener('visibilitychange', check); };
+  }, []);
+
+  // Once the phone is allowed, fill in right away instead of waiting for the next round.
+  useEffect(() => {
+    if (source === 'phone') window.dispatchEvent(new Event('lr:screen-time-sync'));
+  }, [source]);
+
+  // Keep the slider in step with the number the phone keeps updating.
+  useEffect(() => {
+    if (!editing && today) setHours(today.hours);
+  }, [today?.hours, editing]);
 
   const save = (h: number) => {
     update((d) => {
       d.screenLogs = d.screenLogs.filter((s) => s.date !== t);
       d.screenLogs.push({ date: t, hours: h });
     });
+    setEditing(false);
     toast('Seen honestly. That\'s the whole trick.');
+  };
+
+  const usePhone = () => {
+    update((d) => { d.screenLogs = d.screenLogs.filter((s) => !(s.date === t && !s.auto)); });
+    window.dispatchEvent(new Event('lr:screen-time-sync'));
+    setEditing(false);
   };
 
   // 7-day trend
@@ -237,28 +276,80 @@ export function ScreenCard() {
   const withData = last7.filter((x): x is number => x !== null);
   const avg = withData.length ? withData.reduce((s, x) => s + x, 0) / withData.length : null;
 
+  const fromPhone = source === 'phone' && (!today || today.auto);
+  const showSlider = !fromPhone || editing;
+  const max = Math.max(12, Math.ceil(hours));
+
   return (
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <p style={{ fontSize: 15, fontWeight: 500 }}>Screen honesty</p>
         {avg !== null && <Chip tone={avg <= 6 ? 'good' : 'warn'}>avg {avg.toFixed(1)}h/day</Chip>}
       </div>
-      {today && <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>Logged today: {today.hours}h — adjust below if the evening changed things.</p>}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        <input
-          type="range" min={1} max={12} step={0.5} value={hours}
-          onChange={(e) => setHours(parseFloat(e.target.value))}
-          style={{ flex: 1, accentColor: 'var(--accent)' }}
-        />
-        <span className="num" style={{ fontSize: 19, fontWeight: 500, minWidth: 52, textAlign: 'right' }}>{hours.toFixed(1)}h</span>
-      </div>
-      <Button
-        onClick={() => save(hours)}
-        style={{ marginTop: 12, width: '100%', justifyContent: 'center' }}
-        variant={hours <= 6 ? 'primary' : 'ghost'}
-      >
-        {hours <= 6 ? 'Own it — log it' : 'Log it anyway'}
-      </Button>
+
+      {fromPhone && !editing && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span className="num" style={{ fontSize: 30, fontWeight: 500 }}>{today ? `${today.hours.toFixed(1)}h` : '0h'}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>on your phone today</span>
+          </div>
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
+            Your phone counts this for you and it updates as the day goes.
+          </p>
+          <button
+            type="button" className="press" onClick={() => setEditing(true)}
+            style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, marginTop: 10 }}
+          >
+            Add time on other screens
+          </button>
+        </>
+      )}
+
+      {source === 'phone' && today && !today.auto && !editing && (
+        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>
+          You set today to {today.hours}h by hand.{' '}
+          <button type="button" className="press" onClick={usePhone} style={{ color: 'var(--accent)', fontWeight: 500 }}>
+            Use the phone&apos;s count instead
+          </button>
+        </p>
+      )}
+
+      {showSlider && (
+        <>
+          {today && source !== 'phone' && <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>Logged today: {today.hours}h — adjust below if the evening changed things.</p>}
+          {editing && source === 'phone' && <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>Set your whole day, PC and TV included. The phone&apos;s count won&apos;t change it after this.</p>}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <input
+              type="range" min={0} max={max} step={0.5} value={hours}
+              onChange={(e) => { setEditing(true); setHours(parseFloat(e.target.value)); }}
+              style={{ flex: 1, accentColor: 'var(--accent)' }}
+            />
+            <span className="num" style={{ fontSize: 19, fontWeight: 500, minWidth: 52, textAlign: 'right' }}>{hours.toFixed(1)}h</span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <Button
+              onClick={() => save(hours)}
+              style={{ flex: 1, justifyContent: 'center' }}
+              variant={hours <= 6 ? 'primary' : 'ghost'}
+            >
+              {hours <= 6 ? 'Own it — log it' : 'Log it anyway'}
+            </Button>
+            {fromPhone && editing && (
+              <Button variant="ghost" onClick={() => { setEditing(false); if (today) setHours(today.hours); }}>Cancel</Button>
+            )}
+          </div>
+        </>
+      )}
+
+      {source === 'ask' && (
+        <button
+          type="button" className="press" onClick={() => void openUsageAccess()}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, marginTop: 12 }}
+        >
+          <Icon name="DeviceDesktop" size={14} /> Let your phone fill this in (turn on usage access)
+        </button>
+      )}
+
       <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 10 }}>
         No judgment here — the number is just information. Seeing it daily is what changes it.
       </p>

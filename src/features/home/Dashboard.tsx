@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useStore } from '../../lib/store';
 import { requestPlansView } from '../../lib/ui';
@@ -11,7 +12,15 @@ import {
 } from '../../lib/selectors';
 import { requestReview } from '../../lib/deeplink';
 import { startFocusPreset } from '../life/Life';
-import type { AppData, DashboardCards, Habit } from '../../types';
+import type { AppData, Habit, TodayWidgetId } from '../../types';
+import { cleanList, todayLayout, wideCells } from './todayWidgets';
+import type { LayoutKey } from './todayWidgets';
+import { HoldToEdit, TodayEditor } from './TodayEdit';
+import { BigThingCard, bigThingToday } from './BigThing';
+import { EnergyQuestCard } from '../energy/EnergyQuest';
+import { WaterCard } from '../life/PlacesWaterJar';
+import { ReadingCard } from '../life/ReadingCard';
+import { SleepCard } from '../health/HealthExtras';
 import { AnimatedNumber, Celebration } from '../../ui/Animate';
 import { WeekGlanceCard } from './WeekGlanceCard';
 import { nowHHMM } from '../../lib/dayplan';
@@ -19,21 +28,13 @@ import { FocusHero, GlanceLine, LaterTodayCard, MonthSpendCard, PlaceSwitch, Sli
 import type { HeroRing } from './TodayFocus';
 import { EnergySheet } from '../energy/EnergyLog';
 import { useAddEffect } from '../../lib/useAddEffect';
-import { Button, Card, Icon, Toggle } from '../../ui/bits';
+import { Button, Card, Icon } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
-import { Sheet } from '../../ui/Sheet';
 import { Stagger, StaggerItem, springSoft } from '../../ui/motion';
 import { useToast } from '../../ui/Toast';
 import { useIsDesktop } from '../../app/Shell';
 import type { TabId } from '../../app/Shell';
-import { hapticSuccess, hapticTap, hapticTick, useIsCompact } from '../../lib/native';
-
-const CARD_TOGGLES: { key: keyof DashboardCards; label: string; desc: string }[] = [
-  { key: 'vitals', label: 'Ring row', desc: 'Water, weight, best streak and energy. On wider screens.' },
-  { key: 'nextUp', label: 'Next up', desc: 'The next few things, picked for where you are.' },
-  { key: 'weekGlance', label: 'Week · money · dinner', desc: 'Your week, this month’s spending and tonight’s dinner.' },
-  { key: 'daySeal', label: 'Evening wrap-up', desc: 'Shows up in the evening to close the day.' },
-];
+import { hapticSuccess, hapticTap, useIsCompact } from '../../lib/native';
 
 export function Dashboard({
   onTab,
@@ -58,8 +59,23 @@ export function Dashboard({
   const billsDue = upcomingBills(data, 5);
   const dayNum = daysSinceStart(data);
 
-  const cards: DashboardCards = { ...DEFAULT_DASHBOARD_CARDS, ...data.settings.dashboardCards };
-  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const startEditing = () => { setEditing(true); };
+  const layoutKey: LayoutKey = isDesktop ? 'wide' : 'phone';
+  const layout = todayLayout(data, layoutKey);
+  const wideCols = useWideCols();
+  const saveLayout = (next: TodayWidgetId[]) => {
+    update((d) => { d.settings.todayLayout = { ...d.settings.todayLayout, [layoutKey]: next }; });
+  };
+  const resetLayout = () => {
+    update((d) => {
+      const rest = { ...d.settings.todayLayout };
+      delete rest[layoutKey];
+      d.settings.todayLayout = rest;
+      d.settings.dashboardCards = { ...DEFAULT_DASHBOARD_CARDS };
+    });
+    toast('Today is back to how it started');
+  };
 
   const nudges = computeNudges(data, now, onTab);
 
@@ -177,12 +193,30 @@ export function Dashboard({
     });
   }
 
+  const bigThing = bigThingToday(data);
+  // Whatever the big tile shows is left out of Next up and the big-thing ideas, so it shows once.
+  const [heroTitle, setHeroTitle] = useState<string | null>(null);
+  const skipTitle = layout.includes('focus') ? heroTitle : null;
   const suggestions = pickFocus({
     data, now, pastSunset, outMin: outMinToday, outGoal, waterToday, waterGoal, onTab, openMyDay,
     logWalk, addWater: quickAddWater, toggleHabit: toggleHabitById, completeTask,
     startFocus: (min) => { hapticTap(); startFocusPreset(min); onTab('life'); },
     extra: [
       ...pauseTiles,
+      ...(bigThing && !bigThing.doneAt && !layout.includes('bigThing') ? [{
+        key: 'big-thing', label: 'Your big thing', icon: 'Flame' as IconName, score: now.getHours() < 15 ? 130 : 75,
+        title: bigThing.text,
+        body: 'The one thing you picked for today. Everything else can wait.',
+        cta: 'Done it',
+        onAction: () => {
+          hapticSuccess();
+          update((d) => { if (d.settings.bigThing) d.settings.bigThing.doneAt = new Date().toISOString(); });
+          setCelebrate((c) => c + 1);
+          toast('That was the big one. Well done.', () => {
+            update((d) => { if (d.settings.bigThing) d.settings.bigThing.doneAt = undefined; });
+          });
+        },
+      }] : []),
       ...billsDue.filter((b) => b.daysUntil <= 1 && !curtainActive).slice(0, 1).map((b) => ({
         key: `bill-${b.id}`, label: 'Bill due', icon: 'Wallet' as IconName, score: 62,
         title: `${b.name} is due ${b.daysUntil === 0 ? 'today' : 'tomorrow'}`,
@@ -241,6 +275,42 @@ export function Dashboard({
       onClick: () => { hapticTap(); onTab('life'); },
     },
   ];
+
+  const slimRings = [
+    { key: 'water', value: waterToday / waterGoal, color: '#3aa6e0', label: 'Water', text: <><AnimatedNumber value={waterToday} /><small>/{waterGoal}</small></>, onClick: quickAddWater },
+    { key: 'weight', value: weightProgress, color: 'var(--good)', label: 'Weight', text: weight !== null ? <AnimatedNumber value={weight} decimals={1} /> : '—', onClick: () => { hapticTap(); onTab('health'); } },
+    { key: 'streak', value: streak / streakGoal, color: 'var(--sand)', label: 'Streak', text: <><AnimatedNumber value={streak} /><small>d</small></>, onClick: () => { hapticTap(); onTab('health'); } },
+    { key: 'energy', value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <><AnimatedNumber value={energyNow} decimals={1} /><small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
+  ];
+  const evening = pastSunset || now.getHours() >= 18;
+
+  // One card on Today. While editing, every card shows, even ones that are
+  // waiting for the evening or tucked away, so you can see what you're moving.
+  const renderWidget = (id: TodayWidgetId, preview: boolean): ReactNode => {
+    switch (id) {
+      case 'place': return <PlaceSwitch />;
+      case 'focus': return <FocusHero key={data.settings.contextMode} suggestions={suggestions} rings={heroRings} onOpenDay={openMyDay} onShown={setHeroTitle} />;
+      case 'bigThing': return <BigThingCard onDone={() => setCelebrate((c) => c + 1)} skipTitle={skipTitle} />;
+      case 'nextUp':
+        if (curtainActive && !preview) return null;
+        return <LaterTodayCard onToggleHabit={toggleHabitById} onCompleteTask={completeTask} onOpenDay={openMyDay} onTab={onTab} limit={isDesktop ? 4 : 3} skipTitle={skipTitle} />;
+      case 'glance': return <GlanceLine tab={glanceTab} hideMoney={curtainActive} onTab={onTab} />;
+      case 'rings': return <SlimRingRow rings={slimRings} />;
+      case 'week': return <WeekGlanceCard />;
+      case 'spend':
+        if (curtainActive && !preview) return null;
+        return <MonthSpendCard onTab={onTab} />;
+      case 'tonight': return <TonightCard onTab={onTab} />;
+      case 'energy': return <EnergyQuestCard />;
+      case 'water': return <WaterCard />;
+      case 'sleep': return <SleepCard />;
+      case 'reading': return <ReadingCard />;
+      case 'daySeal':
+        if (!evening && !preview) return null;
+        return <DaySealCard pastSunset={pastSunset} nowHour={now.getHours()} />;
+      default: return null;
+    }
+  };
 
   return (
     <div style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--today-max)', margin: '0 auto' }}>
@@ -310,12 +380,32 @@ export function Dashboard({
                   </kbd>
                 </button>
               )}
+              {!isDesktop && (data.settings.phoneBar ?? 'life') === 'life' && (
+                // With Life in the bottom bar, Plans opens from here.
+                <motion.button
+                  type="button"
+                  onClick={() => { hapticTap(); onTab('plans'); }}
+                  whileTap={{ scale: 0.92 }}
+                  aria-label="Plans"
+                  title="Plans"
+                  className="press"
+                  style={{
+                    height: 38, padding: '0 12px', gap: 6, borderRadius: 12,
+                    background: 'var(--surface-solid)', boxShadow: 'var(--shadow-card)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500,
+                  }}
+                >
+                  <Icon name="CalendarCheck" size={18} /> Plans
+                </motion.button>
+              )}
               <motion.button
                 type="button"
-                onClick={() => { hapticTap(); setCustomizeOpen(true); }}
+                onClick={() => { hapticTap(); setEditing((v) => !v); }}
                 whileTap={{ scale: 0.92 }}
-                aria-label="Customize Today"
-                title="Customize Today"
+                aria-label={editing ? 'Done editing Today' : 'Edit Today'}
+                aria-pressed={editing}
+                title="Edit Today"
                 className="press"
                 style={{
                   width: isDesktop ? 36 : 38,
@@ -358,18 +448,8 @@ export function Dashboard({
           </div>
         </StaggerItem>
 
-        {/* Where you are: switches by itself, one tap to override */}
-        <StaggerItem>
-          <PlaceSwitch />
-        </StaggerItem>
-
-        {/* One focus: "Do this now" with nested rings */}
-        <StaggerItem>
-          <FocusHero key={data.settings.contextMode} suggestions={suggestions} rings={heroRings} onOpenDay={openMyDay} />
-        </StaggerItem>
-
         {/* Soft curtain banner (after digital sunset) */}
-        {curtainActive && (
+        {curtainActive && !editing && (
           <StaggerItem>
             <Card style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', background: 'var(--surface-tint)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -385,94 +465,45 @@ export function Dashboard({
           </StaggerItem>
         )}
 
-        {/* One slim row of rings (wider screens; on the phone the big tile carries the rings) */}
-        {cards.vitals && isDesktop && (
+        {editing ? (
+          <TodayEditor
+            list={layout}
+            mine={cleanList(data.settings.todayLayout?.mine)}
+            onSaveMine={(list) => {
+              update((d) => { d.settings.todayLayout = { ...d.settings.todayLayout, mine: list }; });
+              toast('Saved. Find it under Layouts as “Mine”.');
+            }}
+            onChange={saveLayout}
+            onReset={resetLayout}
+            onDone={() => setEditing(false)}
+            render={(id) => renderWidget(id, true)}
+          />
+        ) : isDesktop ? (
           <StaggerItem>
-            <SlimRingRow
-              rings={[
-                { key: 'water', value: waterToday / waterGoal, color: '#3aa6e0', label: 'Water', text: <><AnimatedNumber value={waterToday} /><small>/{waterGoal}</small></>, onClick: quickAddWater },
-                { key: 'weight', value: weightProgress, color: 'var(--good)', label: 'Weight', text: weight !== null ? <AnimatedNumber value={weight} decimals={1} /> : '—', onClick: () => { hapticTap(); onTab('health'); } },
-                { key: 'streak', value: streak / streakGoal, color: 'var(--sand)', label: 'Streak', text: <><AnimatedNumber value={streak} /><small>d</small></>, onClick: () => { hapticTap(); onTab('health'); } },
-                { key: 'energy', value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <><AnimatedNumber value={energyNow} decimals={1} /><small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
-              ]}
-            />
-          </StaggerItem>
-        )}
-
-        {/* Next up + week / money / dinner */}
-        {isDesktop ? (
-          ((cards.nextUp && !curtainActive) || cards.weekGlance) && (
-            <StaggerItem>
-              <div className="lr-today-trio">
-                {cards.nextUp && !curtainActive && (
-                  <LaterTodayCard onToggleHabit={toggleHabitById} onCompleteTask={completeTask} onOpenDay={openMyDay} onTab={onTab} limit={4} />
-                )}
-                {cards.weekGlance && <WeekGlanceCard />}
-                {cards.weekGlance && (
-                  <div className="lr-today-stack">
-                    {glanceTab === 'dinner' ? (
-                      <>
-                        <TonightCard onTab={onTab} />
-                        {!curtainActive && <MonthSpendCard onTab={onTab} />}
-                      </>
-                    ) : (
-                      <>
-                        {!curtainActive && <MonthSpendCard onTab={onTab} />}
-                        <TonightCard onTab={onTab} />
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            </StaggerItem>
-          )
-        ) : (
-          <>
-            {cards.nextUp && !curtainActive && (
-              <StaggerItem>
-                <LaterTodayCard onToggleHabit={toggleHabitById} onCompleteTask={completeTask} onOpenDay={openMyDay} onTab={onTab} limit={3} />
-              </StaggerItem>
-            )}
-            {cards.weekGlance && (
-              <StaggerItem>
-                <GlanceLine tab={glanceTab} hideMoney={curtainActive} onTab={onTab} />
-              </StaggerItem>
-            )}
-          </>
-        )}
-
-        {/* Evening wrap-up */}
-        {cards.daySeal && (pastSunset || now.getHours() >= 18) && <DaySealCard pastSunset={pastSunset} nowHour={now.getHours()} />}
-
-        <Sheet open={customizeOpen} onClose={() => setCustomizeOpen(false)} title="Customize Today">
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
-            Show only the cards that actually help you right now. You can toggle any of them back anytime.
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {CARD_TOGGLES.map((item) => (
-              <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
-                  <p style={{ fontSize: 13.5, fontWeight: 500 }}>{item.label}</p>
-                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1 }}>{item.desc}</p>
+            <div className="lr-today-grid" style={{ gridTemplateColumns: `repeat(${wideCols}, minmax(0, 1fr))` }}>
+              {wideCells(layout.filter((id) => renderWidget(id, false) !== null), wideCols).map((cell) => (
+                <div
+                  key={cell.ids.join('+')}
+                  className={cell.ids.length > 1 ? 'lr-today-stack' : 'lr-today-cell'}
+                  style={{ gridColumn: cell.size === 'full' ? '1 / -1' : cell.span ? `span ${cell.span}` : undefined }}
+                >
+                  {cell.ids.map((id) => <HoldToEdit key={id} className="lr-today-slot" onHold={startEditing}>{renderWidget(id, false)}</HoldToEdit>)}
                 </div>
-                <Toggle
-                  checked={cards[item.key]}
-                  label={item.label}
-                  onChange={(v) => {
-                    hapticTick();
-                    update((d) => {
-                      d.settings.dashboardCards = {
-                        ...DEFAULT_DASHBOARD_CARDS,
-                        ...d.settings.dashboardCards,
-                        [item.key]: v,
-                      };
-                    });
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        </Sheet>
+              ))}
+            </div>
+          </StaggerItem>
+        ) : (
+          layout.map((id) => {
+            const node = renderWidget(id, false);
+            return node === null ? null : <StaggerItem key={id}><HoldToEdit onHold={startEditing}>{node}</HoldToEdit></StaggerItem>;
+          })
+        )}
+
+        {!editing && layout.length === 0 && (
+          <button type="button" className="card press lr-edit-empty" onClick={() => { hapticTap(); setEditing(true); }}>
+            Today is empty. Tap to add some cards back.
+          </button>
+        )}
 
         <EnergySheet open={energyOpen} onClose={() => setEnergyOpen(false)} />
         <Celebration trigger={celebrate} />
@@ -800,3 +831,16 @@ function computeNudges(data: AppData, now: Date, onTab: (t: TabId) => void): Nud
   return out.slice(0, 1);
 }
 
+
+// How many columns Today uses on a wide screen.
+function useWideCols(): number {
+  const q = '(min-width: 1181px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide ? 3 : 2;
+}

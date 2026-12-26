@@ -15,14 +15,13 @@ import { Money } from './features/money/Money';
 import { Meals } from './features/meals/Meals';
 import { Plans } from './features/plans/Plans';
 import { Life } from './features/life/Life';
-import { Settings } from './features/settings/Settings';
 import { Icon } from './ui/bits';
 import { springBouncy } from './ui/motion';
 import { Palette } from './ui/Palette';
-import { Onboarding } from './features/onboarding/Onboarding';
 import { LaunchSplash } from './features/onboarding/LaunchSplash';
 import { Tour } from './features/onboarding/Tour';
 import { WindDownGuard } from './features/onboarding/WindDownGuard';
+import { EnoughScreen, daySealedToday } from './features/home/EnoughScreen';
 import { PauseFlow } from './features/pause/PauseFlow';
 import { usePause } from './features/pause/usePause';
 import { useAutomations } from './features/automations/Automations';
@@ -34,6 +33,8 @@ import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/nat
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
 import { daypart } from './lib/date';
 import { usePlaceAuto } from './lib/place';
+import { installTapSounds, setSoundsEnabled } from './lib/sound';
+import { useScreenTimeAuto } from './lib/screenTimeAuto';
 import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, migratePalette } from './lib/palettes';
 import type { AccentPalette } from './types';
 
@@ -120,6 +121,11 @@ function FloatingAdd({ onClick, open = false }: { onClick: () => void; open?: bo
   );
 }
 
+// Loaded only when needed, so the app starts faster: setup runs once, and
+// Settings (with the QR code tools) is opened now and then.
+const Settings = lazy(() => import('./features/settings/Settings').then((m) => ({ default: m.Settings })));
+const Onboarding = lazy(() => import('./features/onboarding/Onboarding').then((m) => ({ default: m.Onboarding })));
+
 const DevAgentation = import.meta.env.DEV
   ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation })))
   : null;
@@ -136,8 +142,42 @@ function StorageWatcher() {
   return null;
 }
 
+// Screens work out "today" and "now" while they draw, so redraw them once a
+// minute and as soon as the app comes back to the front. Without this, the
+// app left open overnight still showed (and saved checks on) yesterday.
+function useClockTick(): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let last = '';
+    const stamp = () => {
+      const n = new Date();
+      return `${n.getFullYear()}-${n.getMonth()}-${n.getDate()} ${n.getHours()}:${n.getMinutes()}`;
+    };
+    const bump = () => {
+      if (document.hidden) return;
+      const s = stamp();
+      if (s !== last) { last = s; setTick((x) => x + 1); }
+    };
+    last = stamp();
+    const iv = window.setInterval(bump, 20_000);
+    document.addEventListener('visibilitychange', bump);
+    document.addEventListener('resume', bump);
+    window.addEventListener('focus', bump);
+    return () => {
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', bump);
+      document.removeEventListener('resume', bump);
+      window.removeEventListener('focus', bump);
+    };
+  }, []);
+  return tick;
+}
+
 export default function App() {
   const { data, update } = useAppData();
+  const tick = useClockTick();
+  // A new value each minute makes every screen that reads the store redraw.
+  const store = useMemo(() => ({ data, update }), [data, update, tick]);
   useTheme(
     data.settings.theme,
     data.settings.accentPalette,
@@ -147,9 +187,13 @@ export default function App() {
     data.settings.reducedMotion,
   );
 
+  const soundsOn = data.settings.sounds !== false;
+  useEffect(() => { setSoundsEnabled(soundsOn); }, [soundsOn]);
+  useEffect(() => installTapSounds(), []);
+
   return (
-    <StoreContext.Provider value={{ data, update }}>
-      <MotionConfig reducedMotion={data.settings.reducedMotion ? 'always' : 'never'}>
+    <StoreContext.Provider value={store}>
+      <MotionConfig reducedMotion={data.settings.reducedMotion ? 'always' : 'user'}>
         <Main />
       </MotionConfig>
     </StoreContext.Provider>
@@ -188,6 +232,8 @@ function Main() {
   useNotifications();
   // Automatic Home / Work / Commute / Outdoors (manual picks win for a while).
   usePlaceAuto(data, update);
+  // Screen time filled in from the phone (Android, once usage access is on).
+  useScreenTimeAuto(data, update);
   // The pause before games and apps you picked (Android only).
   const goHome = useCallback(() => setTab('home'), []);
   const pause = usePause(data, goHome);
@@ -321,7 +367,7 @@ function Main() {
       case 'meals': return <Meals />;
       case 'plans': return <Plans />;
       case 'life': return <Life />;
-      case 'settings': return <Settings />;
+      case 'settings': return <Suspense fallback={null}><Settings /></Suspense>;
     }
   }, [openPalette]);
 
@@ -339,7 +385,7 @@ function Main() {
       <ToastHost>
         <StorageWatcher />
         <div className="app-canvas" />
-        <Shell tab={tab} onTab={setTab} name={data.profile.name} panels={panels} fab={isDesktop ? undefined : <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />} />
+        <Shell tab={tab} onTab={setTab} name={data.profile.name} bar={data.settings.phoneBar} panels={panels} fab={isDesktop ? undefined : <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />} />
 
         {/* Desktop floating add */}
         {isDesktop && (
@@ -354,15 +400,16 @@ function Main() {
           onNavigate={setTab}
           onQuickAdd={handlePick}
         />
-        {data.settings.onboarded && data.settings.guardEnabled && <WindDownGuard sunset={data.settings.sunsetTime} />}
+        {data.settings.onboarded && data.settings.guardEnabled && !daySealedToday(data.seals) && <WindDownGuard sunset={data.settings.sunsetTime} />}
+        {data.settings.onboarded && <EnoughScreen />}
         {data.settings.onboarded && !data.settings.tourSeen && <Tour />}
         <AnimatePresence>
           {pause.trigger && data.settings.onboarded && (
             <PauseFlow key={pause.trigger.n} trigger={pause.trigger} onClose={pause.close} onGoToday={goHome} />
           )}
         </AnimatePresence>
-        {data.settings.onboarded && !isAndroidNative() && <LaunchSplash />}
-        {!data.settings.onboarded && <Onboarding />}
+        {data.settings.onboarded && <LaunchSplash name={data.profile.name} skip={Boolean(pause.trigger)} />}
+        {!data.settings.onboarded && <Suspense fallback={null}><Onboarding /></Suspense>}
         {DevAgentation && (
           <Suspense fallback={null}>
             <DevAgentation endpoint="http://localhost:4747" />

@@ -4,11 +4,28 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import type { AppData } from '../types';
 import { useStore } from './store';
 import { parseHHMM, reviewWeekOf, todayISO } from './date';
+import { syncMoneyNotifications } from '../features/money/MoneyPlus';
 
-const OUTSIDE_ID = 1001;
+// Repeating reminders from earlier versions. Still cancelled so they stop.
+const OLD_OUTSIDE_ID = 1001;
 const SUNSET_ID = 1002;
-const REVIEW_ID = 1003;
+const OLD_REVIEW_ID = 1003;
 const TEST_ID = 1099;
+// One reminder per day for the next week, so a day that's already done can be skipped.
+const OUTSIDE_IDS = [1101, 1102, 1103, 1104, 1105, 1106, 1107];
+const REVIEW_IDS = [1201, 1202];
+const OUTSIDE_HOUR = 15;
+const REVIEW_HOUR = 18;
+
+const outsideMinutesOn = (data: AppData, date: string) =>
+  data.outdoor.filter((o) => o.date === date).reduce((s, o) => s + o.minutes, 0);
+
+const atLocal = (base: Date, addDays: number, hour: number): Date => {
+  const d = new Date(base);
+  d.setDate(d.getDate() + addDays);
+  d.setHours(hour, 0, 0, 0);
+  return d;
+};
 
 const WEB_NOTIFY_KEY = (kind: string, day: string) => `lr-web-notify-${kind}-${day}`;
 
@@ -47,7 +64,7 @@ export async function syncNotifications(data: AppData): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await LocalNotifications.cancel({
-      notifications: [{ id: OUTSIDE_ID }, { id: SUNSET_ID }, { id: REVIEW_ID }],
+      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, ...OUTSIDE_IDS, ...REVIEW_IDS].map((id) => ({ id })),
     });
   } catch {
     return;
@@ -64,12 +81,19 @@ export async function syncNotifications(data: AppData): Promise<void> {
 
   const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
 
-  if (data.settings.outsideNotify) {
-    notifications.push({
-      id: OUTSIDE_ID,
-      title: 'Step outside for a bit',
-      body: `Aim for ${data.settings.outdoorGoalMin} min of fresh air today — a short walk counts.`,
-      schedule: { on: { hour: 15, minute: 0 }, allowWhileIdle: true },
+  const now = new Date();
+  if (data.settings.outsideNotify && data.settings.outdoorGoalMin > 0) {
+    // Today's only goes out if the goal is still open; the app re-plans this whenever you log time outside.
+    const metToday = outsideMinutesOn(data, todayISO()) >= data.settings.outdoorGoalMin;
+    OUTSIDE_IDS.forEach((id, i) => {
+      const at = atLocal(now, i, OUTSIDE_HOUR);
+      if (at.getTime() <= now.getTime() || (i === 0 && metToday)) return;
+      notifications.push({
+        id,
+        title: 'Step outside for a bit',
+        body: `Aim for ${data.settings.outdoorGoalMin} min of fresh air today. A short walk counts.`,
+        schedule: { at, allowWhileIdle: true },
+      });
     });
   }
 
@@ -80,18 +104,25 @@ export async function syncNotifications(data: AppData): Promise<void> {
     notifications.push({
       id: SUNSET_ID,
       title: 'Digital sunset',
-      body: `It's ${data.settings.sunsetTime}. Wind down — tomorrow is already planned.`,
+      body: `It's ${data.settings.sunsetTime}. Time to wind down and put the screen away.`,
       schedule: { on: { hour, minute }, allowWhileIdle: true },
     });
   }
 
-  notifications.push({
-    id: REVIEW_ID,
-    title: 'Sunday review',
-    body: 'Five quiet minutes to look back at your week and pick one focus.',
-    // Capacitor weekday: 1 = Sunday
-    schedule: { on: { weekday: 1, hour: 18, minute: 0 }, allowWhileIdle: true },
+  // The next two Sundays at 18:00, skipping a week you've already reviewed.
+  const toSunday = (7 - now.getDay()) % 7;
+  REVIEW_IDS.forEach((id, i) => {
+    const at = atLocal(now, toSunday + i * 7, REVIEW_HOUR);
+    if (at.getTime() <= now.getTime()) return;
+    if (data.reviews.some((r) => r.weekOf === reviewWeekOf(at))) return;
+    notifications.push({
+      id,
+      title: 'Sunday review',
+      body: 'Five quiet minutes to look back at your week and pick one focus.',
+      schedule: { at, allowWhileIdle: true },
+    });
   });
+  if (notifications.length === 0) return;
 
   try {
     await LocalNotifications.schedule({ notifications });
@@ -137,17 +168,29 @@ export function useNotifications() {
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  // Keep native schedules aligned with settings changes.
+  // Keep native schedules aligned with settings changes, the day, time outside and reviews.
+  const today = todayISO();
+  const outsideMet = outsideMinutesOn(data, today) >= data.settings.outdoorGoalMin;
+  const reviewCount = data.reviews.length;
   useEffect(() => {
     void syncNotifications(data);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    today,
+    outsideMet,
+    reviewCount,
     data.settings.notificationsEnabled,
     data.settings.outsideNotify,
     data.settings.guardEnabled,
     data.settings.sunsetTime,
     data.settings.outdoorGoalMin,
   ]);
+
+  // Bill heads-ups and "still want it?" reminders (Android).
+  useEffect(() => {
+    void syncMoneyNotifications(data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.settings.notificationsEnabled, data.settings.billHeadsUpDays, data.fixedBills, data.wants, data.profile.currency]);
 
   // Web / Electron desktop fallback: check every 60s and send once-per-day Notifications.
   useEffect(() => {

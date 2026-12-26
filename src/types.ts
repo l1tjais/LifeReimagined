@@ -11,6 +11,7 @@ export interface Habit {
   color: string; // token key: 'accent' | 'sand' | 'good' | 'warn' | 'bad'
   keystone?: boolean; // the one habit that makes all others easier
   archived?: boolean;
+  tiny?: string; // the tiny version for bad days, e.g. "Walk to the corner and back"
 }
 
 export interface HabitCheck {
@@ -18,6 +19,7 @@ export interface HabitCheck {
   habitId: string;
   date: string; // YYYY-MM-DD
   at?: string; // HH:mm when it was ticked (used to learn your usual time)
+  tiny?: boolean; // done as the tiny version (still counts for the week and the streak)
 }
 
 export interface WeighIn {
@@ -36,6 +38,7 @@ export interface Transaction {
   category: string;
   recurring?: 'monthly' | 'weekly';
   tag?: 'stuff' | 'experience'; // buy-vs-experience tracker
+  pot?: 'outing'; // paid from the going-out pot, so it doesn't eat into "safe to spend"
 }
 
 export interface Budget {
@@ -76,6 +79,10 @@ export interface Task {
   time?: string; // HH:mm
   done: boolean;
   area: 'health' | 'money' | 'meals' | 'personal';
+  /** A tiny first move for something that feels big ("Find the dentist's number"). */
+  firstStep?: string;
+  /** How many times it has slid to a later day. Only used to offer a smaller first step. */
+  moved?: number;
 }
 
 export interface Profile {
@@ -109,7 +116,8 @@ export interface SleepLog {
 
 export interface ScreenLog {
   date: string; // YYYY-MM-DD
-  hours: number; // self-reported screen hours (1 decimal)
+  hours: number; // screen hours (1 decimal)
+  auto?: boolean; // filled in from the phone; a number you set by hand leaves this off
 }
 
 export interface FocusSession {
@@ -164,6 +172,14 @@ export interface EnergyEntry {
   note?: string;
 }
 
+/** One tap on "How do you feel?". Several a day is fine. */
+export interface MoodEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  at: string; // HH:mm
+  level: 1 | 2 | 3 | 4 | 5; // 1 rough, 5 great
+}
+
 export interface DistractionSite {
   id: string;
   name: string;
@@ -216,6 +232,15 @@ export interface WaterEntry {
   glasses: number;
 }
 
+/** One small outing a day: what was picked for the day, whether you went, and the photo from outside. */
+export interface OutingDay {
+  date: string; // YYYY-MM-DD
+  title: string;
+  placeId?: string;
+  done?: boolean;
+  photo?: string; // idb: reference to a photo taken outside that day
+}
+
 export interface MemoryNote {
   id: string;
   date: string; // YYYY-MM-DD
@@ -255,7 +280,20 @@ export interface FixedBill {
   id: string;
   name: string;
   amountCents: number;
-  dayOfMonth?: number; // 1-28
+  dayOfMonth?: number; // 1-31 (a day past the end of a short month falls on its last day)
+  paidMonth?: string; // YYYY-MM: marked paid for that month, so the heads-up goes quiet
+}
+
+/** Something you want to buy, waiting a day (or more) before you decide. */
+export interface WantItem {
+  id: string;
+  name: string;
+  priceCents: number;
+  category: string;
+  addedAt: number; // epoch ms
+  waitHours: number; // 24, 72 or 168
+  decided?: 'bought' | 'skipped';
+  decidedOn?: string; // YYYY-MM-DD
 }
 
 export interface DayZeroBaseline {
@@ -281,6 +319,26 @@ export interface DashboardCards {
   tonight: boolean;
 }
 
+/** A card that can sit on Today. */
+export type TodayWidgetId =
+  | 'place' | 'focus' | 'bigThing' | 'nextUp' | 'glance' | 'rings' | 'week' | 'spend'
+  | 'tonight' | 'energy' | 'water' | 'sleep' | 'reading' | 'daySeal';
+
+/** Which cards are on Today, top to bottom. Phone and wide screens keep their own list. */
+export interface TodayLayout {
+  phone?: TodayWidgetId[];
+  wide?: TodayWidgetId[];
+  /** A layout you saved yourself, to switch back to in one tap. */
+  mine?: TodayWidgetId[];
+}
+
+/** The one thing that would make today count, picked in the morning. */
+export interface BigThing {
+  date: string; // YYYY-MM-DD
+  text: string;
+  doneAt?: string; // ISO timestamp
+}
+
 export interface AppData {
   profile: Profile;
   habits: Habit[];
@@ -298,11 +356,13 @@ export interface AppData {
   people: Person[];
   reviews: WeeklyReview[];
   energy: EnergyEntry[];
+  moods: MoodEntry[]; // one-tap mood check-ins
   pauses: PauseEntry[]; // each time you chose "Back to my life" in the pause
   appPauses: AppPauseEntry[]; // the pause before games and apps you picked (Android)
   places: Place[]; // geo-achievements: private real-world pins
   water: WaterEntry[]; // hydration pace log (glasses per day)
   memories: MemoryNote[]; // memory jar: one line per day
+  outings: OutingDay[]; // one small outing a day (only used when dailyOutingGoal is on)
   seals: DaySeal[]; // "done for the day" closing ritual
   bins: GoalBin[]; // seasonal savings bins ("Summer trip", "Running gear")
   debts: Debt[]; // quiet snowball: smallest first
@@ -311,6 +371,7 @@ export interface AppData {
   screenLogs: ScreenLog[]; // screen-honesty slider
   books: Book[]; // physical reading tracker
   fixedBills: FixedBill[]; // exact recurring monthly commitments
+  wants: WantItem[]; // "wait a day before buying" list
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
   settings: {
     theme: 'system' | 'light' | 'dark';
@@ -318,6 +379,9 @@ export interface AppData {
     /** The color picked for the "Your color" theme. */
     customAccent?: string;
     reducedMotion: boolean;
+    tinyDay?: string; // YYYY-MM-DD: "rough day" is on, so habits show their tiny versions
+    /** Soft sounds on taps, switches and finished things. Missing means on. */
+    sounds?: boolean;
     immersiveMode: boolean; // time-of-day ambient tinting (morning / afternoon / night)
     sunsetTime: string; // HH:mm digital sunset
     outdoorGoalMin: number;
@@ -338,12 +402,22 @@ export interface AppData {
     waterGoal: number; // glasses per day (hydration pace bell)
     radarDays: number; // friendship radar window (days since last met)
     hourlyValueCents: number; // "my time is worth X/h" — powers the real-life value converter
+    // Subscriptions you said you cancelled (lower-case title + the day you said so).
+    // Past payments stay in your history; a payment after that day brings it back.
+    cancelledSubs?: { key: string; on: string }[];
     sleepGoalHours: number; // personal sleep target
     layoutDensity: 'comfortable' | 'compact'; // card realignment: spacious vs tight
     contentWidth: 'centered' | 'full'; // centered column vs edge-to-edge
     dashboardCards?: DashboardCards;
+    todayLayout?: TodayLayout;
+    bigThing?: BigThing;
     placeAuto?: PlaceAuto; // automatic Home / Work / Commute / Outdoors switching
+    dailyOutingGoal?: boolean; // one small outing a day (Life); missing means off
     appPause?: AppPauseSettings; // the pause before games and apps you picked (Android)
+    billHeadsUpDays?: number; // remind this many days before a bill (0 = off; unset = 2)
+    outingPotCents?: number; // money set aside each month for going out (0/unset = no pot)
+    weekPlannedFor?: string; // Monday (YYYY-MM-DD) of the last week planned with "Plan the week"
+    phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Life, +, Health, Money (new) or Today, Health, +, Money, Plans
   };
 }
 

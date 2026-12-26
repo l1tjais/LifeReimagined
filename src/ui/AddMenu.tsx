@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { playSound } from '../lib/sound';
 import { Icon } from './bits';
 import { springSnappy, springBouncy } from './motion';
 
@@ -16,6 +18,7 @@ const ITEMS: { id: AddTarget; label: string; icon: Parameters<typeof Icon>[0]['n
 export function AddMenu({ open, onPick, onClose, centered = false }: { open: boolean; onPick: (t: AddTarget) => void; onClose: () => void; centered?: boolean }) {
   // On the phone the + sits in the middle of the tab bar, so the menu grows up out of it.
   const reduced = useReducedMotion();
+  useEffect(() => { if (open) playSound('open'); }, [open]);
   return (
     <AnimatePresence>
       {open && (

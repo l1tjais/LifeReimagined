@@ -8,6 +8,8 @@ export const springControl = { type: 'spring', stiffness: 440, damping: 32, mass
 export const springSnappy = { type: 'spring', stiffness: 240, damping: 28, mass: 0.9 } as const;
 export const springSoft = { type: 'spring', stiffness: 155, damping: 24, mass: 1 } as const;
 export const springGentle = { type: 'spring', stiffness: 115, damping: 22, mass: 1.05 } as const;
+/** For things you press: in fast, back out with a tiny bounce. */
+export const springPress = { type: 'spring', stiffness: 620, damping: 24, mass: 0.6 } as const;
 export const springBouncy = { type: 'spring', stiffness: 250, damping: 20, mass: 0.9 } as const;
 
 const isMobileLike = (): boolean => {

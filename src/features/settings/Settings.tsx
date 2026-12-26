@@ -1,4 +1,5 @@
 import { Fold } from '../../ui/Fold';
+import { setSoundsEnabled } from '../../lib/sound';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
@@ -268,7 +269,40 @@ export function Settings() {
               />
             </div>
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+              <div>
+                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Sounds</p>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
+                  Soft taps when you press things, and a small chime when you finish something.
+                </p>
+              </div>
+              <Toggle
+                checked={data.settings.sounds !== false}
+                onChange={(v) => { setSoundsEnabled(v); update((d) => { d.settings.sounds = v; }); }}
+                label="Sounds"
+              />
+            </div>
+            <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 12 }}>Layout</p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Bottom bar on the phone</p>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
+                  {(data.settings.phoneBar ?? 'life') === 'life'
+                    ? 'Today, Life, Health, Money. Plans opens from Today, Meals sits in Health.'
+                    : 'Today, Health, Money, Plans. Life and Meals sit in Health.'}
+                </p>
+              </div>
+              <Segmented
+                value={data.settings.phoneBar ?? 'life'}
+                onChange={(v) => update((d) => { d.settings.phoneBar = v; })}
+                options={[
+                  { value: 'life', label: 'With Life' },
+                  { value: 'classic', label: 'With Plans' },
+                ]}
+              />
+            </div>
+            <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Card density</span>
               <Segmented
@@ -577,38 +611,9 @@ export function Settings() {
         </StaggerItem>
         </Fold>
 
-        <Fold id="set-reset" icon="Settings" title="Setup and reset" summary="Re-run setup, start clean, demo data">
+        <Fold id="set-reset" icon="Settings" title="Setup and reset" summary="Set up again, start clean, demo data">
         <StaggerItem>
-          <Card style={{ padding: 20 }}>
-            <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Setup &amp; Reset</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
-              Re-run setup replays the opening animation and Day 0 wizard. Start clean clears items while keeping your profile and settings. Load demo data fills sample entries for testing.
-            </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <Button variant="ghost" onClick={() => update((d) => { d.settings.onboarded = false; })}>
-                <Icon name="Sun" size={15} /> Re-run setup
-              </Button>
-              <Button variant="ghost" onClick={() => {
-                const backup = structuredClone(data);
-                const clean = blankData(data);
-                update((d) => { Object.assign(d, clean); });
-                toast('Cleared to a blank slate', () => { update((d) => { Object.assign(d, backup); }); });
-              }}>
-                <Icon name="Refresh" size={15} /> Start clean
-              </Button>
-              <Button variant="danger" onClick={() => {
-                const backup = structuredClone(data);
-                const fresh = seedData();
-                // Stay past onboarding so the Undo toast isn't hidden behind it.
-                fresh.settings.onboarded = true;
-                fresh.settings.tourSeen = true;
-                update((d) => { Object.assign(d, fresh); });
-                toast('Loaded demo data', () => { update((d) => { Object.assign(d, backup); }); });
-              }}>
-                <Icon name="Trash" size={15} /> Load demo data
-              </Button>
-            </div>
-          </Card>
+          <ResetCard />
         </StaggerItem>
         </Fold>
 
@@ -622,6 +627,69 @@ export function Settings() {
         </StaggerItem>
       </Stagger>
     </div>
+  );
+}
+
+// Each of these replaces your data, so each needs a second tap, and a safety
+// copy is saved first (Settings › Your data › Safety copies can bring it back).
+type ResetKind = 'setup' | 'clean' | 'demo';
+
+function ResetCard() {
+  const { data, update } = useStore();
+  const toast = useToast();
+  const [armed, setArmed] = useState<ResetKind | null>(null);
+  const [busy, setBusy] = useState(false);
+  const disarmTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (disarmTimer.current !== null) window.clearTimeout(disarmTimer.current); }, []);
+
+  const run = async (kind: ResetKind) => {
+    // Set up again only adds next to what you have, so it needs no second tap.
+    if (kind !== 'setup' && armed !== kind) {
+      setArmed(kind);
+      if (disarmTimer.current !== null) window.clearTimeout(disarmTimer.current);
+      disarmTimer.current = window.setTimeout(() => setArmed(null), 5000);
+      return;
+    }
+    setArmed(null);
+    setBusy(true);
+    try {
+      const backup = structuredClone(data);
+      await savePreSyncSnapshot(backup, 'reset');
+      if (kind === 'setup') {
+        update((d) => { d.settings.onboarded = false; });
+        return;
+      }
+      const next = kind === 'clean' ? blankData(data) : seedData();
+      // Stay past onboarding so the Undo toast isn't hidden behind it.
+      next.settings.onboarded = true;
+      next.settings.tourSeen = true;
+      update((d) => { Object.assign(d, next); });
+      toast(kind === 'clean' ? 'Cleared to a blank slate' : 'Loaded demo data', () => { update((d) => { Object.assign(d, backup); }); });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const label = (kind: ResetKind, text: string) => (armed === kind ? 'Tap again to confirm' : text);
+
+  return (
+    <Card style={{ padding: 20 }}>
+      <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Setup and reset</p>
+      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+        Set up again walks through the setup with your answers already filled in; anything you add is kept next to what you have. Start clean clears your entries but keeps your profile and settings. Load demo data swaps everything for made-up sample entries. Each one saves a safety copy first, which you can bring back under Your data.
+      </p>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <Button variant="ghost" disabled={busy} onClick={() => { void run('setup'); }}>
+          <Icon name="Sun" size={15} /> Set up again
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { void run('clean'); }}>
+          <Icon name="Refresh" size={15} /> {label('clean', 'Start clean')}
+        </Button>
+        <Button variant="danger" disabled={busy} onClick={() => { void run('demo'); }}>
+          <Icon name="Trash" size={15} /> {label('demo', 'Load demo data')}
+        </Button>
+      </div>
+    </Card>
   );
 }
 
@@ -927,6 +995,7 @@ function SafetyCopies() {
         return;
       }
       const backup = structuredClone(data);
+      await savePreSyncSnapshot(backup, 'restore');
       update((d) => { Object.assign(d, snap); });
       toast('Safety copy restored', () => { update((d) => { Object.assign(d, backup); }); });
     } finally {
@@ -938,7 +1007,7 @@ function SafetyCopies() {
     <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
       <p style={{ fontSize: 13, fontWeight: 500, marginBottom: 2 }}>Safety copies</p>
       <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10, lineHeight: 1.5 }}>
-        Saved automatically before each sync or import replaces your data. The newest 5 are kept on this device.
+        Saved automatically before a sync, an import, a reset or a new setup replaces your data. The newest 5 are kept on this device.
       </p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ flex: 1, minWidth: 220 }}>

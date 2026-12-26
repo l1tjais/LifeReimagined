@@ -3,18 +3,19 @@ import { useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import {
-  budgetTotals, daysLeftInMonth, monthlySafeSummary, daysToPayday, safeToSpend, spentInCategory, totalIncomeThisMonth, totalSpentThisMonth, txThisMonth,
+  budgetTotals, daysLeftInMonth, monthlySafeSummary, outingPot, daysToPayday, safeToSpend, spentInCategory, totalIncomeThisMonth, totalSpentThisMonth, txThisMonth,
 } from '../../lib/selectors';
 import { prettyDate, todayISO } from '../../lib/date';
 import { money, uid } from '../../lib/format';
-import { Button, Card, Chip, EmptyState, Icon, colorVar } from '../../ui/bits';
+import { Button, Card, Chip, EmptyState, Icon, Toggle, colorVar } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
 import { NestedRings } from '../home/TodayFocus';
 import { Fold, FoldLabel } from '../../ui/Fold';
 import { Stagger, StaggerItem, springSnappy } from '../../ui/motion';
-import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
+import { Field, NumberInput, Sheet, TextInput } from '../../ui/Sheet';
 import { useAddEffect } from '../../lib/useAddEffect';
-import { VelocityCard, SubscriptionRadar, BinsCard, SnowballCard, ExperienceRatioCard, NoSpendCard, QuickCashRow, LifeValueSettingsRow, LifeValueHint } from './MoneyEngine';
+import { VelocityCard, SubscriptionRadar, BinsCard, SnowballCard, ExperienceRatioCard, NoSpendCard, LifeValueSettingsRow, LifeValueHint } from './MoneyEngine';
+import { BillHeadsUp, BillsCard, ChoiceChip, OutingPotCard, UsualsRow, WaitListCard, WantsReady, useAddUsual, useAddWant, useUsuals } from './MoneyPlus';
 import type { Budget, Transaction } from '../../types';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -29,8 +30,14 @@ export function Money() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState(() => data.budgets[0]?.category ?? 'Groceries');
+  // The first choice in the list, so what's saved always matches what's shown.
+  const defaultCategory = data.budgets[0]?.category ?? FALLBACK_CATEGORIES[0];
+  const [category, setCategory] = useState(defaultCategory);
   const [tag, setTag] = useState<'stuff' | 'experience'>('stuff');
+  const [fromPot, setFromPot] = useState(false);
+  const usuals = useUsuals();
+  const addUsual = useAddUsual();
+  const addWant = useAddWant();
 
   const [budgetsOpen, setBudgetsOpen] = useState(false);
   const [budgetDrafts, setBudgetDrafts] = useState<{ category: string; limit: string }[]>([]);
@@ -45,7 +52,12 @@ export function Money() {
   };
 
   const saveBudgets = () => {
-    const next: Budget[] = budgetDrafts
+    // A new category typed in but not yet added with + still counts.
+    const pendingName = newCat.trim();
+    const pending = pendingName && !budgetDrafts.some((b) => b.category.toLowerCase() === pendingName.toLowerCase())
+      ? [{ category: pendingName, limit: newCatLimit }]
+      : [];
+    const next: Budget[] = [...budgetDrafts, ...pending]
       .map((b) => ({
         category: b.category.trim(),
         limitCents: Math.max(0, Math.round((parseFloat(b.limit) || 0) * 100)),
@@ -93,19 +105,35 @@ export function Money() {
   }));
   const tx = [...txThisMonth(data)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
 
+  const pot = outingPot(data);
+  const potSet = pot.limit > 0;
+  const resetSheet = () => { setOpen(false); setTitle(''); setAmount(''); setCategory(defaultCategory); setTag('stuff'); setFromPot(false); };
+  const amountCents = Math.round((parseFloat(amount.replace(',', '.')) || 0) * 100);
+  const sheetCategories = data.budgets.length ? data.budgets.map((b) => b.category) : FALLBACK_CATEGORIES;
+
   const addExpense = () => {
-    const v = parseFloat(amount);
-    if (!title.trim() || !v || v <= 0) return;
+    if (amountCents <= 0) return;
+    const usePot = potSet && fromPot;
     const newTx: Transaction = {
-      id: uid(), date: todayISO(), title: title.trim(),
-      amountCents: -Math.round(v * 100), category, tag,
+      id: uid(), date: todayISO(), title: title.trim() || category,
+      amountCents: -amountCents, category, tag,
+      ...(usePot ? { pot: 'outing' as const } : {}),
     };
     update((d) => { d.transactions.push(newTx); });
-    setOpen(false); setTitle(''); setAmount(''); setCategory('Groceries'); setTag('stuff');
-    toast(`Added ${money(-newTx.amountCents, currency)} · ${category}`, () => {
+    resetSheet();
+    toast(`Added ${money(-newTx.amountCents, currency)} · ${usePot ? 'from the going-out pot' : category}`, () => {
       update((d) => { d.transactions = d.transactions.filter((t) => t.id !== newTx.id); });
     });
   };
+
+  const waitFirst = () => {
+    if (amountCents <= 0) return;
+    addWant({ name: title.trim() || category, priceCents: amountCents, category });
+    resetSheet();
+  };
+
+  const waitingCount = data.wants.filter((w) => !w.decided).length;
+  const billCount = data.fixedBills.length;
 
   return (
     <div style={{ maxWidth: 'var(--content-max)', margin: '0 auto' }}>
@@ -122,9 +150,13 @@ export function Money() {
           </div>
         </StaggerItem>
 
-        {/* Quick cash presets */}
+        {/* What needs you: a bill coming up, or something you waited on */}
+        <BillHeadsUp />
+        <WantsReady />
+
+        {/* Your usual payments: one tap adds one */}
         <StaggerItem>
-          <QuickCashRow />
+          <UsualsRow onOther={() => setOpen(true)} />
         </StaggerItem>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
@@ -163,7 +195,11 @@ export function Money() {
               </div>
             </Card>
           </StaggerItem>
-
+          {potSet && (
+            <StaggerItem style={{ height: '100%' }}>
+              <OutingPotCard />
+            </StaggerItem>
+          )}
         </div>
 
         {/* Transactions */}
@@ -199,6 +235,7 @@ export function Money() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {t.title}{t.tag === 'experience' && <span style={{ color: 'var(--sand)', fontSize: 11, marginLeft: 6 }}>◦ exp</span>}
+                        {t.pot === 'outing' && <span style={{ color: 'var(--sand)', fontSize: 11, marginLeft: 6 }}>· pot</span>}
                       </p>
                       <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.category} · {prettyDate(t.date)}</p>
                     </div>
@@ -228,7 +265,14 @@ export function Money() {
 
         {/* Everything else folds away: one line each */}
         <FoldLabel>More</FoldLabel>
-        <Fold id="money-budgets" icon="Wallet" tone="var(--accent)" title="Budgets" summary={categories.length ? `${categories.length} monthly limit${categories.length === 1 ? '' : 's'}${categories.some((c) => c.spent > c.limitCents) ? ' · one is over' : ''}` : 'No limits yet'}>
+        <Fold id="money-g-bills" icon="CalendarCheck" tone="var(--sand)" title="Bills and subscriptions" summary={billCount ? `${billCount} bill${billCount === 1 ? '' : 's'} · heads-up before each one` : 'Rent, bills and what repeats every month'}>
+          <div className="lr-fold-stack">
+            <BillsCard />
+            <SubscriptionRadar />
+          </div>
+        </Fold>
+        <Fold id="money-g-budgets" icon="Wallet" tone="var(--accent)" title="Budgets and pace" summary={categories.length ? `${categories.length} monthly limit${categories.length === 1 ? '' : 's'}${categories.some((c) => c.spent > c.limitCents) ? ' · one is over' : ''}` : 'Limits, month pace, no-spend days'}>
+          <div className="lr-fold-stack">
           <Card style={{ padding: 20, }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <p style={{ fontSize: 14, fontWeight: 500 }}>Category budgets</p>
@@ -269,55 +313,75 @@ export function Money() {
                 })}
               </div>
             </Card>
+        
+            <VelocityCard />
+            <NoSpendCard />
+          </div>
         </Fold>
-        <Fold id="money-pace" icon="TrendingDown" tone="var(--good)" title="Month pace" summary="Are you spending faster than the month goes by?">
-          <VelocityCard />
+        <Fold id="money-g-saving" icon="Sparkles" tone="#8b6cf0" title="Saving and debts" summary={[
+          data.bins.length ? `${data.bins.length} saving goal${data.bins.length === 1 ? '' : 's'}` : 'Saving goals',
+          !potSet ? 'going-out pot' : null,
+          data.debts.length ? `${data.debts.length} debt${data.debts.length === 1 ? '' : 's'}` : null,
+        ].filter(Boolean).join(' · ')}>
+          <div className="lr-fold-stack">
+            <BinsCard />
+            {!potSet && <OutingPotCard />}
+            <SnowballCard />
+          </div>
         </Fold>
-        <Fold id="money-subs" icon="Refresh" tone="var(--sand)" title="Subscriptions" summary="What repeats every month">
-          <SubscriptionRadar />
-        </Fold>
-        <Fold id="money-bins" icon="Sparkles" tone="#8b6cf0" title="Savings" summary={data.bins.length ? `${data.bins.length} saving goal${data.bins.length === 1 ? '' : 's'}` : 'Put money aside for something'}>
-          <BinsCard />
-        </Fold>
-        <Fold id="money-nospend" icon="Leaf" tone="var(--good)" title="No-spend days" summary="Free days: parks, libraries, cooking at home">
-          <NoSpendCard />
-        </Fold>
-        <Fold id="money-ratio" icon="Heart" tone="var(--sand)" title="Stuff vs. experiences" summary="Where your money really goes">
-          <ExperienceRatioCard />
-        </Fold>
-        <Fold id="money-debts" icon="TrendingUp" tone="var(--bad)" title="Debts" summary={data.debts.length ? `${data.debts.length} tracked` : 'None tracked'}>
-          <SnowballCard />
-        </Fold>
-        <Fold id="money-hourly" icon="Clock" tone="var(--text-secondary)" title="Your hourly value" summary="Shows prices as hours of your life">
-          <Card style={{ padding: '14px 18px' }}><LifeValueSettingsRow /></Card>
+        <Fold id="money-g-buying" icon="Clock" tone="var(--accent)" title="Before you buy" summary={waitingCount ? `${waitingCount} thing${waitingCount === 1 ? '' : 's'} waiting` : 'Wait a day, and what it is worth to you'}>
+          <div className="lr-fold-stack">
+            <WaitListCard />
+            <ExperienceRatioCard />
+            <Card style={{ padding: '14px 18px' }}><LifeValueSettingsRow /></Card>
+          </div>
         </Fold>
       </Stagger>
 
-      <Sheet open={open} onClose={() => { setOpen(false); setTitle(''); setAmount(''); setCategory('Groceries'); setTag('stuff'); }} title="Add expense">
-        <Field label="What was it for?">
-          <TextInput placeholder="e.g. Weekly shop" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-        </Field>
+      <Sheet open={open} onClose={resetSheet} title="Add expense">
+        {usuals.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginBottom: 6 }}>One tap</p>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {usuals.map((u) => (
+                <ChoiceChip key={u.key} active={false} onClick={() => { addUsual(u); resetSheet(); }}>
+                  {u.title} <span className="num" style={{ color: 'var(--text-muted)' }}>{money(u.amountCents, currency)}</span>
+                </ChoiceChip>
+              ))}
+            </div>
+          </div>
+        )}
         <Field label="Amount">
-          <NumberInput placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          {amount && parseFloat(amount) > 0 && (
+          <NumberInput
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') addExpense(); }}
+            autoFocus
+            style={{ fontSize: 22, fontWeight: 600, padding: '12px 14px' }}
+          />
+          {amountCents > 0 && (
             <div style={{ marginTop: 6 }}>
-              <LifeValueHint amountCents={Math.round(parseFloat(amount) * 100)} />
+              <LifeValueHint amountCents={amountCents} />
             </div>
           )}
         </Field>
         <Field label="Category">
-          <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {(data.budgets.length ? data.budgets.map((b) => b.category) : FALLBACK_CATEGORIES).map((c) => (
-              <option key={c} value={c}>{c}</option>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {sheetCategories.map((c) => (
+              <ChoiceChip key={c} active={category === c} onClick={() => setCategory(c)}>{c}</ChoiceChip>
             ))}
-          </Select>
+          </div>
+        </Field>
+        <Field label="What was it for? (optional)">
+          <TextInput placeholder={category} value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <Field label="Is this stuff, or an experience?">
           <div style={{ display: 'flex', gap: 8 }}>
             {([['stuff', 'Stuff'], ['experience', 'Experience']] as const).map(([v, label]) => (
               <button
                 key={v}
-                onClick={() => setTag(v)}
+                onClick={() => { setTag(v); if (potSet) setFromPot(v === 'experience'); }}
                 className="press"
                 style={{
                   flex: 1, padding: '9px 0', borderRadius: 'var(--r-sm)', fontSize: 13, fontWeight: 500,
@@ -331,7 +395,26 @@ export function Money() {
             ))}
           </div>
         </Field>
-        <Button onClick={addExpense} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>Add expense</Button>
+        {potSet && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 'var(--r-sm)', background: 'var(--surface-tint)', marginBottom: 14 }}>
+            <Icon name="Trees" size={16} style={{ color: 'var(--sand)' }} />
+            <div style={{ flex: 1 }}>
+              <p style={{ fontSize: 13, fontWeight: 500 }}>From the going-out pot</p>
+              <p className="num" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{money(pot.left, currency)} left this month</p>
+            </div>
+            <Toggle checked={fromPot} onChange={setFromPot} label="Pay from the going-out pot" />
+          </div>
+        )}
+        <Button onClick={addExpense} disabled={amountCents <= 0} style={{ width: '100%', justifyContent: 'center', marginTop: 2 }}>Add expense</Button>
+        <button
+          type="button"
+          onClick={waitFirst}
+          disabled={amountCents <= 0}
+          className="press"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', marginTop: 10, padding: '8px 0', fontSize: 12.5, fontWeight: 500, color: amountCents > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
+        >
+          <Icon name="Clock" size={14} /> Not bought yet? Wait a day first
+        </button>
       </Sheet>
 
       <Sheet open={budgetsOpen} onClose={() => setBudgetsOpen(false)} title="Edit category budgets">

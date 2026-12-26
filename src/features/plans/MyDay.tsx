@@ -1,6 +1,7 @@
 // Plans → My day: the whole day from sunrise to night as one timeline.
 // Habits, meals, tasks and golden hour in time order, with a "Now" line.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
@@ -11,8 +12,12 @@ import type { DayItem } from '../../lib/dayplan';
 import { tasksUpcoming } from '../../lib/selectors';
 import { Icon, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
-import { hapticSuccess, hapticTap } from '../../lib/native';
+import { hapticSuccess, hapticTap, hapticTick } from '../../lib/native';
 import { useUI } from '../../lib/ui';
+import { feelsStuck, fmtLength, freeGaps, snapMinute } from './planLogic';
+import type { FreeGap } from './planLogic';
+import { MoveOnCard } from './MoveOn';
+import type { Task } from '../../types';
 
 const KIND_LABEL: Record<DayItem['kind'], string> = { habit: 'Habit', meal: 'Meal', task: 'Plan', golden: 'Golden hour' };
 
@@ -25,24 +30,106 @@ function useMinuteClock() {
   return now;
 }
 
-function Row({ i, idx, isNext, toggle, open }: { i: DayItem; idx: number; isNext: boolean; toggle: (i: DayItem) => void; open: (i: DayItem) => void }) {
+const HOLD_MS = 380;
+const PX_PER_STEP = 14; // one quarter hour per 14 px of finger travel
+
+/**
+ * Hold a plan, then slide it up or down to change its time in 15-minute steps.
+ * A quick swipe still scrolls the page; only a still hold picks it up.
+ */
+function useHoldToMove(enabled: boolean, base: number, onDrop: (minute: number) => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const st = useRef<{ y: number; timer: number | null; dragging: boolean; id: number; justDropped: boolean }>({ y: 0, timer: null, dragging: false, id: 0, justDropped: false });
+  const [dy, setDy] = useState<number | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const last = useRef<number | null>(null);
+
+  // While holding, stop the page from scrolling under the finger.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    const stop = (e: TouchEvent) => { if (st.current.dragging) e.preventDefault(); };
+    el.addEventListener('touchmove', stop, { passive: false });
+    return () => el.removeEventListener('touchmove', stop);
+  }, [enabled]);
+
+  const reset = () => {
+    if (st.current.timer) window.clearTimeout(st.current.timer);
+    st.current.timer = null;
+    st.current.dragging = false;
+    setDy(null); setPreview(null); last.current = null;
+  };
+
+  if (!enabled) return { ref, handlers: {}, dragging: false, dy: 0, preview: null as number | null, swallowClick: () => false };
+
+  const handlers = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      st.current.y = e.clientY;
+      st.current.id = e.pointerId;
+      const target = e.currentTarget;
+      st.current.timer = window.setTimeout(() => {
+        st.current.dragging = true;
+        try { target.setPointerCapture(st.current.id); } catch { /* already gone */ }
+        hapticTap();
+        setDy(0); setPreview(base); last.current = base;
+      }, HOLD_MS);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const moved = e.clientY - st.current.y;
+      if (!st.current.dragging) {
+        if (Math.abs(moved) > 8 && st.current.timer) { window.clearTimeout(st.current.timer); st.current.timer = null; }
+        return;
+      }
+      const m = snapMinute(base + Math.round(moved / PX_PER_STEP) * 15);
+      setDy(moved);
+      if (m !== last.current) { last.current = m; setPreview(m); hapticTick(); }
+    },
+    onPointerUp: () => {
+      const was = st.current.dragging;
+      const m = last.current;
+      reset();
+      if (was && m !== null) {
+        st.current.justDropped = true;
+        window.setTimeout(() => { st.current.justDropped = false; }, 50);
+        if (m !== base) onDrop(m);
+      }
+    },
+    onPointerCancel: reset,
+    onContextMenu: (e: ReactMouseEvent) => e.preventDefault(),
+  };
+  return { ref, handlers, dragging: dy !== null, dy: dy ?? 0, preview, swallowClick: () => st.current.justDropped };
+}
+
+function Row({ i, idx, isNext, toggle, open, step, stuck, onSmaller, onRetime, base }: {
+  i: DayItem; idx: number; isNext: boolean; toggle: (i: DayItem) => void; open: (i: DayItem) => void;
+  step?: string; stuck?: boolean; onSmaller?: () => void; onRetime?: (i: DayItem, minute: number) => void; base: number;
+}) {
   const checkable = i.kind === 'habit' || i.kind === 'task';
+  const movable = i.kind === 'task' && !i.done && !!onRetime;
+  const hold = useHoldToMove(movable, i.minute ?? base, (m) => onRetime?.(i, m));
+  const shownMin = hold.preview ?? i.minute;
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(idx, 10) * 0.03 }}
-      className={`lr-tl-row${i.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}`}
-      style={{ ['--c' as string]: colorVar(i.color) }}
+      className={`lr-tl-row${i.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}${hold.dragging ? ' is-held' : ''}${movable ? ' is-movable' : ''}`}
+      style={{ ['--c' as string]: colorVar(i.color), ['--dy' as string]: `${hold.dy}px` }}
     >
-      <span className="lr-tl-time">{i.minute !== null ? fmtMinute(i.minute) : ''}</span>
+      <span className="lr-tl-time">{shownMin !== null ? fmtMinute(shownMin) : ''}</span>
       <span className="lr-tl-node" />
-      <div className="lr-tl-card">
-        <button type="button" onClick={() => open(i)} className="lr-tl-main">
-          <span className="lr-tl-tag">{KIND_LABEL[i.kind]}</span>
+      <div className="lr-tl-card" ref={hold.ref} {...hold.handlers}>
+        <button type="button" onClick={() => { if (!hold.swallowClick()) open(i); }} className="lr-tl-main">
+          <span className="lr-tl-tag">{hold.dragging ? `Move to ${fmtMinute(shownMin ?? 0)}` : KIND_LABEL[i.kind]}</span>
           <span className="lr-tl-title">{i.title}</span>
-          {i.sub && <span className="lr-tl-sub">{i.sub}</span>}
+          {step ? <span className="lr-tl-sub"><Icon name="Shoe" size={11} /> First: {step}</span> : i.sub && <span className="lr-tl-sub">{i.sub === 'Carried over' ? 'From before' : i.sub}</span>}
         </button>
+        {stuck && onSmaller && (
+          <button type="button" onClick={onSmaller} className="lr-tl-smaller press" aria-label={`Make ${i.title} smaller`}>
+            <Icon name="Shoe" size={14} /> Smaller
+          </button>
+        )}
         {checkable ? (
           <motion.button
             type="button"
@@ -63,7 +150,36 @@ function Row({ i, idx, isNext, toggle, open }: { i: DayItem; idx: number; isNext
   );
 }
 
-export function MyDay({ onAddTask }: { onAddTask: () => void }) {
+function FreeRow({ g, idx, onAdd }: { g: FreeGap; idx: number; onAdd: (g: FreeGap) => void }) {
+  const [added, setAdded] = useState(false);
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: Math.min(idx, 10) * 0.03 }}
+      className="lr-tl-row is-free"
+      style={{ ['--c' as string]: 'var(--good)' }}
+    >
+      <span className="lr-tl-time">{fmtMinute(g.start)}</span>
+      <span className="lr-tl-node" />
+      <div className="lr-tl-card lr-tl-free">
+        <span className="lr-tl-free-icon"><Icon name={g.idea.icon} size={16} /></span>
+        <div className="lr-tl-main">
+          <span className="lr-tl-tag">Free · {fmtLength(g.end - g.start)}</span>
+          <span className="lr-tl-title">{g.idea.title}?</span>
+          <span className="lr-tl-sub">{g.idea.line}</span>
+        </div>
+        {added ? (
+          <span className="lr-tl-go" style={{ color: 'var(--text-muted)' }}>Added</span>
+        ) : (
+          <button type="button" className="lr-pill sm press" onClick={() => { setAdded(true); onAdd(g); }}>Add</button>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+export function MyDay({ onAddTask, onSmaller }: { onAddTask: () => void; onSmaller?: (t: Task) => void }) {
   const { data, update } = useStore();
   const toast = useToast();
   const ui = useUI();
@@ -84,6 +200,43 @@ export function MyDay({ onAddTask }: { onAddTask: () => void }) {
   const countable = items.filter((i) => i.kind !== 'golden');
   const doneCount = countable.filter((i) => i.done).length;
   const upcoming = tasksUpcoming(data).slice(0, 4);
+  const gaps = useMemo(() => freeGaps(data, now), [data, now]);
+  const nowSnap = snapMinute(nowMin + 7);
+  const taskOf = (i: DayItem) => (i.taskId ? data.tasks.find((k) => k.id === i.taskId) : undefined);
+
+  const retime = (i: DayItem, minute: number) => {
+    const k = taskOf(i);
+    if (!k) return;
+    const before = { date: k.date, time: k.time };
+    update((d) => { const x = d.tasks.find((y) => y.id === k.id); if (x) { x.time = fmtMinute(minute); x.date = t; } });
+    hapticSuccess();
+    toast(`${k.title} moved to ${fmtMinute(minute)}`, () => update((d) => { const x = d.tasks.find((y) => y.id === k.id); if (x) { x.date = before.date; x.time = before.time; } }));
+  };
+
+  const addFree = (g: FreeGap) => {
+    const entry = { id: uid(), title: g.idea.title, date: t, time: fmtMinute(g.start), done: false, area: 'personal' as const };
+    update((d) => { d.tasks.push(entry); });
+    hapticSuccess();
+    toast(`Added at ${fmtMinute(g.start)}`, () => update((d) => { d.tasks = d.tasks.filter((x) => x.id !== entry.id); }));
+  };
+
+  // The rest of the day, with free stretches slotted in where they start.
+  type Entry = { kind: 'item'; i: DayItem } | { kind: 'free'; g: FreeGap };
+  const afterEntries: Entry[] = [
+    ...after.map((i) => ({ kind: 'item' as const, i })),
+    ...gaps.map((g) => ({ kind: 'free' as const, g })),
+  ].sort((a, b) => (a.kind === 'item' ? a.i.minute ?? 0 : a.g.start) - (b.kind === 'item' ? b.i.minute ?? 0 : b.g.start) || (a.kind === 'free' ? -1 : 1));
+
+  const rowProps = (i: DayItem) => {
+    const k = taskOf(i);
+    return {
+      step: k?.firstStep,
+      stuck: k ? feelsStuck(k, t) : false,
+      onSmaller: k && onSmaller ? () => onSmaller(k) : undefined,
+      onRetime: retime,
+      base: nowSnap,
+    };
+  };
 
   const sunPct = solar ? Math.max(0, Math.min(1, (nowMin - solar.sunriseMin) / (solar.sunsetMin - solar.sunriseMin))) : null;
 
@@ -118,6 +271,7 @@ export function MyDay({ onAddTask }: { onAddTask: () => void }) {
   return (
     <div className="lr-myday">
       <div style={{ minWidth: 0 }}>
+        <MoveOnCard now={now} />
         {solar && sunPct !== null && (
           <div className="lr-sunbar">
             <span><Icon name="Sun" size={13} /> {fmtMinute(solar.sunriseMin)}</span>
@@ -134,10 +288,12 @@ export function MyDay({ onAddTask }: { onAddTask: () => void }) {
         )}
 
         <div className="lr-tl">
-          {before.map((i, idx) => <Row key={i.id} i={i} idx={idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} />)}
+          {before.map((i, idx) => <Row key={i.id} i={i} idx={idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} {...rowProps(i)} />)}
           <div className="lr-tl-now"><span>Now · {fmtMinute(nowMin)}</span></div>
-          {after.map((i, idx) => <Row key={i.id} i={i} idx={before.length + idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} />)}
-          {after.length === 0 && (
+          {afterEntries.map((e, idx) => e.kind === 'item'
+            ? <Row key={e.i.id} i={e.i} idx={before.length + idx} isNext={nextUp?.id === e.i.id} toggle={toggle} open={open} {...rowProps(e.i)} />
+            : <FreeRow key={`free-${e.g.start}`} g={e.g} idx={before.length + idx} onAdd={addFree} />)}
+          {afterEntries.length === 0 && (
             <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '6px 0 6px 2px' }}>Nothing else timed for today.</p>
           )}
         </div>
@@ -146,9 +302,12 @@ export function MyDay({ onAddTask }: { onAddTask: () => void }) {
           <>
             <p className="eyebrow" style={{ margin: '18px 0 8px' }}>Any time today</p>
             <div className="lr-tl lr-tl-loose">
-              {anytime.map((i, idx) => <Row key={i.id} i={i} idx={idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} />)}
+              {anytime.map((i, idx) => <Row key={i.id} i={i} idx={idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} {...rowProps(i)} />)}
             </div>
           </>
+        )}
+        {items.some((i) => i.kind === 'task' && !i.done) && (
+          <p className="lr-tl-hint"><Icon name="Clock" size={12} /> Hold a plan, then slide it up or down to change its time.</p>
         )}
       </div>
 

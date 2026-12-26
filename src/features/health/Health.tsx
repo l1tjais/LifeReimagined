@@ -17,8 +17,27 @@ import { uid } from '../../lib/format';
 import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
 import { WeightChart } from './WeightChart';
 import { EnergyQuestCard } from '../energy/EnergyQuest';
+import { MoodCard } from './Mood';
+import { WaterCard } from '../life/PlacesWaterJar';
+import { ReadingCard } from '../life/ReadingCard';
 import type { Habit, WeighIn } from '../../types';
 import type { IconName } from '../../ui/bits';
+
+// A tiny version idea for each icon, shown as the placeholder when you add one.
+const TINY_IDEAS: Partial<Record<IconName, string>> = {
+  Walk: 'Walk to the corner and back',
+  GlassFilled: 'One glass of water',
+  MoonStars: 'Phone out of the bedroom',
+  Stretching: 'One stretch, 30 seconds',
+  Book: 'Read one page',
+  Activity: 'Five squats',
+  Heart: 'Three slow breaths',
+  Sun: 'Open the window for a minute',
+  Clock: 'Two minutes of it',
+  Flame: 'Two minutes of it',
+  ChefHat: 'Eat one piece of fruit',
+  Check: 'The smallest version, two minutes',
+};
 
 const HABIT_ICONS: IconName[] = [
   'Walk', 'GlassFilled', 'MoonStars', 'Stretching', 'Book', 'Activity',
@@ -37,6 +56,7 @@ export function Health() {
   const [newHabitColor, setNewHabitColor] = useState('accent');
   const [newHabitIcon, setNewHabitIcon] = useState<IconName>('Check');
   const [newHabitKeystone, setNewHabitKeystone] = useState(false);
+  const [newHabitTiny, setNewHabitTiny] = useState('');
   const [newWeight, setNewWeight] = useState('');
   const [newWeightNote, setNewWeightNote] = useState('');
 
@@ -51,13 +71,22 @@ export function Health() {
   const series = weightSeries(data, 90);
   const latest = series.length ? series[series.length - 1].kg : null;
 
-  const toggle = (habitId: string) => {
+  // "Rough day": for today, every habit with a tiny version shows that instead,
+  // and ticking it counts the same for the week and the streak.
+  const roughDay = data.settings.tinyDay === todayISO();
+  const anyTiny = habits.some((h) => h.tiny);
+  const setRoughDay = (on: boolean) => {
+    update((d) => { d.settings.tinyDay = on ? todayISO() : undefined; });
+    if (on) toast('Rough day. Tiny versions count today.');
+  };
+
+  const toggle = (habitId: string, tiny = false) => {
     const date = todayISO();
     const on = checkedOn(data, habitId, date);
     if (on) {
       update((d) => { d.checks = d.checks.filter((c) => !(c.habitId === habitId && c.date === date)); });
     } else {
-      update((d) => { d.checks.push({ id: uid(), habitId, date, at: nowHHMM() }); });
+      update((d) => { d.checks.push({ id: uid(), habitId, date, at: nowHHMM(), ...(tiny ? { tiny: true } : {}) }); });
     }
   };
 
@@ -95,6 +124,7 @@ export function Health() {
     setNewHabitColor('accent');
     setNewHabitIcon('Check');
     setNewHabitKeystone(false);
+    setNewHabitTiny('');
   };
 
   const openEditHabit = (h: Habit) => {
@@ -104,6 +134,7 @@ export function Health() {
     setNewHabitColor(h.color);
     setNewHabitIcon((h.icon as IconName) || 'Check');
     setNewHabitKeystone(!!h.keystone);
+    setNewHabitTiny(h.tiny ?? '');
     setHabitOpen(true);
   };
 
@@ -132,6 +163,7 @@ export function Health() {
           h.color = newHabitColor;
           h.icon = newHabitIcon;
           h.keystone = newHabitKeystone || undefined;
+          h.tiny = newHabitTiny.trim() || undefined;
         }
       });
       toast('Habit updated');
@@ -144,6 +176,7 @@ export function Health() {
           id: uid(), name: newHabitName.trim(), kind: 'movement', icon: newHabitIcon,
           targetPerWeek: target, color: newHabitColor,
           keystone: newHabitKeystone || undefined,
+          tiny: newHabitTiny.trim() || undefined,
         });
       });
     }
@@ -234,10 +267,41 @@ export function Health() {
           <Card style={{ padding: '8px 8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 14px 4px' }}>
               <p style={{ fontSize: 13.5, fontWeight: 500 }}>Habits</p>
-              <Button variant="ghost" onClick={() => setHabitOpen(true)} style={{ padding: '5px 12px', fontSize: 12.5 }}>
-                <Icon name="Plus" size={14} /> Add habit
-              </Button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {anyTiny && (
+                  <button
+                    type="button"
+                    onClick={() => setRoughDay(!roughDay)}
+                    aria-pressed={roughDay}
+                    className="press"
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                      padding: '5px 11px', borderRadius: 'var(--r-pill)', fontSize: 12.5, fontWeight: 500,
+                      background: roughDay ? 'var(--sand-soft)' : 'transparent',
+                      color: roughDay ? 'var(--sand)' : 'var(--text-secondary)',
+                      border: `1px solid ${roughDay ? 'var(--sand)' : 'var(--line)'}`,
+                    }}
+                  >
+                    <Icon name="Leaf" size={13} /> Rough day
+                  </button>
+                )}
+                <Button variant="ghost" onClick={() => setHabitOpen(true)} style={{ padding: '5px 12px', fontSize: 12.5 }}>
+                  <Icon name="Plus" size={14} /> Add habit
+                </Button>
+              </div>
             </div>
+            <AnimatePresence initial={false}>
+              {roughDay && (
+                <motion.p
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '2px 14px 6px', lineHeight: 1.45, overflow: 'hidden' }}
+                >
+                  Just the tiny versions today. They keep your streak going. Tomorrow it switches back on its own.
+                </motion.p>
+              )}
+            </AnimatePresence>
             {habits.length === 0 ? (
               <EmptyState
                 icon="Heart"
@@ -252,6 +316,9 @@ export function Health() {
                 const streak = habitStreak(data, h.id);
                 const weekCount = week.filter((day) => checkedOn(data, h.id, day)).length;
                 const keystone = !!h.keystone;
+                const check = on ? data.checks.find((c) => c.habitId === h.id && c.date === todayISO()) : undefined;
+                const doneTiny = !!check?.tiny;
+                const showTiny = roughDay && !!h.tiny;
                 return (
                   <motion.div
                     key={h.id}
@@ -268,16 +335,17 @@ export function Health() {
                     }}
                   >
                     <motion.button
-                      onClick={() => toggle(h.id)}
+                      onClick={() => toggle(h.id, showTiny)}
                       whileTap={{ scale: 0.82 }}
                       animate={{ scale: 1 }}
                       transition={springBouncy}
-                      aria-label={`Check ${h.name}`}
+                      aria-label={showTiny ? `Check the tiny version of ${h.name}` : `Check ${h.name}`}
                       className={streak >= 7 ? 'streak-glow' : undefined}
                       style={{
                         width: 40, height: 40, borderRadius: 14, flexShrink: 0,
-                        background: on ? colorVar(h.color) : colorSoftVar(h.color),
-                        color: on ? '#fff' : colorVar(h.color),
+                        background: on && !doneTiny ? colorVar(h.color) : colorSoftVar(h.color),
+                        color: on && !doneTiny ? '#fff' : colorVar(h.color),
+                        border: doneTiny ? `1.5px solid ${colorVar(h.color)}` : '1.5px solid transparent',
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                       }}
                     >
@@ -296,14 +364,26 @@ export function Health() {
                     </motion.button>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontSize: 14.5, fontWeight: 500, textDecoration: on ? 'line-through' : 'none', color: on ? 'var(--text-muted)' : 'var(--text)' }}>
-                        {h.name}
+                        {showTiny ? h.tiny : h.name}
                         {keystone && <span style={{ fontSize: 10.5, color: 'var(--sand)', fontWeight: 500, marginLeft: 8 }}>★ keystone</span>}
                       </p>
                       <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
+                        {showTiny && <>{h.name} · </>}
                         {weekCount}/{h.targetPerWeek} this week
+                        {doneTiny && <span style={{ color: 'var(--sand)' }}> · tiny version</span>}
                         {streak > 1 && <> · <span style={{ color: 'var(--sand)' }}>{streak}-day streak</span></>}
                         {keystone && on && <span style={{ color: 'var(--good)' }}> · keystone day</span>}
                       </p>
+                      {!on && !roughDay && h.tiny && (
+                        <button
+                          type="button"
+                          onClick={() => toggle(h.id, true)}
+                          className="press"
+                          style={{ fontSize: 11.5, color: 'var(--sand)', marginTop: 3, textAlign: 'left', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Icon name="Leaf" size={11} /> Just the tiny one: {h.tiny}
+                        </button>
+                      )}
                     </div>
                     {!h.keystone && streak >= 3 && (
                       <Chip tone="warn"><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Icon name="Flame" size={12} />{streak}</span></Chip>
@@ -366,6 +446,11 @@ export function Health() {
           </Card>
         </StaggerItem>
 
+        {/* Mood in one tap, with what lifts it */}
+        <StaggerItem>
+          <MoodCard />
+        </StaggerItem>
+
         {/* The rest folds away: one line each, open the one you need */}
         <FoldLabel>More</FoldLabel>
         <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)}${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
@@ -376,23 +461,27 @@ export function Health() {
             </p>
           )}
         </Fold>
-        <Fold id="health-light" icon="Sun" tone="var(--sand)" title="Morning light" summary="Get outside in the first hour after waking">
-          <LightCard />
+        <Fold id="health-water" icon="GlassFilled" tone="#3aa6e0" title="Water" summary={`${data.water.filter((w) => w.date === todayISO()).reduce((n, w) => n + w.glasses, 0)} of ${data.settings.waterGoal || 8} glasses today`}>
+          <WaterCard />
         </Fold>
-        <Fold id="health-sleep" icon="Bed" tone="#5e5ce6" title="Sleep" summary="When you went to bed and got up">
-          <SleepCard />
+        <Fold id="health-g-sleep" icon="Bed" tone="#5e5ce6" title="Sleep and morning light" summary="When you slept, and light in the first hour">
+          <div className="lr-fold-stack">
+            <SleepCard />
+            <LightCard />
+          </div>
         </Fold>
         <Fold id="health-screens" icon="DeviceDesktop" tone="var(--bad)" title="Screen time" summary="One honest number a day">
           <ScreenCard />
         </Fold>
-        <Fold id="health-energy" icon="Bolt" tone="#8b6cf0" title="Energy" summary="Daily check-in and what drives it">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
+        <Fold id="health-reading" icon="Book" tone="var(--accent)" title="Reading" summary={data.books.find((b) => !b.finishedAt)?.title ?? 'No book on the go'}>
+          <ReadingCard />
+        </Fold>
+        <Fold id="health-g-patterns" icon="Bolt" tone="#8b6cf0" title="Patterns" summary="Your energy trail, what drives it, your year">
+          <div className="lr-fold-stack">
             <EnergyQuestCard />
             <InsightsCard />
+            <YearMosaic />
           </div>
-        </Fold>
-        <Fold id="health-year" icon="CalendarCheck" tone="var(--accent)" title="Your year" summary="One square per day">
-          <YearMosaic />
         </Fold>
       </Stagger>
 
@@ -435,6 +524,16 @@ export function Health() {
               );
             })}
           </div>
+        </Field>
+        <Field label="Tiny version for bad days (optional)">
+          <TextInput
+            placeholder={`e.g. ${TINY_IDEAS[newHabitIcon] ?? TINY_IDEAS.Check}`}
+            value={newHabitTiny}
+            onChange={(e) => setNewHabitTiny(e.target.value)}
+          />
+          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
+            So small you can do it on your worst day. It still counts.
+          </p>
         </Field>
         <Field label="Days per week">
           <Select value={newHabitTarget} onChange={(e) => setNewHabitTarget(e.target.value)}>

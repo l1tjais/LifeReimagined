@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import './plans.css';
 import { useEffect, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
@@ -12,6 +13,11 @@ import { Field, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { DatePicker } from '../../ui/DatePicker';
 import { useAddEffect } from '../../lib/useAddEffect';
 import type { Task } from '../../types';
+import { addDays } from '../../lib/date';
+import { FirstStepSheet } from './FirstStep';
+import { MoveOnCard } from './MoveOn';
+import { WeekPlanSheet, WeekPromptCard } from './WeekPlan';
+import { feelsStuck, moveTask } from './planLogic';
 
 const AREA_META: Record<Task['area'], { label: string; icon: Parameters<typeof Icon>[0]['name']; color: string }> = {
   health: { label: 'Health', icon: 'Heart', color: 'var(--good)' },
@@ -21,8 +27,11 @@ const AREA_META: Record<Task['area'], { label: string; icon: Parameters<typeof I
 };
 
 // Module-level so typing in the "Add task" sheet doesn't remount every row.
-function Row({ t, i, onComplete, onRemove }: { t: Task; i: number; onComplete: (id: string) => void; onRemove: (id: string) => void }) {
+function Row({ t, i, onComplete, onRemove, onSmaller, onTomorrow }: {
+  t: Task; i: number; onComplete: (id: string) => void; onRemove: (id: string) => void; onSmaller: (t: Task) => void; onTomorrow?: (t: Task) => void;
+}) {
   const meta = AREA_META[t.area];
+  const stuck = feelsStuck(t);
   return (
     <motion.div
       layout
@@ -56,7 +65,24 @@ function Row({ t, i, onComplete, onRemove }: { t: Task; i: number; onComplete: (
         <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
           {meta.label}{t.date ? ` · ${prettyDate(t.date)}` : ' · Someday'}{t.time ? ` · ${t.time}` : ''}
         </p>
+        {t.firstStep ? (
+          <button type="button" className="lr-firststep press" onClick={() => onSmaller(t)}>
+            <Icon name="Shoe" size={12} /> First: {t.firstStep}
+          </button>
+        ) : stuck ? (
+          <button type="button" className="lr-firststep is-ask press" onClick={() => onSmaller(t)}>
+            <Icon name="Shoe" size={12} /> Been waiting a while. Make it smaller?
+          </button>
+        ) : null}
       </div>
+      {!t.firstStep && !stuck && (
+        <button onClick={() => onSmaller(t)} aria-label={`Find a tiny first step for ${t.title}`} className="press lr-row-icon" title="Tiny first step">
+          <Icon name="Shoe" size={15} />
+        </button>
+      )}
+      {onTomorrow && (
+        <button onClick={() => onTomorrow(t)} className="press lr-pill sm" aria-label={`Move ${t.title} to tomorrow`}>Tomorrow</button>
+      )}
       <button onClick={() => onRemove(t.id)} aria-label="Delete task" className="press" style={{ color: 'var(--text-muted)', padding: 4 }}>
         <Icon name="Trash" size={15} />
       </button>
@@ -72,6 +98,9 @@ export function Plans() {
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState('');
   const [area, setArea] = useState<Task['area']>('personal');
+  const [smallerId, setSmallerId] = useState<string | null>(null);
+  const smallerTask = smallerId ? data.tasks.find((t) => t.id === smallerId) ?? null : null;
+  const [weekOpen, setWeekOpen] = useState(false);
 
   const [view, setView] = useState<'list' | 'myday'>(() => {
     const v = plansViewRequest.pending ?? 'myday';
@@ -79,7 +108,10 @@ export function Plans() {
     return v;
   });
 
-  useAddEffect((t) => { if (t === 'task') setOpen(true); });
+  // Starts on today's date each time, even if the app stayed open past midnight.
+  const openAdd = () => { setDate(todayISO()); setOpen(true); };
+
+  useAddEffect((t) => { if (t === 'task') openAdd(); });
 
   // The Today screen's "See my day" link opens this tab on My day.
   useEffect(() => {
@@ -111,6 +143,13 @@ export function Plans() {
     toast('Done — nice', () => { update((d) => { const t = d.tasks.find((x) => x.id === id); if (t) t.done = false; }); });
   };
 
+  const toTomorrow = (t: Task) => {
+    const before = { date: t.date, moved: t.moved };
+    update((d) => moveTask(d, t.id, addDays(todayISO(), 1)));
+    toast('Moved to tomorrow', () => update((d) => { const x = d.tasks.find((k) => k.id === t.id); if (x) { x.date = before.date; x.moved = before.moved; } }));
+  };
+  const smaller = (t: Task) => setSmallerId(t.id);
+
   const remove = (id: string) => {
     const removed = data.tasks.find((x) => x.id === id);
     update((d) => { d.tasks = d.tasks.filter((x) => x.id !== id); });
@@ -132,8 +171,11 @@ export function Plans() {
                 onChange={setView}
                 options={[{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }]}
               />
+              <Button variant="ghost" onClick={() => setWeekOpen(true)}>
+                <Icon name="CalendarCheck" size={15} /> Plan week
+              </Button>
               {view === 'list' && (
-                <Button variant="ghost" onClick={() => setOpen(true)}>
+                <Button variant="ghost" onClick={() => openAdd()}>
                   <Icon name="Plus" size={15} /> Add task
                 </Button>
               )}
@@ -141,33 +183,36 @@ export function Plans() {
           </div>
         </StaggerItem>
 
+        <WeekPromptCard onOpen={() => setWeekOpen(true)} />
+
         {view === 'myday' && (
           <StaggerItem>
-            <MyDay onAddTask={() => setOpen(true)} />
+            <MyDay onAddTask={() => openAdd()} onSmaller={smaller} />
           </StaggerItem>
         )}
 
         {view === 'list' && (<>
+        <MoveOnCard />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14, alignItems: 'start' }}>
           <StaggerItem>
             <Card style={{ padding: '8px 8px' }}>
               <div style={{ padding: '12px 14px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <p style={{ fontSize: 14, fontWeight: 500 }}>Today</p>
-                <Chip tone={overdue.length ? 'warn' : today.length ? 'accent' : 'good'}>
-                  {overdue.length ? `${overdue.length} overdue` : today.length ? `${today.length} to do` : 'All clear'}
+                <Chip tone={overdue.length + today.length ? 'accent' : 'good'}>
+                  {overdue.length + today.length ? `${overdue.length + today.length} to do` : 'All clear'}
                 </Chip>
               </div>
               {overdue.length > 0 && (
                 <p style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--sand)', padding: '2px 14px 4px', fontWeight: 500 }}>
-                  Still open from earlier
+                  From before
                 </p>
               )}
               <AnimatePresence initial={false}>
                 {overdue.length === 0 && today.length === 0 ? (
-                  <EmptyState icon="Check" title="Nothing due today" body="A clear day — or add one thing that matters." action={<Button onClick={() => setOpen(true)}>Add a task</Button>} />
+                  <EmptyState icon="Check" title="Nothing due today" body="A clear day — or add one thing that matters." action={<Button onClick={() => openAdd()}>Add a task</Button>} />
                 ) : (
-                  [...overdue, ...today].map((t, i) => <Row key={t.id} t={t} i={i} onComplete={complete} onRemove={remove} />)
+                  [...overdue, ...today].map((t, i) => <Row key={t.id} t={t} i={i} onComplete={complete} onRemove={remove} onSmaller={smaller} onTomorrow={toTomorrow} />)
                 )}
               </AnimatePresence>
             </Card>
@@ -182,7 +227,7 @@ export function Plans() {
                 {upcoming.length === 0 && someday.length === 0 ? (
                   <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '8px 14px 16px' }}>Nothing scheduled ahead.</p>
                 ) : (
-                  [...upcoming, ...someday].map((t, i) => <Row key={t.id} t={t} i={i} onComplete={complete} onRemove={remove} />)
+                  [...upcoming, ...someday].map((t, i) => <Row key={t.id} t={t} i={i} onComplete={complete} onRemove={remove} onSmaller={smaller} />)
                 )}
               </AnimatePresence>
             </Card>
@@ -208,6 +253,9 @@ export function Plans() {
         )}
         </>)}
       </Stagger>
+
+      <FirstStepSheet task={smallerTask} onClose={() => setSmallerId(null)} />
+      <WeekPlanSheet open={weekOpen} onClose={() => setWeekOpen(false)} />
 
       <Sheet open={open} onClose={() => { setOpen(false); setTitle(''); setDate(todayISO()); setTime(''); setArea('personal'); }} title="Add task">
         <Field label="What needs doing?">

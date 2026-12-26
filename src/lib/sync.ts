@@ -69,11 +69,28 @@ export async function ingestTransferData(raw: unknown): Promise<AppData> {
   return clean;
 }
 
+// Give up after a while instead of spinning for minutes when the PC can't be reached.
+const SYNC_TIMEOUT_MS = 20_000;
+async function syncFetch(url: string, init: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), SYNC_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch {
+    // "Failed to fetch" means nothing to a person; say what to check instead.
+    throw new Error(ctrl.signal.aborted
+      ? "The PC didn't answer. Check that both are on the same Wi-Fi and sync is on there."
+      : "Couldn't reach the PC. Check that both are on the same Wi-Fi and the address is right.");
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function pullFromSyncHost(url: string, pin: string): Promise<AppData> {
   const base = normalizeSyncUrl(url);
   if (!base) throw new Error('Enter the PC sync address first');
   saveSyncUrl(base);
-  const res = await fetch(`${base}/data`, {
+  const res = await syncFetch(`${base}/data`, {
     method: 'GET',
     headers: { 'X-LR-Pin': pin.trim() },
   });
@@ -88,7 +105,7 @@ export async function pushToSyncHost(url: string, pin: string, data: AppData): P
   if (!base) throw new Error('Enter the PC sync address first');
   saveSyncUrl(base);
   const payload = await prepareTransferData(data);
-  const res = await fetch(`${base}/data`, {
+  const res = await syncFetch(`${base}/data`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

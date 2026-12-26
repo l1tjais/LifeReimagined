@@ -228,4 +228,29 @@ public class PauseGuardPlugin extends Plugin {
             call.reject("That app could not be opened", e);
         }
     }
+
+    /** Minutes on screen for each of the last few days, oldest first. Needs usage access. */
+    @PluginMethod
+    public void screenTime(PluginCall call) {
+        final Context c = getContext();
+        if (!PauseGuard.hasUsageAccess(c)) { call.reject("Usage access is off", "NO_ACCESS"); return; }
+        Integer asked = call.getInt("days", 7);
+        final int days = asked == null ? 7 : asked;
+        new Thread(() -> {
+            try {
+                JSArray list = new JSArray();
+                for (ScreenTime.Day d : ScreenTime.lastDays(c, days)) {
+                    JSObject day = new JSObject();
+                    day.put("date", d.date);
+                    day.put("minutes", d.minutes);
+                    list.put(day);
+                }
+                JSObject ret = new JSObject();
+                ret.put("days", list);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Could not read screen time", e);
+            }
+        }).start();
+    }
 }

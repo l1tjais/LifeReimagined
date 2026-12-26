@@ -52,11 +52,13 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     people: Array.isArray(d.people) ? d.people : [],
     reviews: Array.isArray(d.reviews) ? d.reviews : [],
     energy: Array.isArray(d.energy) ? d.energy : [],
+    moods: Array.isArray(d.moods) ? d.moods : [],
     pauses: Array.isArray(d.pauses) ? d.pauses : [],
     appPauses: Array.isArray(d.appPauses) ? d.appPauses : [],
     places: Array.isArray(d.places) ? d.places : [],
     water: Array.isArray(d.water) ? d.water : [],
     memories: Array.isArray(d.memories) ? d.memories : [],
+    outings: Array.isArray(d.outings) ? d.outings : [],
     seals: Array.isArray(d.seals) ? d.seals : [],
     bins: Array.isArray(d.bins) ? d.bins : [],
     debts: Array.isArray(d.debts) ? d.debts : [],
@@ -65,6 +67,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     screenLogs: Array.isArray(d.screenLogs) ? d.screenLogs : [],
     books: Array.isArray(d.books) ? d.books : [],
     fixedBills: Array.isArray(d.fixedBills) ? d.fixedBills : [],
+    wants: Array.isArray(d.wants) ? d.wants : [],
     baseline: d.baseline && typeof d.baseline === 'object' && !Array.isArray(d.baseline) ? d.baseline : undefined,
   };
 }
