@@ -11,7 +11,7 @@ import { getSavedSyncUrl, ingestTransferData, prepareTransferData, pullFromSyncH
 import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
 import { isAndroidNative } from '../../lib/native';
 import { APP_VERSION, GITHUB_RELEASES_URL } from '../../lib/version';
-import { checkForGitHubUpdate } from '../../lib/updater';
+import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, hasInAppApkInstaller } from '../../lib/updater';
 import type { UpdateCheckResult } from '../../lib/updater';
 import { requestNotificationPermission, sendTestNotification } from '../../lib/notifications';
 import { AutomationsCard, PauseWeekStrip } from '../automations/Automations';
@@ -723,23 +723,71 @@ export function Settings() {
 type ElectronUpdateShell = {
   openExternal?: (url: string) => void;
   checkUpdate?: () => Promise<{ ok?: boolean; unpackaged?: boolean; error?: string }>;
+  downloadUpdate?: () => Promise<{ ok?: boolean; unpackaged?: boolean; error?: string }>;
+  installUpdate?: () => Promise<{ ok?: boolean; unpackaged?: boolean }>;
+  onUpdateStatus?: (cb: (payload: { state: string; version?: string; percent?: number; notes?: string; message?: string }) => void) => () => void;
 };
+
+type UpdateStatus = 'idle' | 'checking' | 'available' | 'up-to-date' | 'downloading' | 'installing' | 'error';
 
 function UpdatesCard() {
   const android = isAndroidNative();
   const shell = (window as unknown as { lrShell?: ElectronUpdateShell }).lrShell;
-  const isWindowsApp = Boolean(shell?.checkUpdate);
+  const hasElectronUpdater = Boolean(shell?.checkUpdate);
 
-  const [status, setStatus] = useState<'idle' | 'checking' | 'available' | 'up-to-date' | 'error'>('idle');
+  const [status, setStatus] = useState<UpdateStatus>('idle');
+  const [progress, setProgress] = useState(0);
   const [latest, setLatest] = useState<UpdateCheckResult | null>(null);
+  const [electronVersion, setElectronVersion] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [usingElectronLive, setUsingElectronLive] = useState(false);
+  const [installNote, setInstallNote] = useState('');
+  const autoInstallRef = useRef(false);
 
   const openExternal = (url: string) => {
     if (shell?.openExternal) shell.openExternal(url);
     else window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const handleCheck = async () => {
+  // Windows: electron-updater reports progress; once the download finishes we install
+  // and restart straight away, so one tap on "Update now" is all it takes.
+  useEffect(() => {
+    if (!shell?.onUpdateStatus) return;
+    return shell.onUpdateStatus((p) => {
+      if (p.state === 'checking') {
+        setStatus('checking');
+      } else if (p.state === 'available') {
+        setUsingElectronLive(true);
+        setElectronVersion(p.version ?? '');
+        setStatus('available');
+      } else if (p.state === 'up-to-date') {
+        setUsingElectronLive(true);
+        setStatus('up-to-date');
+      } else if (p.state === 'downloading') {
+        setUsingElectronLive(true);
+        setProgress(Math.max(0, Math.min(100, Math.round(p.percent ?? 0))));
+        setStatus('downloading');
+      } else if (p.state === 'downloaded') {
+        setUsingElectronLive(true);
+        setProgress(100);
+        setElectronVersion(p.version ?? '');
+        setInstallNote('Installing and restarting LifeReimagined…');
+        setStatus('installing');
+        if (autoInstallRef.current && shell.installUpdate) {
+          autoInstallRef.current = false;
+          window.setTimeout(() => { void shell.installUpdate?.(); }, 600);
+        }
+      } else if (p.state === 'error') {
+        autoInstallRef.current = false;
+        setErrorMsg(p.message || 'Could not update');
+        setStatus('error');
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const checkGitHub = async () => {
+    setUsingElectronLive(false);
     setStatus('checking');
     setErrorMsg('');
     try {
@@ -752,7 +800,85 @@ function UpdatesCard() {
     }
   };
 
-  const platformLabel = android ? 'Android' : isWindowsApp ? 'Windows' : 'Web';
+  const handleCheck = async () => {
+    setErrorMsg('');
+    setStatus('checking');
+    if (hasElectronUpdater && shell?.checkUpdate) {
+      const res = await shell.checkUpdate();
+      if (res?.unpackaged) {
+        await checkGitHub();
+        return;
+      }
+      if (res && res.ok === false) {
+        setErrorMsg(res.error || 'Update check failed');
+        setStatus('error');
+      }
+      return;
+    }
+    await checkGitHub();
+  };
+
+  const androidMode: 'ota' | 'apk' | 'browser' | null = !android || !latest
+    ? null
+    : latest.otaZipUrl && latest.otaChecksum && !latest.requiresFullApk
+      ? 'ota'
+      : latest.apkUrl && hasInAppApkInstaller()
+        ? 'apk'
+        : 'browser';
+
+  const handleUpdateNow = async () => {
+    setErrorMsg('');
+    setInstallNote('');
+
+    if (usingElectronLive && shell?.downloadUpdate) {
+      autoInstallRef.current = true;
+      setProgress(0);
+      setStatus('downloading');
+      const res = await shell.downloadUpdate();
+      if (res && res.ok === false) {
+        autoInstallRef.current = false;
+        setErrorMsg(res.error || 'Download failed');
+        setStatus('error');
+      }
+      return;
+    }
+
+    if (androidMode === 'ota' && latest?.otaZipUrl && latest.otaChecksum) {
+      setProgress(0);
+      setStatus('downloading');
+      try {
+        await applyAndroidOtaUpdate(latest.otaZipUrl, latest.latestVersion, latest.otaChecksum, setProgress);
+        // CapacitorUpdater reloads the app into the new version right after this.
+        setInstallNote('Restarting into the new version…');
+        setStatus('installing');
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Instant update failed');
+        setStatus('error');
+      }
+      return;
+    }
+
+    if (androidMode === 'apk' && latest?.apkUrl) {
+      setProgress(0);
+      setStatus('downloading');
+      try {
+        await downloadAndInstallApk(latest.apkUrl, latest.apkChecksum, setProgress);
+        setInstallNote('Tap Update on Android’s prompt to finish. If Android asks, allow LifeReimagined to install updates, then come back.');
+        setStatus('installing');
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Update download failed');
+        setStatus('error');
+      }
+      return;
+    }
+
+    openExternal(android ? (latest?.apkUrl || latest?.releaseUrl || GITHUB_RELEASES_URL) : (latest?.exeUrl || latest?.releaseUrl || GITHUB_RELEASES_URL));
+  };
+
+  const platformLabel = android ? 'Android' : hasElectronUpdater ? 'Windows' : 'Web';
+  const availableVersion = usingElectronLive ? electronVersion : latest?.latestVersion ?? '';
+  const inAppUpdate = usingElectronLive || androidMode === 'ota' || androidMode === 'apk';
+  const busy = status === 'checking' || status === 'downloading' || status === 'installing';
 
   return (
     <StaggerItem>
@@ -762,13 +888,17 @@ function UpdatesCard() {
             <Icon name="Refresh" size={16} style={{ color: 'var(--accent)' }} />
             <p style={{ fontSize: 14, fontWeight: 500 }}>Updates</p>
           </div>
-          <Chip tone={status === 'available' ? 'accent' : 'neutral'}>
+          <Chip tone={status === 'available' || status === 'installing' ? 'accent' : 'neutral'}>
             v{APP_VERSION} · {platformLabel}
           </Chip>
         </div>
 
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
-          Checks GitHub Releases for the latest signed Android APK and Windows installer. Your personal data stays local on this device.
+          {android
+            ? 'Checks GitHub Releases and updates inside the app. Small updates apply in seconds; bigger ones download here and Android asks you to confirm the install.'
+            : hasElectronUpdater
+              ? 'Checks GitHub Releases. One tap downloads the update, installs it and restarts the app.'
+              : 'Checks GitHub Releases directly. Your personal data stays local on this device and never uploads to GitHub.'}
         </p>
 
         {status === 'up-to-date' && (
@@ -783,10 +913,10 @@ function UpdatesCard() {
           </p>
         )}
 
-        {status === 'available' && latest && (
+        {(status === 'available' || status === 'downloading') && availableVersion && (
           <div style={{ background: 'var(--accent-soft)', borderRadius: 'var(--r-md)', padding: 12, marginBottom: 12 }}>
-            <p style={{ fontSize: 13.5, fontWeight: 500 }}>Version v{latest.latestVersion} is available</p>
-            {latest.notes && (
+            <p style={{ fontSize: 13.5, fontWeight: 500 }}>Version v{availableVersion} is available</p>
+            {latest?.notes && !usingElectronLive && (
               <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                 {latest.notes.replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 240)}
               </p>
@@ -794,25 +924,53 @@ function UpdatesCard() {
           </div>
         )}
 
+        {status === 'downloading' && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              <span>Downloading update…</span>
+              <span className="num">{progress}%</span>
+            </div>
+            <div style={{ height: 6, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+              <div style={{ width: `${progress}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg, var(--accent), var(--sand))', transition: 'width 180ms ease' }} />
+            </div>
+          </div>
+        )}
+
+        {status === 'installing' && installNote && (
+          <p style={{ fontSize: 12.5, color: 'var(--good)', marginBottom: 12, lineHeight: 1.45 }}>
+            {installNote}
+          </p>
+        )}
+
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button variant={status === 'available' ? 'ghost' : 'primary'} disabled={status === 'checking'} onClick={() => { void handleCheck(); }}>
+          <Button variant={status === 'available' ? 'ghost' : 'primary'} disabled={busy} onClick={() => { void handleCheck(); }}>
             <Icon name="Refresh" size={14} /> {status === 'checking' ? 'Checking…' : 'Check for updates'}
           </Button>
 
-          {status === 'available' && latest && (
-            android ? (
-              <Button onClick={() => openExternal(latest.apkUrl || latest.releaseUrl || GITHUB_RELEASES_URL)}>
+          {status === 'available' && (
+            inAppUpdate ? (
+              <Button onClick={() => { void handleUpdateNow(); }}>
+                <Icon name="Download" size={14} /> Update now
+              </Button>
+            ) : android ? (
+              <Button onClick={() => { void handleUpdateNow(); }}>
                 <Icon name="Download" size={14} /> Download signed APK
               </Button>
-            ) : isWindowsApp ? (
-              <Button onClick={() => openExternal(latest.exeUrl || latest.releaseUrl || GITHUB_RELEASES_URL)}>
+            ) : hasElectronUpdater ? (
+              <Button onClick={() => { void handleUpdateNow(); }}>
                 <Icon name="Download" size={14} /> Download installer (.exe)
               </Button>
             ) : (
-              <Button onClick={() => openExternal(latest.releaseUrl || GITHUB_RELEASES_URL)}>
+              <Button onClick={() => openExternal(latest?.releaseUrl || GITHUB_RELEASES_URL)}>
                 <Icon name="Download" size={14} /> Open GitHub Release
               </Button>
             )
+          )}
+
+          {status === 'installing' && androidMode === 'apk' && latest?.apkUrl && (
+            <Button variant="ghost" onClick={() => { void handleUpdateNow(); }}>
+              <Icon name="Refresh" size={14} /> Open installer again
+            </Button>
           )}
         </div>
       </Card>
