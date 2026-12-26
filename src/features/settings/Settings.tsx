@@ -112,6 +112,7 @@ export function Settings() {
       startSync?: () => Promise<{ url: string; pin: string; port: number }>;
       stopSync?: () => Promise<{ ok: boolean }>;
       updateSyncSnapshot?: (json: string) => void;
+      onSyncStopped?: (cb: (info: { reason?: string }) => void) => () => void;
     };
   }).lrShell;
   const canHostSync = Boolean(syncShell?.startSync);
@@ -120,6 +121,19 @@ export function Settings() {
   const [syncPin, setSyncPin] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+
+  // The PC stops hosting by itself after 10 minutes or after too many wrong
+  // PINs. Clear the address and PIN on screen so they don't look still usable.
+  useEffect(() => {
+    const off = syncShell?.onSyncStopped?.((info) => {
+      setHostInfo(null);
+      toast(info?.reason === 'too-many-attempts'
+        ? 'Sync stopped after too many wrong PINs. Start it again to get a new PIN.'
+        : 'Wi-Fi sync timed out. Start it again when you need it.');
+    });
+    return () => off?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Keep Electron's hosted snapshot fresh whenever data changes while hosting.
   useEffect(() => {
@@ -202,8 +216,9 @@ export function Settings() {
         try {
           const parsed = JSON.parse(reader.result as string) as unknown;
           const clean = await ingestTransferData(parsed);
+          const backup = structuredClone(data);
           update((d) => { Object.assign(d, clean); });
-          toast('Backup restored');
+          toast('Backup restored', () => { update((d) => { Object.assign(d, backup); }); });
         } catch {
           toast("That file didn't look right");
         }

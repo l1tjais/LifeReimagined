@@ -14,5 +14,6 @@ export const localHHmm = (): string =>
   new Date().toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    // hourCycle h23, not hour12:false: some engines print midnight as "24:05".
+    hourCycle: 'h23',
   });

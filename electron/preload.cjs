@@ -21,6 +21,11 @@ contextBridge.exposeInMainWorld('lrShell', {
     ipcRenderer.on('lr:sync-received', handler);
     return () => ipcRenderer.removeListener('lr:sync-received', handler);
   },
+  onSyncStopped: (cb) => {
+    const handler = (_e, payload) => cb(payload);
+    ipcRenderer.on('lr:sync-stopped', handler);
+    return () => ipcRenderer.removeListener('lr:sync-stopped', handler);
+  },
   checkUpdate: () => ipcRenderer.invoke('lr:update-check'),
   downloadUpdate: () => ipcRenderer.invoke('lr:update-download'),
   installUpdate: () => ipcRenderer.invoke('lr:update-install'),
