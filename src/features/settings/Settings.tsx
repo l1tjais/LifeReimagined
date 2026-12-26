@@ -4,8 +4,8 @@ import { useToast } from '../../ui/Toast';
 import { Button, Card, Chip, Icon, Segmented, Toggle } from '../../ui/bits';
 import { Stagger, StaggerItem } from '../../ui/motion';
 import { Field, Select, TextInput } from '../../ui/Sheet';
-import type { ContextMode, DistractionSite } from '../../types';
-import { blankData, seedData, CONTEXT_META } from '../../lib/seed';
+import type { DistractionSite } from '../../types';
+import { blankData, seedData } from '../../lib/seed';
 import { PALETTES } from '../../lib/palettes';
 import { getSavedSyncUrl, ingestTransferData, prepareTransferData, pullFromSyncHost, pushToSyncHost } from '../../lib/sync';
 import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
@@ -17,6 +17,7 @@ import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, has
 import type { UpdateCheckResult } from '../../lib/updater';
 import { requestNotificationPermission, sendTestNotification } from '../../lib/notifications';
 import { AutomationsCard, PauseWeekStrip } from '../automations/Automations';
+import { PlaceSettingsCard } from './PlaceSettings';
 import { useInterceptor } from '../interceptor/AntiBrowser';
 import { uid } from '../../lib/format';
 import { parseHHMM, todayISO } from '../../lib/date';
@@ -442,24 +443,8 @@ export function Settings() {
         {/* ---- Quiet automations ---- */}
         <AutomationsCard />
 
-        {/* ---- Living context ---- */}
-        <StaggerItem>
-          <Card style={{ padding: 20 }}>
-            <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Living context</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
-              The dashboard re-aims its one daily prompt around where you actually are.
-              You can also switch context by tapping the chip right on the dashboard.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Where are you now?</span>
-              <Segmented
-                value={data.settings.contextMode}
-                onChange={(v) => update((d) => { d.settings.contextMode = v as ContextMode; })}
-                options={(Object.keys(CONTEXT_META) as ContextMode[]).map((m) => ({ value: m, label: CONTEXT_META[m].label }))}
-              />
-            </div>
-          </Card>
-        </StaggerItem>
+        {/* ---- Where you are (automatic place) ---- */}
+        <PlaceSettingsCard />
 
         <StaggerItem>
           <Card style={{ padding: 20 }}>

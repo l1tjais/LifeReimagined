@@ -1,3 +1,4 @@
+import { nowHHMM } from '../../lib/dayplan';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import { useStore } from '../../lib/store';
@@ -13,6 +14,7 @@ import { useAddEffect } from '../../lib/useAddEffect';
 import { uid } from '../../lib/format';
 import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
 import { WeightChart } from './WeightChart';
+import { EnergyQuestCard } from '../energy/EnergyQuest';
 import type { Habit, WeighIn } from '../../types';
 import type { IconName } from '../../ui/bits';
 
@@ -52,7 +54,7 @@ export function Health() {
     if (on) {
       update((d) => { d.checks = d.checks.filter((c) => !(c.habitId === habitId && c.date === date)); });
     } else {
-      update((d) => { d.checks.push({ id: uid(), habitId, date }); });
+      update((d) => { d.checks.push({ id: uid(), habitId, date, at: nowHHMM() }); });
     }
   };
 
@@ -382,6 +384,7 @@ export function Health() {
           <StaggerItem><LightCard /></StaggerItem>
           <StaggerItem><SleepCard /></StaggerItem>
           <StaggerItem><ScreenCard /></StaggerItem>
+          <EnergyQuestCard />
         </div>
 
         {/* Energy insights — your own data talking */}

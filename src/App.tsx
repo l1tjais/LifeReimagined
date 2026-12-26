@@ -32,6 +32,7 @@ import { savePreSyncSnapshot } from './lib/syncBackup';
 import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/native';
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
 import { daypart } from './lib/date';
+import { usePlaceAuto } from './lib/place';
 
 const CANVAS_BG = {
   light: { morning: '#f6f1ea', afternoon: '#f3f2ef', night: '#ecedf4' },
@@ -185,6 +186,8 @@ function Main() {
   useAutomations();
   // Local / desktop gentle notifications (off by default).
   useNotifications();
+  // Automatic Home / Work / Commute / Outdoors (manual picks win for a while).
+  usePlaceAuto(data, update);
 
   // Android hardware Back button post-onboarding: close overlays or return to Today.
   useAndroidBackButton(() => {

@@ -10,11 +10,13 @@ import { money } from '../../lib/format';
 import { todayISO } from '../../lib/date';
 import { buildDay, fmtMinute, solarToday } from '../../lib/dayplan';
 import type { DayItem } from '../../lib/dayplan';
-import { checkedOn, txThisMonth } from '../../lib/selectors';
+import { monthlySafeSummary, txThisMonth } from '../../lib/selectors';
 import { Icon, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { springControl, springSoft } from '../../ui/motion';
 import { hapticTap } from '../../lib/native';
+import { placeSettings, resumeAutoPlace, setPlaceManually } from '../../lib/place';
+import type { ContextMode } from '../../types';
 import type { TabId } from '../../app/Shell';
 
 // ---------- Rings ----------
@@ -153,12 +155,13 @@ export function RingTile({ value, color, label, text, sub, onClick, badge }: {
 }
 
 // ---------- Later today ----------
-export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab, style }: {
+export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab, style, limit = 3 }: {
   onToggleHabit: (habitId: string) => void;
   onCompleteTask: (taskId: string, title: string) => void;
   onOpenDay: () => void;
   onTab: (t: TabId) => void;
   style?: CSSProperties;
+  limit?: number;
 }) {
   const { data } = useStore();
   const now = new Date();
@@ -167,10 +170,11 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
   const open = items.filter((i) => !i.done && (i.minute === null || i.minute >= nowMin - 90 || i.kind === 'habit' || i.kind === 'task'));
   const doneCount = items.filter((i) => i.done && i.kind !== 'golden').length;
   const total = items.filter((i) => i.kind !== 'golden').length;
-  const shown = open.slice(0, 6);
+  const shown = nextUpItems(items, nowMin, data.settings.contextMode, limit);
 
   const label = (i: DayItem) => {
     if (i.minute === null) return 'Today';
+    if (i.minute < nowMin && i.kind !== 'golden') return 'Now';
     if (i.minute < nowMin) return i.kind === 'golden' ? 'Now' : 'Earlier';
     if (i.minute - nowMin <= 30) return 'Soon';
     return fmtMinute(i.minute);
@@ -180,7 +184,7 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
     <div className="card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', ...style }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6, gap: 8 }}>
         <p style={{ fontSize: 14, fontWeight: 600 }}>
-          Later today <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 12.5, marginLeft: 4 }}>{doneCount} of {total} done</span>
+          Next up <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 12.5, marginLeft: 4 }}>{doneCount} of {total} done</span>
         </p>
         <button type="button" onClick={() => { hapticTap(); onOpenDay(); }} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600 }}>
           See my day →
@@ -232,7 +236,7 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
           </AnimatePresence>
           {open.length > shown.length && (
             <button type="button" onClick={onOpenDay} style={{ fontSize: 12.5, color: 'var(--text-muted)', padding: '10px 0 0', textAlign: 'left' }}>
-              +{open.length - shown.length} more in My day
+              +{open.length - shown.length} more today · My day
             </button>
           )}
         </div>
@@ -331,6 +335,11 @@ export function TonightCard({ onTab }: { onTab: (t: TabId) => void }) {
 }
 
 // ---------- Suggestion engine ----------
+// Picks what you most likely need right now. The look never changes; only
+// the content does, from: time of day, where you are (Home / Work / Commute /
+// Outdoors), what's in your plans, and when you usually do each habit.
+type Scored = FocusSuggestion & { score: number };
+
 export function pickFocus(opts: {
   data: ReturnType<typeof useStore>['data'];
   now: Date;
@@ -340,82 +349,280 @@ export function pickFocus(opts: {
   waterToday: number;
   waterGoal: number;
   onTab: (t: TabId) => void;
+  openMyDay: () => void;
   logWalk: (min: number) => void;
   addWater: () => void;
   toggleHabit: (habitId: string) => void;
   completeTask: (taskId: string, title: string) => void;
+  startFocus: (min: number) => void;
+  extra?: Scored[];
 }): FocusSuggestion[] {
   const { data, now, pastSunset, outMin, outGoal, waterToday, waterGoal } = opts;
   const t = todayISO();
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const out: FocusSuggestion[] = [];
+  const mode = data.settings.contextMode;
   const solar = solarToday(data, now);
   const day = buildDay(data, now);
+  const out: Scored[] = [...(opts.extra ?? [])];
+  const cur = data.profile.currency;
 
   if (pastSunset) {
     const left = day.filter((i) => !i.done && (i.kind === 'habit' || i.kind === 'task')).length;
     out.push({
-      key: 'winddown', label: 'Wind down', icon: 'MoonStars',
+      key: 'winddown', label: 'Wind down', icon: 'MoonStars', score: 95,
       title: 'The day is done',
       body: left > 0 ? `${left} thing${left === 1 ? '' : 's'} can wait for morning. Put the screen away and rest.` : 'Everything is closed out. Sleep well — tomorrow is already planned.',
       cta: 'See tomorrow', onAction: () => opts.onTab('plans'),
     });
   }
 
-  const daylight = solar ? nowMin >= solar.sunriseMin && nowMin < solar.sunsetMin : now.getHours() >= 8 && now.getHours() < 18;
-  if (!pastSunset && outMin < outGoal && daylight) {
-    const mins = Math.max(5, Math.min(15, Math.round((outGoal - outMin) / 5) * 5 || 10));
-    const golden = solar && nowMin < solar.goldenHourStartMin
-      ? `Golden hour starts at ${fmtMinute(solar.goldenHourStartMin)}.`
-      : solar && nowMin < solar.sunsetMin ? `It's golden hour right now — sunset at ${fmtMinute(solar.sunsetMin)}.` : '';
+  // Habits, scored by how close we are to when you usually do them.
+  for (const i of day.filter((x) => x.kind === 'habit' && !x.done && x.habitId)) {
+    const h = data.habits.find((x) => x.id === i.habitId);
+    if (!h || h.kind === 'water') continue;
+    const target = i.minute ?? 18 * 60;
+    const diff = target - nowMin; // >0 later, <0 overdue
+    let score = 58 - Math.min(40, Math.abs(diff) / 6);
+    if (diff < 0 && diff > -180) score += 6; // a bit late is still the right moment
+    if (h.keystone) score += 8;
+    if (h.kind === 'sleep' && nowMin < 19 * 60) score -= 30;
+    if (mode === 'work' && h.kind === 'movement' && !/stretch/i.test(h.name)) score -= 15;
+    if (mode === 'commute' && h.kind !== 'sleep') score -= 10;
+    const when = i.learned && i.minute !== null ? `You usually do this around ${fmtMinute(i.minute)}.` : '';
     out.push({
-      key: 'walk', label: 'Do this now', icon: 'Walk',
-      title: `Take a ${mins}-minute walk`,
-      body: `${outMin === 0 ? "You haven't been outside yet today." : `${outMin} of ${outGoal} minutes outside so far.`} ${golden} A short loop resets the whole day.`.replace(/\s+/g, ' ').trim(),
-      cta: `I went · log ${mins} min`, onAction: () => opts.logWalk(mins),
-    });
-  }
-
-  const habits = data.habits.filter((h) => !h.archived && h.kind !== 'water' && !checkedOn(data, h.id, t));
-  habits.sort((a, b) => Number(!!b.keystone) - Number(!!a.keystone));
-  for (const h of habits.slice(0, 2)) {
-    out.push({
-      key: `habit-${h.id}`, label: h.keystone ? 'Keystone habit' : 'Next habit', icon: (h.icon as IconName) || 'Check',
+      key: `habit-${h.id}`, label: h.keystone ? 'Keystone habit' : 'Your rhythm', icon: (h.icon as IconName) || 'Check', score,
       title: h.name,
-      body: h.keystone ? 'This is the one that makes the rest easier. Do it first and the day follows.' : 'Small and doable. Tick it off and keep the streak going.',
+      body: [when, h.keystone ? 'It makes the rest of the day easier.' : 'Small and doable — tick it off and keep the streak going.'].filter(Boolean).join(' '),
       cta: 'Mark done', onAction: () => opts.toggleHabit(h.id),
     });
   }
 
-  const wakeMin = 8 * 60;
-  const sleepMin = 22 * 60;
-  const pace = Math.max(0, Math.min(1, (nowMin - wakeMin) / (sleepMin - wakeMin)));
-  if (!pastSunset && waterToday < Math.floor(waterGoal * pace)) {
+  // Time outside.
+  const daylight = solar ? nowMin >= solar.sunriseMin && nowMin < solar.sunsetMin : now.getHours() >= 8 && now.getHours() < 18;
+  if (!pastSunset && outMin < outGoal && daylight) {
+    const mins = Math.max(5, Math.min(15, Math.round((outGoal - outMin) / 5) * 5 || 10));
+    const goldenSoon = solar && solar.goldenHourStartMin - nowMin <= 60 && nowMin < solar.sunsetMin;
+    const lunch = nowMin >= 12 * 60 && nowMin < 14 * 60;
+    let score = 50 + (goldenSoon ? 10 : 0);
+    let title = `Take a ${mins}-minute walk`;
+    let body = `${outMin === 0 ? "You haven't been outside yet today." : `${outMin} of ${outGoal} minutes outside so far.`}${goldenSoon && solar ? ` Golden hour starts at ${fmtMinute(solar.goldenHourStartMin)}.` : ''} A short loop resets the whole day.`;
+    if (mode === 'outdoors') { score += 25; title = 'You’re out — make it count'; body = `Log the time you spend outside. ${outGoal - outMin} minutes to go today.`; }
+    if (mode === 'commute') { score += 12; title = 'Walk part of the way'; body = 'Get off a stop early or take the long way. It counts as time outside.'; }
+    if (mode === 'work') { score += lunch ? 12 : -12; if (lunch) { title = 'Lunch-break walk'; body = `Ten minutes outside between meetings. ${outGoal - outMin} minutes to go today.`; } }
+    out.push({ key: 'walk', label: 'Do this now', icon: 'Walk', score, title, body, cta: `I went · log ${mins} min`, onAction: () => opts.logWalk(mins) });
+  }
+
+  // Water pace.
+  const pace = Math.max(0, Math.min(1, (nowMin - 8 * 60) / (14 * 60)));
+  const behind = Math.floor(waterGoal * pace) - waterToday;
+  if (!pastSunset && behind > 0) {
     out.push({
-      key: 'water', label: 'Quick win', icon: 'GlassFilled',
+      key: 'water', label: 'Quick win', icon: 'GlassFilled', score: 38 + Math.min(behind, 3) * 5 + (mode === 'work' ? 5 : 0),
       title: 'Drink a glass of water',
-      body: `You're at ${waterToday} of ${waterGoal} glasses — a little behind pace for this time of day.`,
+      body: `You're at ${waterToday} of ${waterGoal} glasses — ${behind} behind for this time of day.`,
       cta: '+1 glass', onAction: opts.addWater,
     });
   }
 
-  const task = day.find((i) => i.kind === 'task' && !i.done);
-  if (task?.taskId) {
+  // Plans.
+  for (const i of day.filter((x) => x.kind === 'task' && !x.done && x.taskId)) {
+    const soon = i.minute !== null ? i.minute - nowMin : null;
+    let score = soon === null ? (i.sub === 'Carried over' ? 52 : 34) : soon <= 60 && soon >= -30 ? 72 : soon < -30 ? 56 : 30;
+    if (mode === 'work') score += 12;
     out.push({
-      key: `task-${task.taskId}`, label: 'On your list', icon: 'CalendarCheck',
-      title: task.title,
-      body: task.minute !== null ? `Planned for ${fmtMinute(task.minute)} today.` : 'On your list for today.',
-      cta: 'Mark done', onAction: () => opts.completeTask(task.taskId!, task.title),
+      key: `task-${i.taskId}`, label: soon !== null && soon >= 0 && soon <= 60 ? 'Coming up' : 'On your list', icon: 'CalendarCheck', score,
+      title: i.title,
+      body: i.minute !== null ? (soon !== null && soon > 0 ? `In ${soon} minutes, at ${fmtMinute(i.minute)}.` : `Planned for ${fmtMinute(i.minute)}.`) : i.sub === 'Carried over' ? 'Carried over from earlier — close it or move it.' : 'On your list for today.',
+      cta: 'Mark done', onAction: () => opts.completeTask(i.taskId!, i.title),
+    });
+  }
+
+  // Work: protect one focus block.
+  const focusedToday = data.focusSessions.filter((f) => f.date === t).reduce((s2, f) => s2 + f.minutes, 0);
+  if (mode === 'work' && focusedToday < 25) {
+    out.push({
+      key: 'focus', label: 'At work', icon: 'Clock', score: 60,
+      title: 'Start a 25-minute focus block',
+      body: 'One thing, phone face down. A single block beats a scattered hour.',
+      cta: 'Start focus', onAction: () => opts.startFocus(25),
+    });
+  }
+
+  // Dinner and shopping.
+  const dinner = data.mealPlan.find((m) => m.date === t && m.slot === 'dinner');
+  const recipe = dinner ? data.recipes.find((r) => r.id === dinner.recipeId) : undefined;
+  const openShopping = data.shopping.filter((x) => !x.checked);
+  if (recipe && !pastSunset && nowMin >= 19 * 60 - recipe.minutes - 45 && nowMin < 20 * 60 && mode === 'home') {
+    out.push({
+      key: 'dinner', label: 'Tonight', icon: 'ChefHat', score: 66,
+      title: `Start dinner: ${recipe.name}`,
+      body: `${recipe.minutes} minutes, ${recipe.kcal} kcal. Starting now means eating on time.`,
+      cta: 'Open recipe', onAction: () => opts.onTab('meals'),
+    });
+  }
+  if (openShopping.length > 0 && (mode === 'outdoors' || mode === 'commute') && !pastSunset) {
+    out.push({
+      key: 'shopping', label: 'While you’re out', icon: 'ShoppingCart', score: mode === 'commute' && nowMin > 15 * 60 ? 70 : 58,
+      title: `Grab your shopping (${openShopping.length})`,
+      body: openShopping.slice(0, 3).map((x) => x.name).join(', ') + (openShopping.length > 3 ? '…' : ''),
+      cta: 'Open list', onAction: () => opts.onTab('meals'),
+    });
+  }
+  if ((mode === 'outdoors' || mode === 'commute') && !pastSunset) {
+    const s3 = monthlySafeSummary(data);
+    if (s3.source !== 'unset') {
+      out.push({
+        key: 'spend', label: 'Before you buy', icon: 'Wallet', score: 36,
+        title: `${money(s3.dailySafe, cur)} is safe to spend today`,
+        body: `${money(Math.max(0, s3.remaining), cur)} left for the month. Log it right after so the number stays honest.`,
+        cta: 'Add expense', onAction: () => opts.onTab('money'),
+      });
+    }
+  }
+
+  // Morning: a look at the day.
+  if (now.getHours() < 11 && mode === 'home' && day.some((i) => !i.done)) {
+    out.push({
+      key: 'plan', label: 'Good morning', icon: 'Sun', score: 44,
+      title: 'Look over your day',
+      body: `${day.filter((i) => !i.done && i.kind !== 'golden').length} things planned, from habits to dinner. Two minutes now saves the scramble later.`,
+      cta: 'See my day', onAction: opts.openMyDay,
     });
   }
 
   if (out.length === 0) {
     out.push({
-      key: 'clear', label: 'All clear', icon: 'Sparkles',
+      key: 'clear', label: 'All clear', icon: 'Sparkles', score: 0,
       title: "You're on top of today",
       body: 'Nothing urgent is waiting. Enjoy it, or set up tomorrow while it is quiet.',
       cta: 'Plan tomorrow', onAction: () => opts.onTab('plans'),
     });
   }
-  return out;
+  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
+/** Orders "Next up" for where you are: plans first at work, errands first when out. */
+export function nextUpItems(items: DayItem[], nowMin: number, mode: string, limit = 3): DayItem[] {
+  const open = items.filter((i) => !i.done && (i.minute === null || i.minute >= nowMin - 90 || i.kind === 'habit' || i.kind === 'task'));
+  const weight = (i: DayItem): number => {
+    let w = i.minute === null ? 24 * 60 : Math.max(nowMin - 90, i.minute);
+    // A habit you usually do hours earlier has slipped: keep it, but behind what's coming.
+    if (i.kind === 'habit' && i.minute !== null && nowMin - i.minute > 180) w = 24 * 60 + i.minute;
+    if (mode === 'work' && i.kind === 'task') w -= 240;
+    if (mode === 'work' && i.kind === 'meal') w += 120;
+    if ((mode === 'commute' || mode === 'outdoors') && (i.kind === 'golden' || i.kind === 'meal')) w -= 120;
+    return w;
+  };
+  return [...open].sort((a, b) => weight(a) - weight(b)).slice(0, limit);
+}
+
+// ---------- Slim ring row ----------
+export interface SlimRing { key: string; value: number; color: string; label: string; text: ReactNode; onClick?: () => void }
+
+export function SlimRingRow({ rings }: { rings: SlimRing[] }) {
+  return (
+    <div className="card lr-slimrings">
+      {rings.map((r) => (
+        <motion.button key={r.key} type="button" whileTap={{ scale: 0.94 }} transition={springControl} onClick={r.onClick} className="lr-slimring" aria-label={`${r.label}: ${typeof r.text === 'string' ? r.text : ''}`}>
+          <NestedRings rings={[{ key: r.key, value: r.value, color: r.color }]} size={50} stroke={7} />
+          <span className="lr-slimring-value num">{r.text}</span>
+          <span className="lr-slimring-label">{r.label}</span>
+        </motion.button>
+      ))}
+    </div>
+  );
+}
+
+// ---------- Week / money / dinner swipe card (phone) ----------
+export type GlanceTab = 'week' | 'money' | 'dinner';
+
+export function pickGlanceTab(now: Date, mode: string): GlanceTab {
+  const h = now.getHours();
+  if (h >= 16) return 'dinner';
+  if (mode === 'outdoors' || mode === 'commute') return 'money';
+  return h < 12 ? 'week' : 'money';
+}
+
+export function GlanceSwipeCard({ initial, renderTab }: { initial: GlanceTab; renderTab: (t: GlanceTab) => ReactNode }) {
+  const tabs: { id: GlanceTab; label: string }[] = [{ id: 'week', label: 'Week' }, { id: 'money', label: 'Money' }, { id: 'dinner', label: 'Dinner' }];
+  const [tab, setTab] = useState<GlanceTab>(initial);
+  const [touched, setTouched] = useState(false);
+  // Follow the time of day until you pick a tab yourself.
+  const current = touched ? tab : initial;
+  const idx = tabs.findIndex((x) => x.id === current);
+  const go = (i: number) => { setTouched(true); setTab(tabs[(i + tabs.length) % tabs.length].id); hapticTap(); };
+
+  return (
+    <div className="lr-glance">
+      <div className="lr-glance-tabs" role="tablist" aria-label="Week, money or dinner">
+        {tabs.map((x, i) => (
+          <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => go(i)} className={x.id === current ? 'on' : undefined}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <motion.div
+        key={current}
+        drag="x"
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.25}
+        onDragEnd={(_, info) => { if (info.offset.x < -50) go(idx + 1); else if (info.offset.x > 50) go(idx - 1); }}
+        initial={{ opacity: 0, x: 12 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.2 }}
+        style={{ touchAction: 'pan-y' }}
+      >
+        {renderTab(current)}
+      </motion.div>
+      <div className="lr-glance-dots" aria-hidden>
+        {tabs.map((x) => <i key={x.id} className={x.id === current ? 'on' : undefined} />)}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Where you are (one tap away on Today) ----------
+const PLACES: { id: ContextMode; label: string; icon: IconName }[] = [
+  { id: 'home', label: 'Home', icon: 'Home' },
+  { id: 'work', label: 'Work', icon: 'DeviceDesktop' },
+  { id: 'commute', label: 'Commute', icon: 'Walk' },
+  { id: 'outdoors', label: 'Out', icon: 'Sun' },
+];
+
+export function PlaceSwitch() {
+  const { data, update } = useStore();
+  const p = placeSettings(data);
+  const mode = data.settings.contextMode;
+  const manual = !!p.manualUntil && Date.now() < p.manualUntil;
+  return (
+    <div className="lr-place">
+      <div className="lr-place-pills" role="radiogroup" aria-label="Where are you?">
+        {PLACES.map((x) => {
+          const on = x.id === mode;
+          return (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => { if (!on) { hapticTap(); setPlaceManually(update, x.id); } }}
+              className={on ? 'on' : undefined}
+            >
+              {on && <motion.span layoutId="lr-place-pill" className="lr-place-bg" transition={springSoft} />}
+              <span className="lr-place-in"><Icon name={x.icon} size={13} /> {x.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {p.enabled && (
+        manual ? (
+          <button type="button" className="lr-place-auto" onClick={() => { hapticTap(); resumeAutoPlace(update); }}>
+            Set by you · back to auto
+          </button>
+        ) : (
+          <span className="lr-place-auto is-auto">Auto</span>
+        )
+      )}
+    </div>
+  );
 }
