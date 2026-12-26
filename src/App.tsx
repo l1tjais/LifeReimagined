@@ -25,7 +25,6 @@ import { Tour } from './features/onboarding/Tour';
 import { WindDownGuard } from './features/onboarding/WindDownGuard';
 import { PauseFlow } from './features/pause/PauseFlow';
 import { usePause } from './features/pause/usePause';
-import { useInterceptor } from './features/interceptor/AntiBrowser';
 import { useAutomations } from './features/automations/Automations';
 import { useNotifications } from './lib/notifications';
 import { isPhotoRef, savePhoto, toPhotoRef } from './lib/photoStore';
@@ -166,7 +165,7 @@ const TabSlot = memo(
 );
 
 // Everything that reads the store through context lives below the provider —
-// including the interceptor and automations, which run app-wide.
+// including the pause and automations, which run app-wide.
 function Main() {
   const { data, update } = useStore();
   const dataRef = useRef(data);
@@ -183,8 +182,6 @@ function Main() {
     setVisitedTabs((prev) => (prev.includes(tab) ? prev : [...prev, tab]));
   }, [tab]);
 
-  // Anti-browser interceptor: armed app-wide, renders above everything.
-  const interceptor = useInterceptor();
   // Quiet automations: rollover, shopping digest, win celebrations.
   useAutomations();
   // Local / desktop gentle notifications (off by default).
@@ -194,13 +191,6 @@ function Main() {
   // The pause before games and apps you picked (Android only).
   const goHome = useCallback(() => setTab('home'), []);
   const pause = usePause(data, goHome);
-  // Links caught by the interceptor go through the same pause: one breath first, then the choices.
-  useEffect(() => {
-    if (interceptor.target === null) return;
-    pause.fromLink(interceptor.target || 'demo');
-    interceptor.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interceptor.target]);
   useEffect(() => {
     const onTry = (e: Event) => { const d = (e as CustomEvent<{ mode?: 'open' | 'timeup'; pkg?: string; label?: string }>).detail; pause.tryIt(d?.mode, d?.pkg, d?.label); };
     window.addEventListener('lr:try-pause', onTry);

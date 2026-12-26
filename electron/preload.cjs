@@ -2,11 +2,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // Read-only preload bridge — no raw Node APIs leak into the renderer.
 contextBridge.exposeInMainWorld('lrShell', {
-  onOpenUrl: (cb) => {
-    const handler = (_e, url) => cb(url);
-    ipcRenderer.on('lr:open-url', handler);
-    return () => ipcRenderer.removeListener('lr:open-url', handler);
-  },
   openExternal: (url) => ipcRenderer.send('lr:open-external', String(url)),
   onQuickCapture: (cb) => {
     const handler = () => cb();

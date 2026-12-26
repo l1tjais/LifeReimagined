@@ -128,7 +128,7 @@ export function ContextCard() {
   );
 }
 
-// Small inline count of today's interceptor wins — the context card shows the
+// Small inline count of today's pause wins (times you chose "Back to my life") — the context card shows the
 // user their own quiet victories ("2 pauses over the feed today").
 function PauseWins() {
   const { data } = useStore();
