@@ -25,7 +25,5 @@ export function usePause(data: AppData, onTrigger: () => void) {
 
   const tryIt = useCallback((mode: 'open' | 'timeup' = 'open', pkg = '', label = 'a game') => setTrigger({ pkg, label, mode, at: Date.now() }), [setTrigger]);
   const close = useCallback(() => setTrigger(null), [setTrigger]);
-  /** A link to a distracting site, caught inside this app, gets the same two steps. */
-  const fromLink = useCallback((url: string) => setTrigger({ pkg: '', label: 'a site', mode: 'open', at: Date.now(), url }), [setTrigger]);
-  return { trigger, tryIt, close, fromLink };
+  return { trigger, tryIt, close };
 }

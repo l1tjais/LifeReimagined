@@ -4,8 +4,6 @@ const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
 
-const openUrlListeners = new Set();
-
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
@@ -272,12 +270,12 @@ function createWindow() {
     }
   });
 
-  // Anti-Browser Interceptor: never let electron open a new window directly.
+  // Links open in your normal browser, never in a new app window.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    for (const l of openUrlListeners) {
-      try { l(url); } catch { /* listener error — still deny */ }
-    }
-    win.webContents.send('lr:open-url', url);
+    try {
+      const u = new URL(String(url));
+      if (u.protocol === 'http:' || u.protocol === 'https:') shell.openExternal(u.toString());
+    } catch { /* ignore invalid URL */ }
     return { action: 'deny' };
   });
 }
@@ -295,8 +293,6 @@ if (!gotSingleInstanceLock) {
 }
 
 if (gotSingleInstanceLock) app.whenReady().then(() => {
-  ipcMain.on('lr:open-url-ack', () => { /* kept for future use */ });
-
   ipcMain.on('lr:open-external', (_e, url) => {
     try {
       const u = new URL(String(url));

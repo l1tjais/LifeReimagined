@@ -10,8 +10,6 @@ export interface PauseTrigger {
   label: string;
   mode: 'open' | 'timeup';
   at: number;
-  /** Set when the pause came from a link opened inside this app instead of another app. */
-  url?: string;
 }
 
 export interface PauseStatus {

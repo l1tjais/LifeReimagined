@@ -7,14 +7,15 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useStore } from '../../lib/store';
 import { money } from '../../lib/format';
-import { todayISO } from '../../lib/date';
+import { lastNDays, todayISO } from '../../lib/date';
 import { buildDay, fmtMinute, isSleepHabit, solarToday } from '../../lib/dayplan';
 import type { DayItem } from '../../lib/dayplan';
-import { monthlySafeSummary, txThisMonth } from '../../lib/selectors';
+import { monthlySafeSummary, txThisMonth, upcomingBills } from '../../lib/selectors';
 import { Icon, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { springControl, springSoft } from '../../ui/motion';
 import { hapticTap } from '../../lib/native';
+import { useToast } from '../../ui/Toast';
 import { placeSettings, resumeAutoPlace, setPlaceManually } from '../../lib/place';
 import type { ContextMode } from '../../types';
 import type { TabId } from '../../app/Shell';
@@ -193,7 +194,6 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const items = useMemo(() => buildDay(data, now), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const open = items.filter((i) => !i.done && (i.minute === null || i.minute >= nowMin - 90 || i.kind === 'habit' || i.kind === 'task'));
   const doneCount = items.filter((i) => i.done && i.kind !== 'golden').length;
   const total = items.filter((i) => i.kind !== 'golden').length;
   const shown = nextUpItems(items, nowMin, data.settings.contextMode, limit);
@@ -279,11 +279,6 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
               );
             })}
           </AnimatePresence>
-          {open.length > shown.length && (
-            <button type="button" onClick={onOpenDay} style={{ fontSize: 12.5, color: 'var(--text-muted)', padding: '10px 0 0', textAlign: 'left' }}>
-              +{open.length - shown.length} more today · My day
-            </button>
-          )}
         </div>
       )}
     </div>
@@ -591,66 +586,52 @@ export function pickGlanceTab(now: Date, mode: string): GlanceTab {
   return h < 12 ? 'week' : 'money';
 }
 
-export function GlanceSwipeCard({ initial, renderTab }: { initial: GlanceTab; renderTab: (t: GlanceTab) => ReactNode }) {
-  const tabs: { id: GlanceTab; label: string }[] = [{ id: 'week', label: 'Week' }, { id: 'money', label: 'Money' }, { id: 'dinner', label: 'Dinner' }];
-  const [tab, setTab] = useState<GlanceTab>(initial);
-  const [touched, setTouched] = useState(false);
-  const [dir, setDir] = useState(1);
-  const reduced = useReducedMotion();
-  // Follow the time of day until you pick a tab yourself.
-  const current = touched ? tab : initial;
-  const idx = tabs.findIndex((x) => x.id === current);
-  const go = (i: number) => {
-    const next = (i + tabs.length) % tabs.length;
-    if (next === idx) return;
-    setDir(i > idx ? 1 : -1);
-    setTouched(true); setTab(tabs[next].id); hapticTap();
-  };
-
+// ---------- One slim line under "Next up" (phone) ----------
+// The one thing worth a glance at this time of day: tonight's dinner in the
+// evening, a bill that's coming up, or how often you got outside this week.
+export function GlanceLine({ tab, hideMoney, onTab }: { tab: GlanceTab; hideMoney?: boolean; onTab: (t: TabId) => void }) {
+  const { data } = useStore();
+  const cur = data.profile.currency;
+  const t = todayISO();
+  let icon: IconName = 'ChefHat';
+  let tone = 'var(--sand)';
+  let label = '';
+  let title = '';
+  let sub = '';
+  let dest: TabId = 'meals';
+  const bill = upcomingBills(data, 5)[0];
+  // Money only earns the line when a bill is close; otherwise show how often you got outside.
+  const pick = tab === 'money' && (hideMoney || !bill) ? (hideMoney ? 'dinner' : 'week') : tab;
+  if (pick === 'dinner') {
+    const entry = data.mealPlan.find((m) => m.date === t && m.slot === 'dinner');
+    const r = entry ? data.recipes.find((x) => x.id === entry.recipeId) : undefined;
+    label = 'Tonight';
+    title = r ? r.name : 'No dinner planned yet';
+    sub = r ? `${r.minutes} min · ${r.kcal} kcal` : 'Pick one now, so you don’t decide at 8pm';
+  } else if (pick === 'money') {
+    icon = 'Wallet'; tone = 'var(--good)'; dest = 'money';
+    if (bill) {
+      label = bill.daysUntil === 0 ? 'Due today' : bill.daysUntil === 1 ? 'Due tomorrow' : `Due in ${bill.daysUntil} days`;
+      title = bill.name;
+      sub = money(bill.amountCents, cur);
+    }
+  } else {
+    icon = 'Sun'; tone = 'var(--ring-outside)'; dest = 'life';
+    const goal = data.settings.outdoorGoalMin || 20;
+    const days = lastNDays(7).filter((d) => data.outdoor.filter((o) => o.date === d).reduce((s, o) => s + o.minutes, 0) >= goal).length;
+    label = 'This week';
+    title = `Outside ${days} of 7 days`;
+    sub = `${goal} min a day counts`;
+  }
   return (
-    <div className="lr-glance">
-      <div className="lr-glance-tabs" role="tablist" aria-label="Week, money or dinner">
-        {tabs.map((x, i) => (
-          <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => go(i)} className={x.id === current ? 'on' : undefined}>
-            {x.id === current && <motion.span layoutId="lr-glance-pill" className="lr-glance-pill" transition={springSoft} />}
-            <span style={{ position: 'relative' }}>{x.label}</span>
-          </button>
-        ))}
-      </div>
-      <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 'var(--r-lg)' }}>
-        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
-          <motion.div
-            key={current}
-            custom={dir}
-            // The card follows your finger and springs to the next one when you let go.
-            drag={reduced ? false : 'x'}
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.7}
-            dragMomentum={false}
-            onDragEnd={(_, info) => {
-              const swipe = info.offset.x + info.velocity.x * 0.2;
-              if (swipe < -60) go(idx + 1); else if (swipe > 60) go(idx - 1);
-            }}
-            variants={{
-              enter: (d: number) => (reduced ? { opacity: 0 } : { x: d > 0 ? '60%' : '-60%', opacity: 0 }),
-              center: { x: 0, opacity: 1 },
-              exit: (d: number) => (reduced ? { opacity: 0 } : { x: d > 0 ? '-60%' : '60%', opacity: 0 }),
-            }}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={{ x: { type: 'spring', stiffness: 380, damping: 36 }, opacity: { duration: 0.18 } }}
-            className="lr-glance-body"
-            style={{ touchAction: 'pan-y' }}
-          >
-            {renderTab(current)}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <div className="lr-glance-dots" aria-hidden>
-        {tabs.map((x) => <i key={x.id} className={x.id === current ? 'on' : undefined} />)}
-      </div>
-    </div>
+    <button type="button" className="card press lr-glanceline" onClick={() => { hapticTap(); onTab(dest); }}>
+      <span className="lr-fold-icon" style={{ color: tone, background: `color-mix(in srgb, ${tone} 13%, transparent)` }}><Icon name={icon} size={18} /></span>
+      <span className="lr-fold-text">
+        <span className="lr-fold-summary" style={{ fontSize: 12 }}>{label}</span>
+        <span className="lr-fold-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+      </span>
+      <span style={{ fontSize: 12.5, color: 'var(--text-muted)', flexShrink: 0, maxWidth: '40%', textAlign: 'right' }}>{sub}</span>
+    </button>
   );
 }
 
@@ -664,9 +645,16 @@ const PLACES: { id: ContextMode; label: string; icon: IconName }[] = [
 
 export function PlaceSwitch() {
   const { data, update } = useStore();
+  const toast = useToast();
   const p = placeSettings(data);
   const mode = data.settings.contextMode;
-  const manual = !!p.manualUntil && Date.now() < p.manualUntil;
+  const manual = p.enabled && !!p.manualUntil && Date.now() < p.manualUntil;
+  // Just the chips. Picking one sets it for a while; tapping the picked one again hands it back to automatic.
+  const pick = (id: ContextMode, on: boolean) => {
+    hapticTap();
+    if (!on) { setPlaceManually(update, id); return; }
+    if (manual) { resumeAutoPlace(update); toast('Back to switching by itself'); }
+  };
   return (
     <div className="lr-place">
       <div className="lr-place-pills" role="radiogroup" aria-label="Where are you?">
@@ -678,7 +666,8 @@ export function PlaceSwitch() {
               type="button"
               role="radio"
               aria-checked={on}
-              onClick={() => { if (!on) { hapticTap(); setPlaceManually(update, x.id); } }}
+              title={on && manual ? 'Set by you. Tap again to switch by itself.' : undefined}
+              onClick={() => pick(x.id, on)}
               className={on ? 'on' : undefined}
             >
               {on && <motion.span layoutId="lr-place-pill" className="lr-place-bg" transition={springSoft} />}
@@ -687,15 +676,6 @@ export function PlaceSwitch() {
           );
         })}
       </div>
-      {p.enabled && (
-        manual ? (
-          <button type="button" className="lr-place-auto" onClick={() => { hapticTap(); resumeAutoPlace(update); }}>
-            Set by you · back to auto
-          </button>
-        ) : (
-          <span className="lr-place-auto is-auto">Auto</span>
-        )
-      )}
     </div>
   );
 }

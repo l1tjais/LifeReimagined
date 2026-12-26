@@ -8,6 +8,7 @@ import { uid } from '../../lib/format';
 import { consumeReviewRequest, onReviewRequest } from '../../lib/deeplink';
 import { Button, Card, Chip, Icon, Ring } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
+import { Fold, FoldLabel } from '../../ui/Fold';
 import { Stagger, StaggerItem, springSnappy, springBouncy, springSoft } from '../../ui/motion';
 import { Field, NumberInput, Select, Sheet, TextInput, TextArea } from '../../ui/Sheet';
 import { Segmented } from '../../ui/bits';
@@ -371,102 +372,6 @@ export function Life() {
           {view === 'today' && (
             <motion.div key="today" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}
               style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-              {/* Focus card */}
-              <StaggerItem>
-                <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
-                  {!running && !focusDone && !paused && (
-                    <>
-                      <Ring value={0} size={120} stroke={8}>
-                        <div>
-                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Ready when</p>
-                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>you are</p>
-                        </div>
-                      </Ring>
-                      <p style={{ fontSize: 15, fontWeight: 500, marginTop: 18 }}>Choose your block</p>
-                      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, marginBottom: 16 }}>
-                        Pick one, commit, then step away from the screen.
-                      </p>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {PRESETS.map((p) => (
-                          <motion.button key={p.min} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} onClick={() => startFocus(p.min)}
-                            className="press"
-                            style={{ background: 'var(--accent-soft)', color: 'var(--accent)', borderRadius: 'var(--r-pill)', padding: '10px 18px', fontSize: 13, fontWeight: 500 }}>
-                            {p.min} min · {p.label}
-                          </motion.button>
-                        ))}
-                      </div>
-                      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 14 }}>
-                        {focusMinToday > 0 && `${focusMinToday} min focused today · `}
-                        Phone face down. That's the deal.
-                      </p>
-                    </>
-                  )}
-
-                  {paused && (
-                    <>
-                      <Ring value={progress} size={150} stroke={9} color="var(--sand)">
-                        <div>
-                          <p className="num voice" style={{ fontSize: 34, fontWeight: 500, color: 'var(--text)' }}>
-                            {mm}:{String(ss).padStart(2, '0')}
-                          </p>
-                          <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                            paused
-                          </p>
-                        </div>
-                      </Ring>
-                      <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 18, lineHeight: 1.55 }}>
-                        Your {focusMin} min block is paused — the time you've done is still here.
-                      </p>
-                      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        <Button onClick={togglePause}>Resume</Button>
-                        <Button variant="ghost" onClick={() => stopFocus(true)}>Save & stop</Button>
-                        <Button variant="ghost" onClick={() => stopFocus(false)}>Discard</Button>
-                      </div>
-                    </>
-                  )}
-
-                  {running && (
-                    <>
-                      <Ring value={progress} size={150} stroke={9} color="var(--accent)">
-                        <div>
-                          <p className="num voice" style={{ fontSize: 34, fontWeight: 500, color: 'var(--text)' }}>
-                            {mm}:{String(ss).padStart(2, '0')}
-                          </p>
-                          <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                            {focusMin} min block
-                          </p>
-                        </div>
-                      </Ring>
-                      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}
-                        style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 18, lineHeight: 1.55 }}>
-                        Eyes off the screen every few minutes.<br />Stand, stretch, look out the window.
-                      </motion.p>
-                      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        <Button variant="ghost" onClick={() => setZen(true)}><Icon name="Moon" size={15} /> Zen mode</Button>
-                        <Button variant="ghost" onClick={() => stopFocus(false)}>Discard</Button>
-                        <Button onClick={() => stopFocus(true)}>Finish early & save</Button>
-                      </div>
-                    </>
-                  )}
-
-                  <AnimatePresence>
-                    {focusDone && (
-                      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={springBouncy} style={{ textAlign: 'center' }}>
-                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...springBouncy, delay: 0.1 }}
-                          style={{ width: 72, height: 72, borderRadius: '50%', background: 'var(--good-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                          <Icon name="Check" size={32} style={{ color: 'var(--good)' }} />
-                        </motion.div>
-                        <p style={{ fontSize: 17, fontWeight: 500 }}>Block complete.</p>
-                        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.55 }}>
-                          Stand up. Look at something 6 meters away.<br />Drink water. You earned this.
-                        </p>
-                        <Button style={{ marginTop: 18 }} onClick={logDone}>Log it</Button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </Card>
-              </StaggerItem>
-
               {/* Outside quota card */}
               <StaggerItem>
                 <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -486,7 +391,7 @@ export function Life() {
                   </div>
                   {wt.active ? (
                     <div style={{ marginTop: 14, background: 'var(--good-soft)', borderRadius: 'var(--r-md)', padding: '12px 14px', textAlign: 'center' }}>
-                      <p className="num voice" style={{ fontSize: 22, fontWeight: 500, color: 'var(--good)' }}>
+                      <p className="num" style={{ fontSize: 22, fontWeight: 500, color: 'var(--good)' }}>
                         {Math.floor(wt.elapsedSec / 60)}:{String(wt.elapsedSec % 60).padStart(2, '0')}
                       </p>
                       <p style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -540,78 +445,106 @@ export function Life() {
                 </Card>
               </StaggerItem>
 
-              {/* Day rating + mosaic */}
-              <StaggerItem style={{ gridColumn: '1 / -1' }}>
-                <Card style={{ padding: 20 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <p style={{ fontSize: 15, fontWeight: 500 }}>How was today, really?</p>
-                      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                        One honest tap. Over weeks, this shows the shape of your life.
+              {/* Focus card */}
+              <StaggerItem>
+                <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+                  {!running && !focusDone && !paused && (
+                    <>
+                      <Ring value={0} size={120} stroke={8}>
+                        <div>
+                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Ready when</p>
+                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>you are</p>
+                        </div>
+                      </Ring>
+                      <p style={{ fontSize: 15, fontWeight: 500, marginTop: 18 }}>Choose your block</p>
+                      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, marginBottom: 16 }}>
+                        Pick one, commit, then step away from the screen.
                       </p>
-                    </div>
-                    {ratingToday ? (
-                      <Chip tone="good">Logged: {'★'.repeat(ratingToday.rating)}{'☆'.repeat(5 - ratingToday.rating)}</Chip>
-                    ) : (
-                      <Button variant="ghost" onClick={() => setRateOpen(true)}>Rate today</Button>
-                    )}
-                  </div>
-                  {mosaic.some((m) => m.r > 0) && (
-                    <div style={{ display: 'flex', gap: 7, marginTop: 18, flexWrap: 'wrap' }}>
-                      {mosaic.map((m) => (
-                        <motion.div key={m.date} whileHover={{ scale: 1.2 }} title={`${m.date}: ${m.r ? m.r + '/5' : 'not logged'}`}
-                          style={{
-                            width: 26, height: 26, borderRadius: 8,
-                            background: m.r === 0 ? 'var(--surface-tint-strong)'
-                              : m.r <= 2 ? 'var(--bad-soft)' : m.r === 3 ? 'var(--warn-soft)' : 'var(--good-soft)',
-                            border: m.r === 0 ? '1px dashed var(--line-strong)' : '1px solid transparent',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 11, color: m.r >= 4 ? 'var(--good)' : m.r === 3 ? 'var(--warn)' : m.r > 0 ? 'var(--bad)' : 'var(--text-muted)',
-                          }}>
-                          {m.r > 0 ? m.r : '·'}
-                        </motion.div>
-                      ))}
-                    </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {PRESETS.map((p) => (
+                          <motion.button key={p.min} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} onClick={() => startFocus(p.min)}
+                            className="press"
+                            style={{ background: 'var(--accent-soft)', color: 'var(--accent)', borderRadius: 'var(--r-pill)', padding: '10px 18px', fontSize: 13, fontWeight: 500 }}>
+                            {p.min} min · {p.label}
+                          </motion.button>
+                        ))}
+                      </div>
+                      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 14 }}>
+                        {focusMinToday > 0 && `${focusMinToday} min focused today · `}
+                        Phone face down. That's the deal.
+                      </p>
+                    </>
                   )}
+
+                  {paused && (
+                    <>
+                      <Ring value={progress} size={150} stroke={9} color="var(--sand)">
+                        <div>
+                          <p className="num" style={{ fontSize: 34, fontWeight: 500, color: 'var(--text)' }}>
+                            {mm}:{String(ss).padStart(2, '0')}
+                          </p>
+                          <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                            paused
+                          </p>
+                        </div>
+                      </Ring>
+                      <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 18, lineHeight: 1.55 }}>
+                        Your {focusMin} min block is paused — the time you've done is still here.
+                      </p>
+                      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <Button onClick={togglePause}>Resume</Button>
+                        <Button variant="ghost" onClick={() => stopFocus(true)}>Save & stop</Button>
+                        <Button variant="ghost" onClick={() => stopFocus(false)}>Discard</Button>
+                      </div>
+                    </>
+                  )}
+
+                  {running && (
+                    <>
+                      <Ring value={progress} size={150} stroke={9} color="var(--accent)">
+                        <div>
+                          <p className="num" style={{ fontSize: 34, fontWeight: 500, color: 'var(--text)' }}>
+                            {mm}:{String(ss).padStart(2, '0')}
+                          </p>
+                          <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                            {focusMin} min block
+                          </p>
+                        </div>
+                      </Ring>
+                      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}
+                        style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 18, lineHeight: 1.55 }}>
+                        Eyes off the screen every few minutes.<br />Stand, stretch, look out the window.
+                      </motion.p>
+                      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <Button variant="ghost" onClick={() => setZen(true)}><Icon name="Moon" size={15} /> Zen mode</Button>
+                        <Button variant="ghost" onClick={() => stopFocus(false)}>Discard</Button>
+                        <Button onClick={() => stopFocus(true)}>Finish early & save</Button>
+                      </div>
+                    </>
+                  )}
+
+                  <AnimatePresence>
+                    {focusDone && (
+                      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={springBouncy} style={{ textAlign: 'center' }}>
+                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...springBouncy, delay: 0.1 }}
+                          style={{ width: 72, height: 72, borderRadius: '50%', background: 'var(--good-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                          <Icon name="Check" size={32} style={{ color: 'var(--good)' }} />
+                        </motion.div>
+                        <p style={{ fontSize: 17, fontWeight: 500 }}>Block complete.</p>
+                        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.55 }}>
+                          Stand up. Look at something 6 meters away.<br />Drink water. You earned this.
+                        </p>
+                        <Button style={{ marginTop: 18 }} onClick={logDone}>Log it</Button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </Card>
               </StaggerItem>
 
-              {/* Golden hour + Walk picker */}
-              <StaggerItem style={{ gridColumn: '1 / -1' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-                  <Card style={{ padding: 20 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Icon name="Sun" size={16} style={{ color: 'var(--sand)' }} />
-                        <p style={{ fontSize: 15, fontWeight: 500 }}>Golden hour</p>
-                      </div>
-                      <button type="button" onClick={useMyLocation} className="press" style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 500 }}>
-                        {data.settings.locationLat !== undefined ? 'Update location' : 'Use my location'}
-                      </button>
-                    </div>
-                    {solar ? (
-                      <>
-                        <p className="num voice" style={{ fontSize: 24, fontWeight: 500, marginTop: 4 }}>
-                          {formatHHMM(solar.goldenHourStartMin)} – {formatHHMM(solar.sunsetMin)}
-                        </p>
-                        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
-                          {nowMin < solar.goldenHourStartMin
-                            ? (() => {
-                                const diff = solar.goldenHourStartMin - nowMin;
-                                const h = Math.floor(diff / 60);
-                                const m = diff % 60;
-                                return `Golden hour in ${h > 0 ? `${h}h ` : ''}${m}m — best light of the day for a walk.`;
-                              })()
-                            : nowMin <= solar.sunsetMin
-                              ? `Golden hour is happening right now — ${solar.sunsetMin - nowMin} min until sunset.`
-                              : `Sun set at ${formatHHMM(solar.sunsetMin)}. Sunrise tomorrow around ${formatHHMM(solar.sunriseMin)}.`}
-                        </p>
-                      </>
-                    ) : (
-                      <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No sunrise/sunset window today at this latitude.</p>
-                    )}
-                  </Card>
-
+              {/* The rest folds away: one line each */}
+              <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
+                <FoldLabel>More</FoldLabel>
+                <Fold id="life-walkpick" icon="Compass" title="Pick a walk for me" summary="Not sure where to go? Let the app decide">
                   <Card style={{ padding: 20 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -648,18 +581,88 @@ export function Life() {
                       )}
                     </div>
                   </Card>
-                </div>
-              </StaggerItem>
-
-              {/* Places, water pace, memory jar, reading */}
-              <StaggerItem style={{ gridColumn: '1 / -1' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
+                </Fold>
+                <Fold id="life-golden" icon="Sun" tone="var(--sand)" title="Golden hour" summary={solar ? `${formatHHMM(solar.goldenHourStartMin)} – ${formatHHMM(solar.sunsetMin)} · best light for a walk` : 'No window today'}>
+                  <Card style={{ padding: 20 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Icon name="Sun" size={16} style={{ color: 'var(--sand)' }} />
+                        <p style={{ fontSize: 15, fontWeight: 500 }}>Golden hour</p>
+                      </div>
+                      <button type="button" onClick={useMyLocation} className="press" style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 500 }}>
+                        {data.settings.locationLat !== undefined ? 'Update location' : 'Use my location'}
+                      </button>
+                    </div>
+                    {solar ? (
+                      <>
+                        <p className="num" style={{ fontSize: 24, fontWeight: 500, marginTop: 4 }}>
+                          {formatHHMM(solar.goldenHourStartMin)} – {formatHHMM(solar.sunsetMin)}
+                        </p>
+                        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
+                          {nowMin < solar.goldenHourStartMin
+                            ? (() => {
+                                const diff = solar.goldenHourStartMin - nowMin;
+                                const h = Math.floor(diff / 60);
+                                const m = diff % 60;
+                                return `Golden hour in ${h > 0 ? `${h}h ` : ''}${m}m — best light of the day for a walk.`;
+                              })()
+                            : nowMin <= solar.sunsetMin
+                              ? `Golden hour is happening right now — ${solar.sunsetMin - nowMin} min until sunset.`
+                              : `Sun set at ${formatHHMM(solar.sunsetMin)}. Sunrise tomorrow around ${formatHHMM(solar.sunriseMin)}.`}
+                        </p>
+                      </>
+                    ) : (
+                      <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No sunrise/sunset window today at this latitude.</p>
+                    )}
+                  </Card>
+                </Fold>
+                <Fold id="life-places" icon="MapPin" tone="var(--good)" title="Your places" summary={data.places.length ? `${data.places.length} real-world spot${data.places.length === 1 ? '' : 's'}` : 'Save the spots you like going to'}>
                   <Places />
+                </Fold>
+                <Fold id="life-rating" icon="Sparkles" tone="var(--sand)" title="How was today?" summary={ratingToday ? `Rated ${ratingToday.rating} of 5` : 'One honest tap'}>
+                  <Card style={{ padding: 20 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <p style={{ fontSize: 15, fontWeight: 500 }}>How was today, really?</p>
+                      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                        One honest tap. Over weeks, this shows the shape of your life.
+                      </p>
+                    </div>
+                    {ratingToday ? (
+                      <Chip tone="good">Logged: {'★'.repeat(ratingToday.rating)}{'☆'.repeat(5 - ratingToday.rating)}</Chip>
+                    ) : (
+                      <Button variant="ghost" onClick={() => setRateOpen(true)}>Rate today</Button>
+                    )}
+                  </div>
+                  {mosaic.some((m) => m.r > 0) && (
+                    <div style={{ display: 'flex', gap: 7, marginTop: 18, flexWrap: 'wrap' }}>
+                      {mosaic.map((m) => (
+                        <motion.div key={m.date} whileHover={{ scale: 1.2 }} title={`${m.date}: ${m.r ? m.r + '/5' : 'not logged'}`}
+                          style={{
+                            width: 26, height: 26, borderRadius: 8,
+                            background: m.r === 0 ? 'var(--surface-tint-strong)'
+                              : m.r <= 2 ? 'var(--bad-soft)' : m.r === 3 ? 'var(--warn-soft)' : 'var(--good-soft)',
+                            border: m.r === 0 ? '1px dashed var(--line-strong)' : '1px solid transparent',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 11, color: m.r >= 4 ? 'var(--good)' : m.r === 3 ? 'var(--warn)' : m.r > 0 ? 'var(--bad)' : 'var(--text-muted)',
+                          }}>
+                          {m.r > 0 ? m.r : '·'}
+                        </motion.div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+                </Fold>
+                <Fold id="life-water" icon="GlassFilled" tone="#3aa6e0" title="Water" summary={`${data.water.filter((w) => w.date === t).reduce((n, w) => n + w.glasses, 0)} of ${data.settings.waterGoal || 8} glasses today`}>
                   <WaterCard />
+                </Fold>
+                <Fold id="life-memory" icon="Notes" tone="#8b6cf0" title="Memory jar" summary={`${data.memories.length} in the jar`}>
                   <MemoryJar />
+                </Fold>
+                <Fold id="life-reading" icon="Book" tone="var(--accent)" title="Reading" summary={data.books.find((b) => !b.finishedAt)?.title ?? 'No book on the go'}>
                   <ReadingCard />
-                </div>
-              </StaggerItem>
+                </Fold>
+              </div>
             </motion.div>
           )}
 
@@ -759,7 +762,7 @@ export function Life() {
                   />
                 </svg>
                 <div>
-                  <p className="num voice" style={{ fontSize: 64, fontWeight: 400, color: '#fff', letterSpacing: '0.01em', lineHeight: 1 }}>
+                  <p className="num" style={{ fontSize: 64, fontWeight: 400, color: '#fff', letterSpacing: '0.01em', lineHeight: 1 }}>
                     {mm}:{String(ss).padStart(2, '0')}
                   </p>
                   <p style={{ fontSize: 11, color: 'var(--text-on-dark-secondary)', textTransform: 'uppercase', letterSpacing: '0.1em', marginTop: 10 }}>

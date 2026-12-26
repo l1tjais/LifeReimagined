@@ -1,10 +1,10 @@
+import { Fold } from '../../ui/Fold';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { Button, Card, Chip, Icon, Segmented, Toggle } from '../../ui/bits';
 import { Stagger, StaggerItem } from '../../ui/motion';
 import { Field, Select, TextInput } from '../../ui/Sheet';
-import type { DistractionSite } from '../../types';
 import { blankData, seedData } from '../../lib/seed';
 import { getSavedSyncUrl, ingestTransferData, prepareTransferData, pullFromSyncHost, pushToSyncHost } from '../../lib/sync';
 import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
@@ -15,11 +15,9 @@ import { APP_VERSION, GITHUB_RELEASES_URL } from '../../lib/version';
 import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, hasInAppApkInstaller } from '../../lib/updater';
 import type { UpdateCheckResult } from '../../lib/updater';
 import { requestNotificationPermission, sendTestNotification } from '../../lib/notifications';
-import { AutomationsCard, PauseWeekStrip } from '../automations/Automations';
+import { AutomationsCard } from '../automations/Automations';
 import { PlaceSettingsCard } from './PlaceSettings';
 import { PauseSettingsCard } from '../pause/PauseSettings';
-import { useInterceptor } from '../interceptor/AntiBrowser';
-import { uid } from '../../lib/format';
 import { parseHHMM, todayISO } from '../../lib/date';
 
 function DraftNumberInput({
@@ -195,10 +193,6 @@ export function Settings() {
     }
   };
 
-  // Settings shares the app-wide interceptor hook so "Test intercept" opens
-  // the same full-screen pause the real thing uses (without re-patching window.open).
-  const interceptor = useInterceptor({ patch: false });
-
   const exportData = async () => {
     const exported = await prepareTransferData(data);
     const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
@@ -233,48 +227,6 @@ export function Settings() {
     e.target.value = '';
   };
 
-  const addSite = () => {
-    const name = window.prompt('Site to intercept (e.g. reddit.com)');
-    if (!name) return;
-    const clean = name.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
-    if (!clean) return;
-    update((d) => {
-      d.settings.distractionSites.push({ id: uid(), name: clean } as DistractionSite);
-    });
-    toast(`${clean} will be intercepted`);
-  };
-
-  const removeSite = (id: string) => {
-    update((d) => { d.settings.distractionSites = d.settings.distractionSites.filter((s) => s.id !== id); });
-  };
-
-  // The watched websites, shown in the one pause card on the phone and in the desktop card.
-  const siteChips = (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 14 }}>
-      {data.settings.distractionSites.length === 0 && (
-        <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No sites watched yet.</p>
-      )}
-      {data.settings.distractionSites.map((s) => (
-        <span
-          key={s.id}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            background: 'var(--surface-tint)', borderRadius: 'var(--r-pill)',
-            padding: '4px 10px', fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)',
-          }}
-        >
-          {s.name}
-          <button
-            onClick={() => removeSite(s.id)}
-            aria-label={`Remove ${s.name}`}
-            style={{ display: 'flex', color: 'var(--text-muted)' }}
-          >
-            <Icon name="X" size={12} />
-          </button>
-        </span>
-      ))}
-    </div>
-  );
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
@@ -284,6 +236,7 @@ export function Settings() {
           <h1 className="lr-page-title">Settings</h1>
         </StaggerItem>
 
+        <Fold id="set-look" icon="Sun" title="Look and layout" summary="Light or dark, motion, card size">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>Appearance</p>
@@ -341,65 +294,17 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
         {/* ---- The pause before games and apps (Android) ---- */}
         {isAndroidNative() && (
           <StaggerItem>
-            <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))}>
-              <p style={{ fontSize: 13.5 }}>Websites opened from this app</p>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5 }}>
-                Links to these sites get the same pause. Android can't see websites in other browsers, so add your browser to the apps above for those.
-              </p>
-              {siteChips}
-              <div style={{ marginTop: 10 }}><Button variant="ghost" onClick={addSite}><Icon name="Plus" size={14} /> Watch a site</Button></div>
-            </PauseSettingsCard>
+            <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))} />
           </StaggerItem>
         )}
 
-        {/* ---- The pause for websites (desktop; on the phone it lives in the card above) ---- */}
-        {!isAndroidNative() && (
-        <StaggerItem>
-          <Card style={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-              <div style={{ display: 'flex', gap: 11 }}>
-                <span style={{
-                  width: 34, height: 34, borderRadius: 12, flexShrink: 0,
-                  background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <Icon name="Shield" size={17} style={{ color: 'var(--accent)' }} />
-                </span>
-                <div>
-                  <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>The pause</p>
-                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
-                    When you head to a distracting site, the app asks for one slow breath first. If you carry on, it asks what you need right now.
-                  </p>
-                </div>
-              </div>
-              <Toggle
-                checked={data.settings.interceptorEnabled}
-                onChange={(v) => update((d) => { d.settings.interceptorEnabled = v; })}
-                label="Interceptor"
-              />
-            </div>
-
-            {data.settings.interceptorEnabled && (
-              <>
-                {siteChips}
-                <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-                  <Button variant="ghost" onClick={addSite}><Icon name="Plus" size={14} /> Watch a site</Button>
-                  <Button variant="ghost" onClick={() => interceptor.intercept('demo')}>
-                    <Icon name="Bolt" size={14} /> Try the pause
-                  </Button>
-                </div>
-                <p className="eyebrow" style={{ margin: '16px 0 8px' }}>Pauses this week</p>
-                <PauseWeekStrip />
-              </>
-            )}
-          </Card>
-        </StaggerItem>
-        )}
-
         {/* ---- Daily energy quest ---- */}
+        <Fold id="set-energy" icon="Bolt" title="Energy goal" summary="Your daily energy check-in level">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Daily energy quest</p>
@@ -417,13 +322,19 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
         {/* ---- Quiet automations ---- */}
+        <Fold id="set-auto" icon="Wand" title="Quiet automations" summary="Small things the app does by itself">
         <AutomationsCard />
+        </Fold>
 
         {/* ---- Where you are (automatic place) ---- */}
+        <Fold id="set-place" icon="MapPin" title="Where you are" summary="Home, Work, Commute and Out">
         <PlaceSettingsCard />
+        </Fold>
 
+        <Fold id="set-profile" icon="User" title="Profile" summary="Name, currency, payday, income">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>Profile</p>
@@ -465,7 +376,9 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
+        <Fold id="set-rhythms" icon="MoonStars" title="Life rhythms" summary="Digital sunset, outdoor goal, reminders">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Life rhythms</p>
@@ -573,7 +486,9 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
+        <Fold id="set-sync" icon="Wifi" title="Sync with your PC" summary="Over your home Wi-Fi, no accounts">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 4 }}>
@@ -627,6 +542,7 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
         <QrScannerSheet
           open={qrOpen}
           onClose={() => setQrOpen(false)}
@@ -637,8 +553,11 @@ export function Settings() {
           }}
         />
 
+        <Fold id="set-updates" icon="Refresh" title="Updates" summary={`v${APP_VERSION}`}>
         <UpdatesCard />
+        </Fold>
 
+        <Fold id="set-data" icon="Download" title="Your data" summary="Backups and the tour">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Your data</p>
@@ -656,7 +575,9 @@ export function Settings() {
             <SafetyCopies />
           </Card>
         </StaggerItem>
+        </Fold>
 
+        <Fold id="set-reset" icon="Settings" title="Setup and reset" summary="Re-run setup, start clean, demo data">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Setup &amp; Reset</p>
@@ -689,6 +610,7 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+        </Fold>
 
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 0 4px' }}>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
-import { todayISO, addDays, weekdayShort } from '../../lib/date';
+import { todayISO } from '../../lib/date';
 import { pausesToday } from '../../lib/selectors';
 import { Card, Icon } from '../../ui/bits';
 import { StaggerItem, springSnappy } from '../../ui/motion';
@@ -20,7 +20,7 @@ import { StaggerItem, springSnappy } from '../../ui/motion';
  *                              items: "5 things to pick up today".
  *  3. Focus ignition         — finishing a focus block suggests logging
  *                              energy while it's still fresh (via toast).
- *  4. Win counter            — interceptor pauses today unlock a small
+ *  4. Win counter            — turning back from the pause today unlocks a small
  *                              congratulation at 3+ (fires once per day).
  */
 
@@ -90,9 +90,9 @@ export function useAutomations() {
     toast(`${items.length} things on the shopping list — a quick trip clears it`);
   }, [data.settings.automationsEnabled, data.shopping, today, toast]);
 
-  // 4. Interceptor win celebration — 3+ pauses in a day, once per day.
+  // 4. Pause celebration: turning back from the pause 3+ times in a day, once per day.
   useEffect(() => {
-    if (!data.settings.automationsEnabled || !data.settings.interceptorEnabled) return;
+    if (!data.settings.automationsEnabled) return;
     if (fired.current.win === today) return;
 
     const n = pausesToday(data);
@@ -101,7 +101,7 @@ export function useAutomations() {
     fired.current.win = today;
     if (!claimDailyToast(WIN_KEY, today)) return;
     toast(`${n} wins over the feed today. The feed is losing.`);
-  }, [data.settings.automationsEnabled, data.settings.interceptorEnabled, data.pauses, data, today, toast]);
+  }, [data.settings.automationsEnabled, data.pauses, data, today, toast]);
 }
 
 // 3. Focus ignition — exported so Life's focus timer can call it when a
@@ -130,7 +130,7 @@ export function AutomationsCard() {
     { id: 'rollover', icon: 'CalendarCheck' as const, name: 'Carry forward', body: "Yesterday's unfinished tasks move to today, with undo — once a day, mid-morning." },
     { id: 'shopping', icon: 'ShoppingCart' as const, name: 'Shopping digest', body: 'A morning reminder when 3+ items are waiting on the list.' },
     { id: 'ignition', icon: 'Bolt' as const, name: 'Focus ignition', body: 'After a focus block, one gentle prompt to log energy while it\'s fresh.' },
-    { id: 'wins', icon: 'Shield' as const, name: 'Pause celebration', body: 'Three or more interceptor pauses in a day earns a quiet nod.' },
+    { id: 'wins', icon: 'Shield' as const, name: 'Pause celebration', body: 'Turning back from the pause three times in a day earns a quiet nod.' },
   ];
 
   const on = data.settings.automationsEnabled;
@@ -199,41 +199,5 @@ export function AutomationsCard() {
         </button>
       </Card>
     </StaggerItem>
-  );
-}
-
-// Week strip used by the Automations card in Settings — shows at a glance
-// which days had interceptor pauses this week.
-export function PauseWeekStrip() {
-  const { data } = useStore();
-  const week = Array.from({ length: 7 }, (_, i) => addDays(todayISO(), -6 + i));
-  return (
-    <div style={{ display: 'flex', gap: 6 }}>
-      {week.map((d) => {
-        const n = data.pauses.filter((p) => p.date === d).length;
-        return (
-          <div key={d} style={{ flex: 1, textAlign: 'center' }}>
-            <div style={{
-              height: 30, borderRadius: 8, position: 'relative', overflow: 'hidden',
-              background: 'var(--surface-tint)',
-              border: d === todayISO() ? '1.5px solid var(--accent)' : '1px solid transparent',
-            }}>
-              {n > 0 && (
-                <motion.div
-                  initial={{ height: 0 }}
-                  animate={{ height: `${Math.min(100, n * 25)}%` }}
-                  transition={springSnappy}
-                  style={{ position: 'absolute', bottom: 0, width: '100%', background: 'var(--accent-soft)' }}
-                />
-              )}
-              <span className="num" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11.5, fontWeight: n > 0 ? 500 : 400, color: n > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
-                {n > 0 ? n : '·'}
-              </span>
-            </div>
-            <p style={{ fontSize: 9.5, color: 'var(--text-muted)', marginTop: 4 }}>{weekdayShort(d)[0]}</p>
-          </div>
-        );
-      })}
-    </div>
   );
 }

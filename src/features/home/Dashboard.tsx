@@ -15,7 +15,7 @@ import type { AppData, DashboardCards, Habit } from '../../types';
 import { AnimatedNumber, Celebration } from '../../ui/Animate';
 import { WeekGlanceCard } from './WeekGlanceCard';
 import { nowHHMM } from '../../lib/dayplan';
-import { FocusHero, GlanceSwipeCard, LaterTodayCard, MonthSpendCard, PlaceSwitch, SlimRingRow, TonightCard, pickFocus, pickGlanceTab } from './TodayFocus';
+import { FocusHero, GlanceLine, LaterTodayCard, MonthSpendCard, PlaceSwitch, SlimRingRow, TonightCard, pickFocus, pickGlanceTab } from './TodayFocus';
 import type { HeroRing } from './TodayFocus';
 import { EnergySheet } from '../energy/EnergyLog';
 import { useAddEffect } from '../../lib/useAddEffect';
@@ -435,10 +435,7 @@ export function Dashboard({
             )}
             {cards.weekGlance && (
               <StaggerItem>
-                <GlanceSwipeCard
-                  initial={glanceTab}
-                  renderTab={(g) => (g === 'week' ? <WeekGlanceCard /> : g === 'money' ? (curtainActive ? <TonightCard onTab={onTab} /> : <MonthSpendCard onTab={onTab} />) : <TonightCard onTab={onTab} />)}
-                />
+                <GlanceLine tab={glanceTab} hideMoney={curtainActive} onTab={onTab} />
               </StaggerItem>
             )}
           </>

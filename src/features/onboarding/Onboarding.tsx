@@ -59,7 +59,6 @@ interface OnboardingDraft {
   sunset: string;
   guardEnabled: boolean;
   softCurtainEnabled: boolean;
-  watchedSites: string[];
   habits: DraftHabit[];
   people: DraftPerson[];
   firstWin: string | null;
@@ -93,7 +92,6 @@ const DEFAULT_DRAFT: OnboardingDraft = {
   sunset: '22:00',
   guardEnabled: true,
   softCurtainEnabled: true,
-  watchedSites: [],
   habits: [],
   people: [],
   firstWin: null,
@@ -107,8 +105,6 @@ const FIRST_WIN_OPTIONS: { id: string; title: string; area: 'health' | 'personal
   { id: 'sunset', title: 'Close the PC at digital sunset', area: 'personal' },
 ];
 const BUDGET_PRESETS = ['Groceries', 'Eating out', 'Transport', 'Fun', 'Health'];
-const SITE_PRESETS = ['youtube.com', 'reddit.com', 'x.com', 'instagram.com', 'tiktok.com', 'news.ycombinator.com'];
-const MOBILE_APP_PRESETS = ['Instagram', 'TikTok', 'YouTube', 'Reddit', 'X / Twitter', 'Chrome / Feeds'];
 const HABIT_PRESETS: { name: string; kind: HabitKind; icon: IconName; target: number; color: string }[] = [
   { name: 'Morning walk', kind: 'movement', icon: 'Walk', target: 5, color: 'accent' },
   { name: 'Drink water', kind: 'water', icon: 'GlassFilled', target: 7, color: 'accent' },
@@ -516,7 +512,6 @@ export function Onboarding() {
   const [budgetAmt, setBudgetAmt] = useState('');
   const [debtName, setDebtName] = useState('');
   const [debtAmt, setDebtAmt] = useState('');
-  const [customSite, setCustomSite] = useState('');
   const [customHabit, setCustomHabit] = useState('');
   const [personName, setPersonName] = useState('');
   const [personCadence, setPersonCadence] = useState<'weekly' | 'monthly'>('weekly');
@@ -734,7 +729,6 @@ export function Onboarding() {
         d.settings.sunsetTime = sunsetClean;
         d.settings.guardEnabled = draft.guardEnabled;
         d.settings.softCurtainEnabled = draft.softCurtainEnabled;
-        d.settings.distractionSites = draft.watchedSites.map((site) => ({ id: uid(), name: site }));
         d.settings.onboarded = true;
         d.settings.tourSeen = true;
       });
@@ -790,29 +784,6 @@ export function Onboarding() {
       debts: [...prev.debts, { id: uid(), name: n, total: debtAmt.trim() || '0' }],
     }));
     setDebtName(''); setDebtAmt('');
-  };
-
-  const toggleSite = (site: string) => {
-    hapticTap();
-    setDraft((prev) => ({
-      ...prev,
-      watchedSites: prev.watchedSites.includes(site)
-        ? prev.watchedSites.filter((s) => s !== site)
-        : [...prev.watchedSites, site],
-    }));
-  };
-
-  const addCustomSite = () => {
-    const raw = customSite.trim();
-    if (!raw) return;
-    const looksLikeDomain = raw.includes('.') || /^https?:\/\//i.test(raw);
-    const clean = looksLikeDomain
-      ? raw.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
-      : raw;
-    if (!clean) return;
-    hapticTap();
-    if (!draft.watchedSites.includes(clean)) set('watchedSites', [...draft.watchedSites, clean]);
-    setCustomSite('');
   };
 
   const toggleHabitPreset = (p: (typeof HABIT_PRESETS)[number]) => {
@@ -1959,47 +1930,6 @@ export function Onboarding() {
                   <Toggle checked={draft.softCurtainEnabled} onChange={(v) => set('softCurtainEnabled', v)} label="Soft curtain" />
                 </div>
 
-                <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
-                  <p style={{ fontSize: 13, fontWeight: 500, marginBottom: mobileWatch ? 4 : 6 }}>
-                    {mobileWatch ? 'Distracting phone apps to pause for (optional)' : 'Distraction sites to watch (optional)'}
-                  </p>
-                  {mobileWatch && (
-                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.45 }}>
-                      Powers your in-app 5-second pause ritual. Android doesn&apos;t let apps block other apps without Accessibility access.
-                    </p>
-                  )}
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
-                    {(mobileWatch ? MOBILE_APP_PRESETS : SITE_PRESETS).map((site) => {
-                      const on = draft.watchedSites.includes(site);
-                      return (
-                        <button
-                          key={site}
-                          type="button"
-                          onClick={() => toggleSite(site)}
-                          className="press"
-                          style={{
-                            fontSize: 11.5, padding: compactScreen ? '7px 12px' : '4px 10px', borderRadius: 'var(--r-pill)',
-                            background: on ? 'var(--accent)' : 'var(--surface-solid)',
-                            color: on ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                          }}
-                        >
-                          {site}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <TextInput
-                      placeholder={mobileWatch ? 'Add app or site (e.g. Twitch)' : 'Add site (e.g. twitch.tv)'}
-                      value={customSite}
-                      onChange={(e) => setCustomSite(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') addCustomSite(); }}
-                      enterKeyHint="done"
-                      style={{ flex: 1 }}
-                    />
-                    <Button variant="ghost" onClick={addCustomSite} style={{ minHeight: compactScreen ? 44 : undefined }}><Icon name="Plus" size={14} /></Button>
-                  </div>
-                </div>
               </>
             )}
 

@@ -298,7 +298,7 @@ export interface AppData {
   people: Person[];
   reviews: WeeklyReview[];
   energy: EnergyEntry[];
-  pauses: PauseEntry[]; // anti-browser interceptor log
+  pauses: PauseEntry[]; // each time you chose "Back to my life" in the pause
   appPauses: AppPauseEntry[]; // the pause before games and apps you picked (Android)
   places: Place[]; // geo-achievements: private real-world pins
   water: WaterEntry[]; // hydration pace log (glasses per day)
@@ -330,9 +330,9 @@ export interface AppData {
     locationLat?: number; // saved coords for offline golden-hour calculation
     locationLon?: number;
     contextMode: ContextMode;
-    distractionSites: DistractionSite[];
+    distractionSites: DistractionSite[]; // no longer used (the link interceptor is gone); kept so older saves load
     energyGoal: number; // 1-5
-    interceptorEnabled: boolean; // anti-browser: intercept distraction URLs, log a pause
+    interceptorEnabled: boolean; // no longer used (the link interceptor is gone); kept so older saves load
     focusGuardEnabled: boolean; // auto-suggest an interceptor pause when a focus block ends
     automationsEnabled: boolean; // master switch for quiet automations (rollover, shopping digest)
     waterGoal: number; // glasses per day (hydration pace bell)
