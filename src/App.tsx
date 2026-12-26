@@ -28,6 +28,7 @@ import { useAutomations } from './features/automations/Automations';
 import { useNotifications } from './lib/notifications';
 import { isPhotoRef, savePhoto, toPhotoRef } from './lib/photoStore';
 import { ingestTransferData } from './lib/sync';
+import { savePreSyncSnapshot } from './lib/syncBackup';
 import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/native';
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
 import { daypart } from './lib/date';
@@ -285,6 +286,8 @@ function Main() {
           const parsed = JSON.parse(json) as unknown;
           const clean = await ingestTransferData(parsed);
           const backup = structuredClone(dataRef.current);
+          // Keep a lasting copy of what was here, in case Undo is missed.
+          await savePreSyncSnapshot(backup, 'sync-from-phone');
           update((d) => { Object.assign(d, clean); });
           toast('Synced from phone', () => { update((d) => { Object.assign(d, backup); }); });
         } catch {

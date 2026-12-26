@@ -52,7 +52,12 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (releaseKeystore.exists()) {
                 signingConfig signingConfigs.release
+            } else if (System.getenv('CI')) {
+                // A release built on GitHub must use the real key. A throwaway
+                // debug key would make phones refuse to update over the old app.
+                throw new GradleException('Release keystore missing: set the ANDROID_KEYSTORE_BASE64 secret.')
             } else {
+                // Local test builds only.
                 signingConfig signingConfigs.debug
             }
         }

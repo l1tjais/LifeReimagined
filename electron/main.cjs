@@ -282,7 +282,19 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
+// Only one copy of the app may run. A second launch (desktop shortcut, Start
+// menu, installer relaunch) just brings the already-open window forward, so two
+// copies never fight over the same data, tray icon and Ctrl+Shift+L shortcut.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (app.isReady()) showMainWindow();
+  });
+}
+
+if (gotSingleInstanceLock) app.whenReady().then(() => {
   ipcMain.on('lr:open-url-ack', () => { /* kept for future use */ });
 
   ipcMain.on('lr:open-external', (_e, url) => {
