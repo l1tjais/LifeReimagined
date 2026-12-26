@@ -1,7 +1,7 @@
 // Builds one ordered list of "what's in my day": habits, meals, tasks and
 // the sun. Shared by the Today dashboard ("Later today") and Plans → My day.
 import type { AppData, Habit } from '../types';
-import { parseHHMM, todayISO } from './date';
+import { addDays, parseHHMM, todayISO } from './date';
 import { checkedOn } from './selectors';
 import { DEFAULT_COORDS, solarTimes } from './solar';
 
@@ -12,6 +12,8 @@ export interface DayItem {
   kind: DayItemKind;
   /** Minutes since midnight, or null for "any time today". */
   minute: number | null;
+  /** True when the time comes from your own history rather than a guess. */
+  learned?: boolean;
   title: string;
   sub?: string;
   done: boolean;
@@ -23,6 +25,39 @@ export interface DayItem {
 }
 
 const MEAL_TIME: Record<string, number> = { breakfast: 8 * 60, lunch: 12 * 60 + 30, snack: 16 * 60, dinner: 19 * 60 };
+
+/** Current local time as HH:mm, stored on a habit tick so the app can learn your rhythm. */
+export const nowHHMM = (d = new Date()): string =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+const median = (xs: number[]): number => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+};
+
+/**
+ * When you usually tick this habit, learned on this device from your own
+ * history (last 60 days). Weekdays and weekends are learned apart once there
+ * are enough ticks for each. Null until there are at least 3 timed ticks.
+ */
+export function learnedHabitMinute(d: AppData, habitId: string, date = todayISO()): number | null {
+  const since = addDays(date, -60);
+  const timed = d.checks
+    .filter((c) => c.habitId === habitId && c.at && c.date >= since)
+    .map((c) => ({ min: parseHHMM(c.at), weekend: isWeekend(c.date) }))
+    .filter((x): x is { min: number; weekend: boolean } => x.min !== null);
+  if (timed.length < 3) return null;
+  const today = isWeekend(date);
+  const same = timed.filter((x) => x.weekend === today).map((x) => x.min);
+  const pool = same.length >= 3 ? same : timed.map((x) => x.min);
+  return Math.round(median(pool) / 5) * 5;
+}
+
+const isWeekend = (iso: string): boolean => {
+  const day = new Date(iso + 'T12:00:00').getDay();
+  return day === 0 || day === 6;
+};
 
 // Habits have no clock time, so give each a sensible place in the day.
 export function habitMinute(h: Habit, sunset: string | undefined): number | null {
@@ -57,10 +92,12 @@ export function buildDay(d: AppData, now = new Date()): DayItem[] {
   const waterGoal = d.settings.waterGoal || 8;
 
   for (const h of d.habits.filter((x) => !x.archived)) {
+    const learned = learnedHabitMinute(d, h.id, t);
     items.push({
       id: `h-${h.id}`,
       kind: 'habit',
-      minute: habitMinute(h, d.settings.sunsetTime),
+      minute: learned ?? habitMinute(h, d.settings.sunsetTime),
+      learned: learned !== null,
       title: h.name,
       sub: h.kind === 'water' ? `${waterToday} of ${waterGoal} glasses` : h.keystone ? 'Keystone habit' : undefined,
       done: checkedOn(d, h.id, t),

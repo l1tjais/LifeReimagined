@@ -17,6 +17,7 @@ export interface HabitCheck {
   id: string;
   habitId: string;
   date: string; // YYYY-MM-DD
+  at?: string; // HH:mm when it was ticked (used to learn your usual time)
 }
 
 export interface WeighIn {
@@ -312,5 +313,20 @@ export interface AppData {
     layoutDensity: 'comfortable' | 'compact'; // card realignment: spacious vs tight
     contentWidth: 'centered' | 'full'; // centered column vs edge-to-edge
     dashboardCards?: DashboardCards;
+    placeAuto?: PlaceAuto; // automatic Home / Work / Commute / Outdoors switching
   };
+}
+
+export interface SavedPlace { lat: number; lon: number }
+
+export interface PlaceAuto {
+  enabled: boolean;
+  useLocation: boolean; // phone: compare your position to saved Home / Work
+  home?: SavedPlace;
+  work?: SavedPlace;
+  workDays: number[]; // 0 = Sunday … 6 = Saturday
+  workStart: string; // HH:mm
+  workEnd: string; // HH:mm
+  commuteMin: number; // minutes before start / after end counted as commute
+  manualUntil?: number; // epoch ms: a manual pick wins until then
 }

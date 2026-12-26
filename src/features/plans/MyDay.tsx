@@ -6,7 +6,7 @@ import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { todayISO } from '../../lib/date';
 import { uid } from '../../lib/format';
-import { buildDay, fmtMinute, solarToday } from '../../lib/dayplan';
+import { buildDay, fmtMinute, nowHHMM, solarToday } from '../../lib/dayplan';
 import type { DayItem } from '../../lib/dayplan';
 import { tasksUpcoming } from '../../lib/selectors';
 import { Icon, colorVar } from '../../ui/bits';
@@ -96,7 +96,7 @@ export function MyDay({ onAddTask }: { onAddTask: () => void }) {
         hapticTap();
         toast(`Unchecked ${i.title}`, () => update((d) => { d.checks.push(...removed); }));
       } else {
-        const entry = { id: uid(), habitId: id, date: t };
+        const entry = { id: uid(), habitId: id, date: t, at: nowHHMM() };
         update((d) => { d.checks.push(entry); });
         hapticSuccess();
         toast(`${i.title} done`, () => update((d) => { d.checks = d.checks.filter((c) => c.id !== entry.id); }));

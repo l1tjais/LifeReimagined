@@ -1,3 +1,4 @@
+import { setPlaceManually } from '../../lib/place';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../lib/store';
@@ -33,7 +34,7 @@ export function ContextCard() {
   const setMode = (next: ContextMode) => {
     if (next === mode) return;
     hapticTick();
-    update((d) => { d.settings.contextMode = next; });
+    setPlaceManually(update, next);
   };
 
   const h = new Date().getHours();
