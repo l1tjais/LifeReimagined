@@ -1,10 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { prettyDate, todayISO } from '../../lib/date';
 import { uid } from '../../lib/format';
-import { Button, Card, Chip, EmptyState, Icon } from '../../ui/bits';
+import { Button, Card, Chip, EmptyState, Icon, Segmented } from '../../ui/bits';
+import { MyDay } from './MyDay';
+import { plansViewRequest } from '../../lib/ui';
 import { Stagger, StaggerItem, springSnappy, springBouncy } from '../../ui/motion';
 import { Field, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { DatePicker } from '../../ui/DatePicker';
@@ -71,7 +73,23 @@ export function Plans() {
   const [time, setTime] = useState('');
   const [area, setArea] = useState<Task['area']>('personal');
 
+  const [view, setView] = useState<'list' | 'myday'>(() => {
+    const v = plansViewRequest.pending ?? 'list';
+    plansViewRequest.pending = null;
+    return v;
+  });
+
   useAddEffect((t) => { if (t === 'task') setOpen(true); });
+
+  // The Today screen's "See my day" link opens this tab on My day.
+  useEffect(() => {
+    const onView = (e: Event) => {
+      const v = (e as CustomEvent<string>).detail;
+      if (v === 'myday' || v === 'list') { setView(v); plansViewRequest.pending = null; }
+    };
+    window.addEventListener('lr:plans-view', onView);
+    return () => window.removeEventListener('lr:plans-view', onView);
+  }, []);
 
   const active = data.tasks.filter((t) => !t.done);
   const today = active.filter((t) => t.date === todayISO()).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
@@ -106,13 +124,30 @@ export function Plans() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">Plans</p>
-              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>One calm list</h1>
+              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>{view === 'myday' ? 'My day' : 'One calm list'}</h1>
             </div>
-            <Button variant="ghost" onClick={() => setOpen(true)}>
-              <Icon name="Plus" size={15} /> Add task
-            </Button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Segmented
+                value={view}
+                onChange={setView}
+                options={[{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }]}
+              />
+              {view === 'list' && (
+                <Button variant="ghost" onClick={() => setOpen(true)}>
+                  <Icon name="Plus" size={15} /> Add task
+                </Button>
+              )}
+            </div>
           </div>
         </StaggerItem>
+
+        {view === 'myday' && (
+          <StaggerItem>
+            <MyDay onAddTask={() => setOpen(true)} />
+          </StaggerItem>
+        )}
+
+        {view === 'list' && (<>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14, alignItems: 'start' }}>
           <StaggerItem>
@@ -171,6 +206,7 @@ export function Plans() {
             </Card>
           </StaggerItem>
         )}
+        </>)}
       </Stagger>
 
       <Sheet open={open} onClose={() => { setOpen(false); setTitle(''); setDate(todayISO()); setTime(''); setArea('personal'); }} title="Add task">

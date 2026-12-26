@@ -9,6 +9,8 @@ import { blankData, seedData, CONTEXT_META } from '../../lib/seed';
 import { PALETTES } from '../../lib/palettes';
 import { getSavedSyncUrl, ingestTransferData, prepareTransferData, pullFromSyncHost, pushToSyncHost } from '../../lib/sync';
 import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
+import { listPreSyncSnapshots, loadPreSyncSnapshot, savePreSyncSnapshot, SNAPSHOT_REASON_LABEL } from '../../lib/syncBackup';
+import type { SnapshotInfo } from '../../lib/syncBackup';
 import { isAndroidNative } from '../../lib/native';
 import { APP_VERSION, GITHUB_RELEASES_URL } from '../../lib/version';
 import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, hasInAppApkInstaller } from '../../lib/updater';
@@ -170,6 +172,7 @@ export function Settings() {
     try {
       const clean = await pullFromSyncHost(syncUrl, syncPin);
       const backup = structuredClone(data);
+      await savePreSyncSnapshot(backup, 'sync-from-pc');
       update((d) => { Object.assign(d, clean); });
       toast('Pulled latest data from PC', () => { update((d) => { Object.assign(d, backup); }); });
     } catch (err) {
@@ -217,6 +220,7 @@ export function Settings() {
           const parsed = JSON.parse(reader.result as string) as unknown;
           const clean = await ingestTransferData(parsed);
           const backup = structuredClone(data);
+          await savePreSyncSnapshot(backup, 'import');
           update((d) => { Object.assign(d, clean); });
           toast('Backup restored', () => { update((d) => { Object.assign(d, backup); }); });
         } catch {
@@ -686,6 +690,7 @@ export function Settings() {
               </Button>
               <input ref={fileRef} type="file" accept="application/json" onChange={importData} style={{ display: 'none' }} />
             </div>
+            <SafetyCopies />
           </Card>
         </StaggerItem>
 
@@ -990,5 +995,78 @@ function UpdatesCard() {
         </div>
       </Card>
     </StaggerItem>
+  );
+}
+
+/**
+ * Automatic copies taken right before a sync or import replaced this
+ * device's data. Lets the person go back even after the Undo toast is gone.
+ */
+function SafetyCopies() {
+  const { data, update } = useStore();
+  const toast = useToast();
+  const [copies, setCopies] = useState<SnapshotInfo[]>([]);
+  const [selected, setSelected] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      void listPreSyncSnapshots().then((list) => {
+        if (!alive) return;
+        setCopies(list);
+        setSelected((cur) => (list.some((c) => c.id === cur) ? cur : list[0]?.id ?? ''));
+      });
+    };
+    load();
+    window.addEventListener('lr:snapshots-changed', load);
+    return () => {
+      alive = false;
+      window.removeEventListener('lr:snapshots-changed', load);
+    };
+  }, []);
+
+  if (!copies.length) return null;
+
+  const when = (iso: string) => new Date(iso).toLocaleString(undefined, {
+    weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+
+  const restore = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const snap = await loadPreSyncSnapshot(selected);
+      if (!snap) {
+        toast("Couldn't open that safety copy");
+        return;
+      }
+      const backup = structuredClone(data);
+      update((d) => { Object.assign(d, snap); });
+      toast('Safety copy restored', () => { update((d) => { Object.assign(d, backup); }); });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+      <p style={{ fontSize: 13, fontWeight: 500, marginBottom: 2 }}>Safety copies</p>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10, lineHeight: 1.5 }}>
+        Saved automatically before each sync or import replaces your data. The newest 5 are kept on this device.
+      </p>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ flex: 1, minWidth: 220 }}>
+          <Select value={selected} onChange={(e) => setSelected(e.target.value)}>
+            {copies.map((c) => (
+              <option key={c.id} value={c.id}>{SNAPSHOT_REASON_LABEL[c.reason]} · {when(c.takenAt)}</option>
+            ))}
+          </Select>
+        </div>
+        <Button variant="ghost" disabled={busy || !selected} onClick={() => { void restore(); }}>
+          <Icon name="Refresh" size={15} /> Restore this copy
+        </Button>
+      </div>
+    </div>
   );
 }

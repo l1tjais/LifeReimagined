@@ -8,3 +8,11 @@ export interface UI {
 
 export const UIContext = createContext<UI>({ openAdd: () => {}, navigate: () => {} });
 export const useUI = () => useContext(UIContext);
+
+// Lets another screen ask Plans to open on a given view, even before the
+// Plans tab has been opened for the first time.
+export const plansViewRequest: { pending: 'list' | 'myday' | null } = { pending: null };
+export function requestPlansView(v: 'list' | 'myday') {
+  plansViewRequest.pending = v;
+  window.dispatchEvent(new CustomEvent('lr:plans-view', { detail: v }));
+}
