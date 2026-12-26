@@ -60,7 +60,18 @@ let syncServer = null;
 let syncPin = null;
 let syncSnapshot = '{}';
 let syncTimer = null;
+let syncFailures = 0;
 const MAX_SYNC_BYTES = 15 * 1024 * 1024; // 15 MB
+// After this many wrong PINs the server shuts itself down, so nobody on the
+// network can work through the 900,000 possible PINs.
+const MAX_SYNC_PIN_FAILURES = 10;
+// Only the LifeReimagined app itself may talk to the sync server from a web
+// page. Native/no-Origin clients still need the PIN.
+const SYNC_ALLOWED_ORIGINS = new Set([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+]);
 
 function getLanIP() {
   const nets = os.networkInterfaces();
@@ -74,7 +85,8 @@ function getLanIP() {
   return '127.0.0.1';
 }
 
-function stopSyncServer() {
+function stopSyncServer(reason) {
+  const wasRunning = Boolean(syncServer);
   if (syncTimer) {
     clearTimeout(syncTimer);
     syncTimer = null;
@@ -84,21 +96,45 @@ function stopSyncServer() {
     syncServer = null;
   }
   syncPin = null;
+  syncFailures = 0;
+  if (wasRunning && reason && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('lr:sync-stopped', { reason });
+  }
 }
 
-function setCors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+function setCors(req, res) {
+  const origin = req.headers.origin;
+  if (origin && SYNC_ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-LR-Pin');
+}
+
+function pinMatches(provided) {
+  if (!syncPin) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(syncPin, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function startSyncServer() {
   return new Promise((resolve, reject) => {
     stopSyncServer();
     syncPin = String(crypto.randomInt(100000, 1000000));
+    syncFailures = 0;
 
     const server = http.createServer((req, res) => {
-      setCors(res);
+      // Browsers on the same network must not be able to read or overwrite
+      // data: refuse any web page that isn't the app itself.
+      const origin = req.headers.origin;
+      if (origin && !SYNC_ALLOWED_ORIGINS.has(origin)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Origin not allowed' }));
+        return;
+      }
+      setCors(req, res);
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
@@ -106,9 +142,11 @@ function startSyncServer() {
       }
 
       const providedPin = String(req.headers['x-lr-pin'] || '').trim();
-      if (!syncPin || providedPin !== syncPin) {
+      if (!pinMatches(providedPin)) {
+        syncFailures += 1;
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Invalid PIN' }));
+        if (syncFailures >= MAX_SYNC_PIN_FAILURES) stopSyncServer('too-many-attempts');
         return;
       }
 
@@ -167,7 +205,7 @@ function startSyncServer() {
       const port = typeof addr === 'object' && addr ? addr.port : 0;
       syncServer = server;
       // Auto-stop after 10 minutes so the local port never stays open indefinitely.
-      syncTimer = setTimeout(() => stopSyncServer(), 10 * 60 * 1000);
+      syncTimer = setTimeout(() => stopSyncServer('timeout'), 10 * 60 * 1000);
       resolve({ url: `http://${getLanIP()}:${port}`, pin: syncPin, port });
     });
   });

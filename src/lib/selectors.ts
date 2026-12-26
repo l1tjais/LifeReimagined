@@ -56,12 +56,17 @@ export const daysLeftInMonth = (): number => {
 };
 
 // Days until next payday (useful for display; budgets themselves are monthly).
+// 0 on payday itself. A payday past the end of a short month (e.g. the 31st in
+// April) falls on that month's last day.
 export const daysToPayday = (d: AppData): number => {
-  const today = Number(todayISO().slice(8, 10));
-  const pd = d.profile.payday;
-  const dim = daysInMonth(todayISO());
-  if (pd <= today) return dim - today + pd;
-  return pd - today;
+  const t = todayISO();
+  const today = Number(t.slice(8, 10));
+  const pd = Math.max(1, Math.round(d.profile.payday) || 1);
+  const dim = daysInMonth(t);
+  const thisMonthPay = Math.min(pd, dim);
+  if (thisMonthPay >= today) return thisMonthPay - today;
+  const nextMonth = addDays(t, dim - today + 1); // 1st of next month
+  return dim - today + Math.min(pd, daysInMonth(nextMonth));
 };
 
 export const budgetTotals = (d: AppData) => {

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { todayISO, daysInMonth, weekdayShort } from '../../lib/date';
-import { noSpendSummary } from '../../lib/selectors';
+import { monthlySafeSummary, noSpendSummary } from '../../lib/selectors';
 import { money, uid } from '../../lib/format';
 import { Button, Card, Chip, Icon, Ring } from '../../ui/bits';
 import { springSnappy, springSoft } from '../../ui/motion';
@@ -15,14 +15,14 @@ import type { Transaction } from '../../types';
 export function VelocityCard() {
   const { data } = useStore();
   const t = todayISO();
-  const month = t.slice(0, 7);
   const dayOfMonth = parseInt(t.slice(8), 10);
   const dim = daysInMonth(t);
 
-  const spentThisMonth = data.transactions
-    .filter((x) => x.date.slice(0, 7) === month && x.amountCents < 0)
-    .reduce((s, x) => s + Math.abs(x.amountCents), 0);
-  const budget = data.budgets.reduce((s, b) => s + b.limitCents, 0) || data.profile.monthlyIncomeCents;
+  // Same limit and spending as the "safe to spend" figure, so the two cards
+  // never disagree (budgets count only their categories; income minus bills).
+  const summary = monthlySafeSummary(data);
+  const spentThisMonth = summary.spent;
+  const budget = summary.limit;
 
   const expectedByNow = Math.round((budget * dayOfMonth) / dim);
   const delta = expectedByNow - spentThisMonth; // positive = under budget (good)
