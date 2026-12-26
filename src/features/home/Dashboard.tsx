@@ -29,7 +29,7 @@ import type { TabId } from '../../app/Shell';
 import { hapticSuccess, hapticTap, hapticTick, useIsCompact } from '../../lib/native';
 
 const CARD_TOGGLES: { key: keyof DashboardCards; label: string; desc: string }[] = [
-  { key: 'vitals', label: 'Ring row', desc: 'Water, weight, best streak and energy.' },
+  { key: 'vitals', label: 'Ring row', desc: 'Water, weight, best streak and energy. On wider screens.' },
   { key: 'nextUp', label: 'Next up', desc: 'The next few things, picked for where you are.' },
   { key: 'weekGlance', label: 'Week · money · dinner', desc: 'Your week, this month’s spending and tonight’s dinner.' },
   { key: 'daySeal', label: 'Evening wrap-up', desc: 'Shows up in the evening to close the day.' },
@@ -146,11 +146,43 @@ export function Dashboard({
     onTab('plans');
   };
 
+  // What you chose in the pause shows up here: an outing in progress or a rest.
+  const pauseS = data.settings.appPause;
+  const pauseTiles: { key: string; label: string; icon: IconName; score: number; title: string; body: string; cta: string; onAction: () => void }[] = [];
+  if (pauseS?.outingSince && Date.now() - pauseS.outingSince < 6 * 3600_000) {
+    const mins = Math.max(1, Math.round((Date.now() - pauseS.outingSince) / 60_000));
+    pauseTiles.push({
+      key: 'pause-outing', label: "You're out", icon: 'Walk', score: 200,
+      title: pauseS.outingTitle ?? 'Time outside',
+      body: `You chose this instead of a game. ${mins} minute${mins === 1 ? '' : 's'} so far.`,
+      cta: `I'm back · log ${Math.min(mins, 240)} min`,
+      onAction: () => {
+        update((d) => {
+          if (d.settings.appPause) { d.settings.appPause.outingSince = undefined; d.settings.appPause.outingTitle = undefined; }
+          const last = [...d.appPauses].reverse().find((p) => p.need === 'outside' || p.need === 'lonely');
+          if (last && !last.helped) last.helped = 'went';
+        });
+        logWalk(Math.min(mins, 240));
+      },
+    });
+  }
+  if (pauseS?.restUntil && pauseS.restUntil > Date.now()) {
+    const until = new Date(pauseS.restUntil);
+    pauseTiles.push({
+      key: 'pause-rest', label: 'Resting', icon: 'Moon', score: 190,
+      title: `Rest until ${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}`,
+      body: 'A real break, away from screens. Nothing counts against you.',
+      cta: "I'm done resting",
+      onAction: () => update((d) => { if (d.settings.appPause) d.settings.appPause.restUntil = undefined; }),
+    });
+  }
+
   const suggestions = pickFocus({
     data, now, pastSunset, outMin: outMinToday, outGoal, waterToday, waterGoal, onTab, openMyDay,
     logWalk, addWater: quickAddWater, toggleHabit: toggleHabitById, completeTask,
     startFocus: (min) => { hapticTap(); startFocusPreset(min); onTab('life'); },
     extra: [
+      ...pauseTiles,
       ...billsDue.filter((b) => b.daysUntil <= 1 && !curtainActive).slice(0, 1).map((b) => ({
         key: `bill-${b.id}`, label: 'Bill due', icon: 'Wallet' as IconName, score: 62,
         title: `${b.name} is due ${b.daysUntil === 0 ? 'today' : 'tomorrow'}`,
@@ -218,11 +250,11 @@ export function Dashboard({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
             <div style={{ minWidth: 0, flex: 1 }}>
               <p className="eyebrow">
-                {prettyDate(t)}
+                {prettyDate(t)} · {partOfDay(now)}
                 {dayNum !== null && <span style={{ color: 'var(--sand)', marginLeft: 6 }}>· Day {dayNum}</span>}
               </p>
-              <h1 style={{ fontSize: compact ? 23 : 26, fontWeight: 500, letterSpacing: '-0.02em', marginTop: 2 }}>
-                {greeting()}, {data.profile.name || 'friend'}
+              <h1 className="lr-page-title" style={{ marginTop: 2 }}>
+                {isDesktop ? `${greeting()}, ${data.profile.name || 'friend'}` : `Hi, ${data.profile.name || 'friend'}`}
               </h1>
               {data.baseline?.why && (
                 <p
@@ -286,11 +318,11 @@ export function Dashboard({
                 title="Customize Today"
                 className="press"
                 style={{
-                  width: isDesktop ? 36 : 40,
-                  height: isDesktop ? 36 : 40,
+                  width: isDesktop ? 36 : 38,
+                  height: isDesktop ? 36 : 38,
                   borderRadius: 12,
-                  background: 'var(--surface-tint)',
-                  border: '1px solid var(--line)',
+                  background: 'var(--surface-solid)',
+                  boxShadow: 'var(--shadow-card)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -308,11 +340,11 @@ export function Dashboard({
                   title="Settings"
                   className="press"
                   style={{
-                    width: 40,
-                    height: 40,
+                    width: 38,
+                    height: 38,
                     borderRadius: 12,
-                    background: 'var(--surface-tint)',
-                    border: '1px solid var(--line)',
+                    background: 'var(--surface-solid)',
+                    boxShadow: 'var(--shadow-card)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -353,8 +385,8 @@ export function Dashboard({
           </StaggerItem>
         )}
 
-        {/* One slim row of rings */}
-        {cards.vitals && (
+        {/* One slim row of rings (wider screens; on the phone the big tile carries the rings) */}
+        {cards.vitals && isDesktop && (
           <StaggerItem>
             <SlimRingRow
               rings={[
@@ -679,6 +711,15 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
       </Card>
     </StaggerItem>
   );
+}
+
+function partOfDay(now: Date): string {
+  const h = now.getHours();
+  if (h < 5) return 'Night';
+  if (h < 12) return 'Morning';
+  if (h < 18) return 'Afternoon';
+  if (h < 22) return 'Evening';
+  return 'Night';
 }
 
 function bestStreak(data: Parameters<typeof habitStreak>[0]): number {

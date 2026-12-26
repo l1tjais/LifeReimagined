@@ -53,6 +53,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     reviews: Array.isArray(d.reviews) ? d.reviews : [],
     energy: Array.isArray(d.energy) ? d.energy : [],
     pauses: Array.isArray(d.pauses) ? d.pauses : [],
+    appPauses: Array.isArray(d.appPauses) ? d.appPauses : [],
     places: Array.isArray(d.places) ? d.places : [],
     water: Array.isArray(d.water) ? d.water : [],
     memories: Array.isArray(d.memories) ? d.memories : [],

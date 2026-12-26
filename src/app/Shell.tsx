@@ -118,37 +118,27 @@ function Sidebar({ tab, onTab, name }: { tab: TabId; onTab: (t: TabId) => void; 
   );
 }
 
+// Phone: four tabs and the add button. Life and Meals live inside Health, behind a small switch at the top.
+const PHONE_TABS: TabId[] = ['home', 'health', 'money', 'plans'];
+export const PHONE_GROUPS: Partial<Record<TabId, TabId[]>> = { health: ['health', 'life', 'meals'] };
+const groupOf = (t: TabId): TabId => (Object.entries(PHONE_GROUPS).find(([, g]) => g?.includes(t))?.[0] as TabId | undefined) ?? t;
+
 function BottomBar({ tab, onTab, addSlot }: { tab: TabId; onTab: (t: TabId) => void; addSlot?: React.ReactNode }) {
+  const tabs = PHONE_TABS.map((id) => TABS.find((t) => t.id === id)!);
+  const activeGroup = groupOf(tab);
+  // Coming back to Health opens the part you were last on (Health, Meals or Life).
+  const lastInGroup = useRef<Partial<Record<TabId, TabId>>>({});
+  if (activeGroup !== tab) lastInGroup.current[activeGroup] = tab;
+  else if (PHONE_GROUPS[tab]) lastInGroup.current[tab] = tab;
+  const go = (id: TabId) => {
+    hapticTap();
+    onTab(id === activeGroup ? id : (lastInGroup.current[id] ?? id));
+  };
   return (
-    <nav
-      aria-label="Main"
-      style={{
-        position: 'fixed',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 20,
-        background: 'var(--surface-solid)',
-        borderTop: '1px solid var(--line)',
-        borderRadius: '20px 20px 0 0',
-        padding: '6px 8px calc(8px + env(safe-area-inset-bottom))',
-        boxShadow: '0 -8px 28px rgba(0, 0, 0, 0.14)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div style={{ display: 'flex', gap: 0, flex: 1, justifyContent: 'space-around' }}>
-        {TABS.slice(0, 3).map((t) => (
-          <NavIcon key={t.id} t={t} active={t.id === tab} onClick={() => { hapticTap(); onTab(t.id); }} />
-        ))}
-      </div>
-      <div style={{ flexShrink: 0, padding: '0 4px' }}>{addSlot}</div>
-      <div style={{ display: 'flex', gap: 0, flex: 1, justifyContent: 'space-around' }}>
-        {TABS.slice(3).map((t) => (
-          <NavIcon key={t.id} t={t} active={t.id === tab} onClick={() => { hapticTap(); onTab(t.id); }} />
-        ))}
-      </div>
+    <nav aria-label="Main" className="lr-bottombar">
+      {tabs.slice(0, 2).map((t) => <NavIcon key={t.id} t={t} active={t.id === activeGroup} onClick={() => go(t.id)} />)}
+      <div className="lr-bottombar-add">{addSlot}</div>
+      {tabs.slice(2).map((t) => <NavIcon key={t.id} t={t} active={t.id === activeGroup} onClick={() => go(t.id)} />)}
     </nav>
   );
 }
@@ -156,29 +146,34 @@ function BottomBar({ tab, onTab, addSlot }: { tab: TabId; onTab: (t: TabId) => v
 function NavIcon({ t, active, onClick }: { t: { id: TabId; label: string; icon: IconName }; active: boolean; onClick: () => void }) {
   return (
     <button
-      key={t.id}
       aria-label={t.label}
+      aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className="press"
-      style={{ position: 'relative', width: 44, height: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}
+      className={`press lr-navicon${active ? ' on' : ''}`}
     >
-      <span
-        aria-hidden
-        style={{
-          position: 'absolute',
-          top: 2,
-          width: 38,
-          height: 34,
-          borderRadius: 12,
-          background: active ? 'var(--accent-soft)' : 'transparent',
-          transition: 'background 110ms ease',
-        }}
-      />
-      <span style={{ position: 'relative', display: 'flex' }}>
-        <Icon name={t.icon} size={18} style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }} />
-      </span>
-      <span style={{ position: 'relative', fontSize: 9, fontWeight: 500, color: active ? 'var(--text)' : 'var(--text-muted)' }}>{t.label}</span>
+      <Icon name={t.icon} size={23} />
+      <span>{t.label}</span>
     </button>
+  );
+}
+
+// The small switch at the top of Health / Meals / Life on the phone.
+function GroupSwitch({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) {
+  const group = PHONE_GROUPS[groupOf(tab)];
+  if (!group) return null;
+  return (
+    <div className="lr-groupswitch" role="tablist">
+      {group.map((id) => {
+        const t = TABS.find((x) => x.id === id)!;
+        const on = id === tab;
+        return (
+          <button key={id} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => { if (!on) { hapticTap(); onTab(id); } }}>
+            {on && <motion.span layoutId="lr-groupswitch-pill" className="lr-groupswitch-pill" transition={springSoft} />}
+            <span className="lr-groupswitch-in"><Icon name={t.icon} size={15} /> {t.label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -221,8 +216,12 @@ export function Shell({
             top: 0,
             left: 0,
             right: 0,
-            height: 'calc(12px + env(safe-area-inset-top))',
-            background: 'linear-gradient(to bottom, var(--bg) 65%, transparent)',
+            // Only as tall as the status bar, and see-through, so the app runs all the way up
+            // behind the camera while the clock and battery stay readable.
+            height: 'env(safe-area-inset-top)',
+            background: 'color-mix(in srgb, var(--bg) 55%, transparent)',
+            backdropFilter: 'blur(14px) saturate(1.3)',
+            WebkitBackdropFilter: 'blur(14px) saturate(1.3)',
             pointerEvents: 'none',
             zIndex: 15,
           }}
@@ -251,9 +250,10 @@ export function Shell({
                   width: '100%',
                   padding: isDesktop
                     ? '18px 18px 110px'
-                    : 'calc(16px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom))',
+                    : 'calc(14px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom))',
                 }}
               >
+                {!isDesktop && <GroupSwitch tab={p.id} onTab={handleTab} />}
                 {p.node}
               </div>
             </section>

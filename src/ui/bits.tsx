@@ -10,6 +10,7 @@ import {
   IconMoon, IconDeviceDesktop, IconShoppingCart, IconClock, IconDotsVertical,
   IconSparkles, IconBattery, IconBattery3, IconBattery4, IconShield, IconRefresh,
   IconWand, IconBolt, IconPencil, IconArrowUp, IconArrowDown, IconWifi, IconCompass, IconAdjustmentsHorizontal,
+  IconTrees, IconMessageCircle, IconDeviceGamepad2, IconShoe, IconNotes, IconBed, IconMapPin, IconLeaf, IconUser,
 } from '@tabler/icons-react';
 
 export const iconMap = {
@@ -57,6 +58,15 @@ export const iconMap = {
   Wifi: IconWifi,
   Compass: IconCompass,
   Sliders: IconAdjustmentsHorizontal,
+  Trees: IconTrees,
+  Message: IconMessageCircle,
+  Gamepad: IconDeviceGamepad2,
+  Shoe: IconShoe,
+  Notes: IconNotes,
+  Bed: IconBed,
+  MapPin: IconMapPin,
+  Leaf: IconLeaf,
+  User: IconUser,
 } as const;
 
 export type IconName = keyof typeof iconMap;
@@ -188,8 +198,8 @@ export function Segmented<T extends string>({
           bottom: 3,
           left: 0,
           borderRadius: 'var(--r-pill)',
-          background: 'var(--accent)',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+          background: 'var(--surface-solid)',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
           pointerEvents: 'none',
         }}
       />
@@ -208,8 +218,8 @@ export function Segmented<T extends string>({
               padding: '6px 14px',
               borderRadius: 'var(--r-pill)',
               fontSize: 13,
-              fontWeight: 500,
-              color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+              fontWeight: active ? 600 : 500,
+              color: active ? 'var(--text)' : 'var(--text-secondary)',
               transition: 'color 150ms ease',
             }}
           >

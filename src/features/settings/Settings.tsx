@@ -6,7 +6,6 @@ import { Stagger, StaggerItem } from '../../ui/motion';
 import { Field, Select, TextInput } from '../../ui/Sheet';
 import type { DistractionSite } from '../../types';
 import { blankData, seedData } from '../../lib/seed';
-import { CUSTOM_SWATCHES, DEFAULT_CUSTOM_ACCENT, PALETTES } from '../../lib/palettes';
 import { getSavedSyncUrl, ingestTransferData, prepareTransferData, pullFromSyncHost, pushToSyncHost } from '../../lib/sync';
 import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
 import { listPreSyncSnapshots, loadPreSyncSnapshot, savePreSyncSnapshot, SNAPSHOT_REASON_LABEL } from '../../lib/syncBackup';
@@ -18,6 +17,7 @@ import type { UpdateCheckResult } from '../../lib/updater';
 import { requestNotificationPermission, sendTestNotification } from '../../lib/notifications';
 import { AutomationsCard, PauseWeekStrip } from '../automations/Automations';
 import { PlaceSettingsCard } from './PlaceSettings';
+import { PauseSettingsCard } from '../pause/PauseSettings';
 import { useInterceptor } from '../interceptor/AntiBrowser';
 import { uid } from '../../lib/format';
 import { parseHHMM, todayISO } from '../../lib/date';
@@ -252,8 +252,8 @@ export function Settings() {
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
       <Stagger style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
         <StaggerItem>
-          <p className="eyebrow">Settings</p>
-          <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>Make it yours</h1>
+          <p className="eyebrow">Make it yours</p>
+          <h1 className="lr-page-title">Settings</h1>
         </StaggerItem>
 
         <StaggerItem>
@@ -271,37 +271,6 @@ export function Settings() {
                 ]}
               />
             </div>
-            <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 10 }}>Color theme</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 9 }}>
-              {PALETTES.map((p) => {
-                const active = data.settings.accentPalette === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => update((d) => { d.settings.accentPalette = p.id; })}
-                    className="press"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left',
-                      padding: '9px 11px', borderRadius: 'var(--r-md)',
-                      background: active ? 'var(--surface-glass-strong)' : 'var(--surface-tint)',
-                      border: active ? `1.5px solid ${p.accent}` : '1.5px solid transparent',
-                    }}
-                  >
-                    <span style={{ display: 'flex', flexShrink: 0, position: 'relative', width: 28, height: 18 }}>
-                      <span style={{ width: 18, height: 18, borderRadius: '50%', background: p.id === 'custom' ? (data.settings.customAccent || DEFAULT_CUSTOM_ACCENT) : p.accent, border: '2px solid var(--surface-solid)' }} />
-                      <span style={{ width: 15, height: 15, borderRadius: '50%', background: p.secondary, border: '2px solid var(--surface-solid)', position: 'absolute', left: 11, top: 1.5 }} />
-                    </span>
-                    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                      <span style={{ fontSize: 12.5, fontWeight: 500 }}>{p.label}</span>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.mood}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {data.settings.accentPalette === 'custom' && <CustomColorPicker />}
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
@@ -344,6 +313,13 @@ export function Settings() {
             </div>
           </Card>
         </StaggerItem>
+
+        {/* ---- The pause before games and apps (Android) ---- */}
+        {isAndroidNative() && (
+          <StaggerItem>
+            <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))} />
+          </StaggerItem>
+        )}
 
         {/* ---- Anti-browser interceptor ---- */}
         <StaggerItem>
@@ -1045,31 +1021,3 @@ function SafetyCopies() {
   );
 }
 
-// "Your color": a few ready colors, or any color you like.
-function CustomColorPicker() {
-  const { data, update } = useStore();
-  const current = (data.settings.customAccent || DEFAULT_CUSTOM_ACCENT).toLowerCase();
-  const set = (hex: string) => update((d) => { d.settings.customAccent = hex; });
-  return (
-    <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-      {CUSTOM_SWATCHES.map((hex) => (
-        <button
-          key={hex}
-          type="button"
-          onClick={() => set(hex)}
-          aria-label={`Use ${hex}`}
-          aria-pressed={current === hex}
-          className="press"
-          style={{
-            width: 30, height: 30, borderRadius: '50%', background: hex,
-            boxShadow: current === hex ? '0 0 0 2px var(--surface-solid), 0 0 0 4px var(--text)' : 'none',
-          }}
-        />
-      ))}
-      <label className="press" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)', padding: '6px 10px', borderRadius: 99, background: 'var(--surface-tint)', cursor: 'pointer' }}>
-        <input type="color" value={current} onChange={(e) => set(e.target.value)} style={{ width: 20, height: 20, border: 'none', padding: 0, background: 'none' }} aria-label="Pick any color" />
-        Any color
-      </label>
-    </div>
-  );
-}

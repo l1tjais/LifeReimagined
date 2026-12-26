@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import {
-  budgetTotals, daysLeftInMonth, daysToPayday, safeToSpend, spentInCategory, totalIncomeThisMonth, totalSpentThisMonth, txThisMonth,
+  budgetTotals, daysLeftInMonth, monthlySafeSummary, daysToPayday, safeToSpend, spentInCategory, totalIncomeThisMonth, totalSpentThisMonth, txThisMonth,
 } from '../../lib/selectors';
 import { prettyDate, todayISO } from '../../lib/date';
 import { money, uid } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, Icon, colorVar } from '../../ui/bits';
-import { AnimatedNumber, Shimmer } from '../../ui/Animate';
+import { AnimatedNumber } from '../../ui/Animate';
+import { NestedRings } from '../home/TodayFocus';
 import { Stagger, StaggerItem, springSnappy } from '../../ui/motion';
 import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { useAddEffect } from '../../lib/useAddEffect';
@@ -83,6 +84,8 @@ export function Money() {
   const daysLeft = daysLeftInMonth();
   const paydayDays = daysToPayday(data);
   const safe = Math.max(0, safeToSpend(data));
+  const safeSummary = monthlySafeSummary(data);
+  const safeRing = safeSummary.limit > 0 ? Math.max(0, safeSummary.remaining) / safeSummary.limit : 0;
   const categories = data.budgets.map((b) => ({
     ...b, spent: spentInCategory(data, b.category), color: CATEGORY_COLORS[b.category] ?? 'accent',
   }));
@@ -108,8 +111,8 @@ export function Money() {
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <p className="eyebrow">Money</p>
-              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>Calm about your cash</h1>
+              <p className="eyebrow">{new Date().toLocaleDateString(undefined, { month: 'long' })}</p>
+              <h1 className="lr-page-title">Money</h1>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
               <Button variant="ghost" onClick={() => setOpen(true)}>
@@ -128,37 +131,38 @@ export function Money() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
           {/* Safe to spend hero */}
           <StaggerItem style={{ height: '100%' }}>
-            <Shimmer style={{
-              borderRadius: 'var(--r-lg)', padding: 22, background: 'var(--hero-grad)',
-              boxShadow: 'var(--shadow-card)', height: '100%',
-            }}>
-              <div style={{ position: 'absolute', top: -50, right: -30, width: 170, height: 170, borderRadius: '50%', background: 'radial-gradient(circle, var(--hero-glow), transparent 68%)', opacity: 0.5 }} />
-              <p style={{ fontSize: 11, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--text-on-dark-secondary)' }}>Safe to spend today</p>
-              <p className="num voice" style={{ fontSize: 44, fontWeight: 500, color: '#fff', marginTop: 4, letterSpacing: '-0.02em' }}>
-                <AnimatedNumber value={safe / 100} currency={currency} />
-              </p>
-              <p style={{ fontSize: 12.5, color: 'var(--text-on-dark-secondary)', marginTop: 2 }}>{daysLeft} day{daysLeft === 1 ? '' : 's'} left this month · {paydayDays}d to payday</p>
-              <div style={{ display: 'flex', gap: 20, marginTop: 18 }}>
+            <Card style={{ padding: 20, height: '100%' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+                <NestedRings rings={[{ key: 'safe', value: safeRing, color: 'var(--ring-money)' }]} size={96} stroke={12} />
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)' }}>Safe to spend today</p>
+                  <p className="num" style={{ fontSize: 38, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, marginTop: 2 }}>
+                    <AnimatedNumber value={safe / 100} currency={currency} />
+                  </p>
+                  <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>{daysLeft} day{daysLeft === 1 ? '' : 's'} left · {paydayDays}d to payday</p>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
                 <div>
-                  <p style={{ fontSize: 10.5, color: 'var(--text-on-dark-secondary)' }}>Spent</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>
+                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Spent</p>
+                  <p className="num" style={{ fontSize: 16, fontWeight: 600 }}>
                     <AnimatedNumber value={spent / 100} currency={currency} />
                   </p>
                 </div>
                 <div>
-                  <p style={{ fontSize: 10.5, color: 'var(--text-on-dark-secondary)' }}>Income</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 500, color: '#fff' }}>
+                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Income</p>
+                  <p className="num" style={{ fontSize: 16, fontWeight: 600 }}>
                     <AnimatedNumber value={income / 100} currency={currency} />
                   </p>
                 </div>
                 <div>
-                  <p style={{ fontSize: 10.5, color: 'var(--text-on-dark-secondary)' }}>{hasBudgets ? 'Budget left' : 'Left this month'}</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 500, color: leftValue < 0 ? '#f0a89d' : '#fff' }}>
+                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{hasBudgets ? 'Budget left' : 'Left this month'}</p>
+                  <p className="num" style={{ fontSize: 16, fontWeight: 600, color: leftValue < 0 ? 'var(--bad)' : undefined }}>
                     <AnimatedNumber value={leftValue / 100} currency={currency} />
                   </p>
                 </div>
               </div>
-            </Shimmer>
+            </Card>
           </StaggerItem>
 
           {/* Budget overview */}

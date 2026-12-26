@@ -74,7 +74,7 @@ export function Plans() {
   const [area, setArea] = useState<Task['area']>('personal');
 
   const [view, setView] = useState<'list' | 'myday'>(() => {
-    const v = plansViewRequest.pending ?? 'list';
+    const v = plansViewRequest.pending ?? 'myday';
     plansViewRequest.pending = null;
     return v;
   });
@@ -124,7 +124,7 @@ export function Plans() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">Plans</p>
-              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>{view === 'myday' ? 'My day' : 'One calm list'}</h1>
+              <h1 className="lr-page-title">{view === 'myday' ? 'My day' : 'To-do list'}</h1>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Segmented
