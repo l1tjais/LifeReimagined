@@ -59,6 +59,16 @@ const isWeekend = (iso: string): boolean => {
   return day === 0 || day === 6;
 };
 
+/** Lights out, sleep, bed: habits that belong at the end of the day, whatever their type. */
+export function isSleepHabit(h: Habit): boolean {
+  return h.kind === 'sleep' || /lights?\s*out|\bbed|sleep|wind\s*down|phone away/i.test(h.name);
+}
+
+/** About an hour after your digital sunset, never after midnight. */
+function bedtimeMinute(sunset: string | undefined): number {
+  return Math.min(23 * 60 + 45, (parseHHMM(sunset) ?? 22 * 60) + 60);
+}
+
 // Habits have no clock time, so give each a sensible place in the day.
 export function habitMinute(h: Habit, sunset: string | undefined): number | null {
   const name = h.name.toLowerCase();
@@ -70,9 +80,9 @@ export function habitMinute(h: Habit, sunset: string | undefined): number | null
   }
   if (/morning|wake|sunrise/.test(name)) return 7 * 60 + 30;
   if (/lunch|noon/.test(name)) return 12 * 60 + 30;
-  if (/evening|night|bed/.test(name)) return (parseHHMM(sunset) ?? 22 * 60) - 30;
+  if (isSleepHabit(h)) return bedtimeMinute(sunset);
+  if (/evening|night/.test(name)) return (parseHHMM(sunset) ?? 22 * 60) - 30;
   if (h.kind === 'water') return null;
-  if (h.kind === 'sleep') return (parseHHMM(sunset) ?? 22 * 60) - 30;
   return 18 * 60;
 }
 
@@ -92,7 +102,9 @@ export function buildDay(d: AppData, now = new Date()): DayItem[] {
   const waterGoal = d.settings.waterGoal || 8;
 
   for (const h of d.habits.filter((x) => !x.archived)) {
-    const learned = learnedHabitMinute(d, h.id, t);
+    let learned = learnedHabitMinute(d, h.id, t);
+    // Ticking "lights out" the next morning shouldn't teach the app that bedtime is in the morning.
+    if (learned !== null && isSleepHabit(h) && learned < 19 * 60) learned = null;
     items.push({
       id: `h-${h.id}`,
       kind: 'habit',

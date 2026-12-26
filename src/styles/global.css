@@ -124,6 +124,9 @@ body {
   box-shadow: 0 0 0 2px rgba(211, 162, 89, 0.32);
 }
 
+/* Toasts sit in the middle of the screen, however short the message is. */
+[data-sonner-toaster][data-x-position='center'] [data-sonner-toast] { left: 0; right: 0; margin-left: auto; margin-right: auto; }
+
 /* Sonner toast action button theme alignment */
 .lr-toast-action {
   background: transparent !important;
@@ -624,7 +627,7 @@ input, select, textarea {
 
 .lr-glance { display: flex; flex-direction: column; gap: 8px; }
 .lr-glance-tabs {
-  display: flex; gap: 2px; padding: 3px; border-radius: 99px; align-self: flex-start;
+  display: flex; gap: 2px; padding: 3px; border-radius: 99px; align-self: center;
   background: var(--surface-tint); border: 1px solid var(--line);
 }
 .lr-glance-tabs button { position: relative; padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
@@ -672,7 +675,7 @@ input, select, textarea {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; align-items: flex-start; justify-content: space-around;
   padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+  background: var(--surface-solid);
   border-top: 1px solid var(--line);
 }
 .lr-navicon {

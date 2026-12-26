@@ -335,8 +335,9 @@ export function Settings() {
                 <div>
                   <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Anti-browser interceptor</p>
                   <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
-                    When you head to a distracting site, the app asks for one breath first.
-                    Every pause you take is counted as a win.
+                    {isAndroidNative()
+                      ? 'Catches links to distracting sites that you open from inside this app. Android doesn\'t let apps see which website another browser is showing, so to pause before your browser or social media apps, use "The pause" above.'
+                      : 'When you head to a distracting site, the app asks for one breath first. Every pause you take is counted as a win.'}
                   </p>
                 </div>
               </div>

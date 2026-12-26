@@ -76,7 +76,8 @@ export function placesToGo(data: AppData) {
 }
 
 /** The one real thing shown first on the pause (version B). */
-export function realThingNow(data: AppData, now = new Date()): RealThing {
+export function realThingNow(data: AppData, now = new Date(), feed = false): RealThing {
+  const stillThere = feed ? 'It will still be there.' : 'The game will still be here.';
   const { daylight, sunsetMin } = lightLeft(data, now);
   const dark = !daylight || isPastSunset(data.settings.sunsetTime, now);
   const light = sunsetMin !== null ? ` Light until ${fmtMinute(sunsetMin)}.` : '';
@@ -89,14 +90,14 @@ export function realThingNow(data: AppData, now = new Date()): RealThing {
       return {
         kind: 'place', icon: placeIcon(place.kind), eyebrow: 'Right now',
         title: `Go to ${place.name}?`,
-        body: `${place.line}. ${outLine}${light} The game will still be here.`,
+        body: `${place.line}. ${outLine}${light} ${stillThere}`,
         cta: "I'll go", placeId: place.id,
       };
     }
     return {
       kind: 'walk', icon: 'Walk', eyebrow: 'Right now',
       title: 'Step outside for 10 minutes',
-      body: `Around the block and back. ${outLine}${light} The game will still be here.`,
+      body: `Around the block and back. ${outLine}${light} ${stillThere}`,
       cta: "I'll go",
     };
   }
@@ -125,7 +126,7 @@ export function realThingNow(data: AppData, now = new Date()): RealThing {
   return {
     kind: 'tea', icon: 'Leaf', eyebrow: 'Right now',
     title: 'Make a cup of tea first',
-    body: 'Five minutes away from the screen, then decide. The game will still be here.',
+    body: `Five minutes away from the screen, then decide. ${stillThere}`,
     cta: "I'll make one",
   };
 }

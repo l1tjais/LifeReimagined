@@ -216,12 +216,11 @@ export function Shell({
             top: 0,
             left: 0,
             right: 0,
-            // Only as tall as the status bar, and see-through, so the app runs all the way up
-            // behind the camera while the clock and battery stay readable.
-            height: 'env(safe-area-inset-top)',
-            background: 'color-mix(in srgb, var(--bg) 55%, transparent)',
-            backdropFilter: 'blur(14px) saturate(1.3)',
-            WebkitBackdropFilter: 'blur(14px) saturate(1.3)',
+            // Only as tall as the status bar, so the app runs all the way up behind the camera.
+            // No blur: blurring a bright button underneath smeared it into a smudge with a hard edge.
+            // A near-solid strip that fades out over a few pixels keeps the clock readable instead.
+            height: 'calc(env(safe-area-inset-top) + 10px)',
+            background: 'linear-gradient(to bottom, color-mix(in srgb, var(--bg) 94%, transparent) 0, color-mix(in srgb, var(--bg) 94%, transparent) calc(100% - 10px), transparent 100%)',
             pointerEvents: 'none',
             zIndex: 15,
           }}

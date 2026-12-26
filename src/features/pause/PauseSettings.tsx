@@ -9,6 +9,7 @@ import { Sheet } from '../../ui/Sheet';
 import { listPhoneApps, openAppSettings, openShowOnTop, openUsageAccess, pauseAvailable, pauseStatus } from '../../lib/pauseGuard';
 import type { PauseStatus, PhoneApp } from '../../lib/pauseGuard';
 import type { AppPauseSettings } from '../../types';
+import { KIND_LABEL, appKind, kindOrder } from './appKinds';
 
 const DEFAULTS: AppPauseSettings = { enabled: false, apps: [], askAgainMin: 30 };
 
@@ -32,6 +33,19 @@ export function PauseSettingsCard({ onTry }: { onTry: () => void }) {
   const s = data.settings.appPause ?? DEFAULTS;
   const [status] = usePauseStatus();
   const [picking, setPicking] = useState(false);
+  const [feedApps, setFeedApps] = useState<PhoneApp[]>([]);
+
+  // Once: if social media apps on this phone aren't covered yet, offer to add them.
+  useEffect(() => {
+    if (!pauseAvailable() || !s.enabled || s.feedsOffered || s.apps.length === 0) return;
+    let live = true;
+    void listPhoneApps().then((list) => {
+      if (!live) return;
+      const chosen = new Set(s.apps.map((a) => a.pkg));
+      setFeedApps(list.filter((a) => appKind(a) === 'feed' && !chosen.has(a.pkg)));
+    });
+    return () => { live = false; };
+  }, [s.enabled, s.feedsOffered, s.apps]);
 
   if (!pauseAvailable()) return null;
 
@@ -91,6 +105,22 @@ export function PauseSettingsCard({ onTry }: { onTry: () => void }) {
           <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
             Find LifeReimagined in the list Android opens, switch it on, then come back here.
           </p>
+        </div>
+      )}
+
+      {s.enabled && !s.feedsOffered && feedApps.length > 0 && (
+        <div style={{ marginTop: 16, background: 'var(--accent-soft)', borderRadius: 16, padding: '12px 14px' }}>
+          <p style={{ fontSize: 14, fontWeight: 600 }}>Add social media too?</p>
+          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
+            {feedApps.slice(0, 4).map((a) => a.label).join(', ')}{feedApps.length > 4 ? ` and ${feedApps.length - 4} more` : ''}. The pause will say "The feed can wait." before them.
+          </p>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <Button onClick={() => set((p) => {
+              p.apps = [...p.apps, ...feedApps.map((a) => ({ pkg: a.pkg, label: a.label, game: false }))];
+              p.feedsOffered = true;
+            })}>Add them</Button>
+            <Button variant="ghost" onClick={() => set((p) => { p.feedsOffered = true; })}>No thanks</Button>
+          </div>
         </div>
       )}
 
@@ -162,12 +192,13 @@ function AppPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   useEffect(() => {
     if (!open || apps) return;
-    void listPhoneApps().then((list) => {
+    void listPhoneApps().then((raw) => {
+      const list = raw.slice().sort((a, b) => kindOrder(appKind(a)) - kindOrder(appKind(b)) || a.label.localeCompare(b.label));
       setApps(list);
-      // First time: start with the games already picked.
+      // First time: start with games and social media already picked.
       if ((data.settings.appPause?.apps ?? []).length === 0) {
-        const games = list.filter((a) => a.game).map((a) => ({ pkg: a.pkg, label: a.label, game: true }));
-        if (games.length) update((d) => { d.settings.appPause = { ...(d.settings.appPause ?? DEFAULTS), apps: games }; });
+        const start = list.filter((a) => appKind(a) === 'game' || appKind(a) === 'feed').map((a) => ({ pkg: a.pkg, label: a.label, game: a.game }));
+        if (start.length) update((d) => { d.settings.appPause = { ...(d.settings.appPause ?? DEFAULTS), apps: start, feedsOffered: true }; });
       }
     });
   }, [open, apps, data.settings.appPause?.apps, update]);
@@ -184,13 +215,13 @@ function AppPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
       {apps && apps.length === 0 && <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Couldn't list your apps on this phone.</p>}
       {apps && apps.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.5 }}>Games are at the top and already picked. Add any app that pulls you in.</p>
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.5 }}>Games and social media are at the top and already picked. Add any app that pulls you in. Android only says which app is open, not which website, so adding a browser covers every site in it.</p>
           {apps.map((a) => (
             <div key={a.pkg} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
               {a.icon ? <img src={a.icon} alt="" width={32} height={32} style={{ borderRadius: 9 }} /> : <span style={{ width: 32, height: 32, borderRadius: 9, background: 'var(--surface-tint)' }} />}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.label}</p>
-                {a.game && <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Game</p>}
+                {KIND_LABEL[appKind(a)] && <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{KIND_LABEL[appKind(a)]}</p>}
               </div>
               <Toggle checked={chosen.has(a.pkg)} onChange={(v) => toggle(a, v)} label={a.label} />
             </div>

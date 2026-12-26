@@ -195,7 +195,7 @@ function Main() {
   const goHome = useCallback(() => setTab('home'), []);
   const pause = usePause(data, goHome);
   useEffect(() => {
-    const onTry = (e: Event) => pause.tryIt((e as CustomEvent<{ mode?: 'open' | 'timeup' }>).detail?.mode);
+    const onTry = (e: Event) => { const d = (e as CustomEvent<{ mode?: 'open' | 'timeup'; pkg?: string; label?: string }>).detail; pause.tryIt(d?.mode, d?.pkg, d?.label); };
     window.addEventListener('lr:try-pause', onTry);
     return () => window.removeEventListener('lr:try-pause', onTry);
   }, [pause.tryIt]);
