@@ -319,7 +319,8 @@ app.whenReady().then(() => {
   ipcMain.handle('lr:update-install', () => {
     if (!app.isPackaged || !autoUpdater) return { unpackaged: true };
     isQuitting = true;
-    autoUpdater.quitAndInstall(false, true);
+    // Silent install, then relaunch: no installer wizard for an in-app update.
+    setImmediate(() => autoUpdater.quitAndInstall(true, true));
     return { ok: true };
   });
 

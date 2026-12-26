@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { APP_VERSION, GITHUB_RELEASES_API, GITHUB_RELEASES_URL, NATIVE_SCHEMA } from './version';
 
@@ -11,6 +11,7 @@ export interface UpdateCheckResult {
   otaZipUrl?: string;
   otaChecksum?: string;
   apkUrl?: string;
+  apkChecksum?: string;
   exeUrl?: string;
   requiresFullApk: boolean;
 }
@@ -95,7 +96,10 @@ export async function checkForGitHubUpdate(): Promise<UpdateCheckResult> {
     : notesShaMatch
       ? notesShaMatch[1].toLowerCase()
       : undefined;
-  const apkUrl = findAssetObj((n) => n.endsWith('.apk'))?.browser_download_url;
+  const apkAsset = findAssetObj((n) => n.endsWith('.apk'));
+  const apkUrl = apkAsset?.browser_download_url;
+  const apkDigest = typeof apkAsset?.digest === 'string' ? apkAsset.digest.trim().replace(/^sha256:/i, '').toLowerCase() : '';
+  const apkChecksum = /^[a-f0-9]{64}$/.test(apkDigest) ? apkDigest : undefined;
   const exeUrl = findAssetObj((n) => n.endsWith('.exe'))?.browser_download_url;
 
   const schemaMatch = notes.match(/<!--\s*native-schema:\s*(\d+)\s*-->/i);
@@ -111,6 +115,7 @@ export async function checkForGitHubUpdate(): Promise<UpdateCheckResult> {
     otaZipUrl,
     otaChecksum,
     apkUrl,
+    apkChecksum,
     exeUrl,
     requiresFullApk,
   };
@@ -136,6 +141,47 @@ export async function applyAndroidOtaUpdate(
     });
     onProgress?.(100);
     await CapacitorUpdater.set(bundle);
+  } finally {
+    if (listenerHandle) {
+      try {
+        await listenerHandle.remove();
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+interface ApkInstallerPlugin {
+  canInstall(): Promise<{ allowed: boolean }>;
+  openInstallSettings(): Promise<void>;
+  downloadAndInstall(options: { url: string; sha256?: string }): Promise<{ launched: boolean }>;
+  addListener(event: 'progress', cb: (data: { percent: number }) => void): Promise<{ remove: () => Promise<void> }>;
+}
+
+const ApkInstaller = registerPlugin<ApkInstallerPlugin>('ApkInstaller');
+
+/** True when this Android build ships the in-app APK installer (added in native schema 4). */
+export function hasInAppApkInstaller(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkInstaller');
+}
+
+/**
+ * Downloads the release APK inside the app (no browser) and opens Android's own
+ * install prompt. Android always asks the person to confirm a sideloaded install.
+ */
+export async function downloadAndInstallApk(
+  url: string,
+  sha256: string | undefined,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  let listenerHandle: { remove: () => Promise<void> } | null = null;
+  try {
+    listenerHandle = await ApkInstaller.addListener('progress', (data) => {
+      if (typeof data?.percent === 'number') onProgress?.(Math.max(0, Math.min(100, Math.round(data.percent))));
+    });
+    await ApkInstaller.downloadAndInstall({ url, sha256 });
+    onProgress?.(100);
   } finally {
     if (listenerHandle) {
       try {
