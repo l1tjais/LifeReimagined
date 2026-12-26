@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+    # Adding changelog/vX.Y.Z.md to main publishes version X.Y.Z (must match package.json).
+    # Ordinary commits to main don't touch changelog/, so they never release anything.
+    branches:
+      - main
+    paths:
+      - 'changelog/v*.md'
   workflow_dispatch:
     inputs:
       tag:
@@ -15,8 +21,36 @@ permissions:
   contents: write
 
 jobs:
+  gate:
+    name: Decide whether to release
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == "branch" ]]; then
+            if [[ ! -f "changelog/v${VERSION}.md" ]]; then
+              echo "No changelog/v${VERSION}.md on main; nothing to release."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "v${VERSION} is already released; skipping."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
   build-web:
     name: Build Web OTA Bundle
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +70,8 @@ jobs:
 
   build-android:
     name: Build Android APK
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +135,8 @@ jobs:
 
   build-windows:
     name: Build Windows Installer
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -135,17 +173,24 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
-          if [[ "$TAG" != v* ]]; then
+          if [[ "$GITHUB_REF_TYPE" == "branch" || "$TAG" != v* ]]; then
             TAG="v${VERSION}"
           fi
           SCHEMA=$(grep -oE 'NATIVE_SCHEMA\s*=\s*[0-9]+' src/lib/version.ts | grep -oE '[0-9]+' || echo 1)
           OTA_SHA=$(sha256sum artifacts/web-bundle.zip | awk '{print $1}')
-          NOTES="Automated release for Windows & Android.\n\n<!-- native-schema: ${SCHEMA} -->\n<!-- ota-sha256: ${OTA_SHA} -->"
+          MARKERS="$(printf '\n\n<!-- native-schema: %s -->\n<!-- ota-sha256: %s -->' "$SCHEMA" "$OTA_SHA")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
+          elif [[ -f "changelog/${TAG}.md" ]]; then
+            # Plain-language change log written for this version.
+            gh release create "$TAG" artifacts/* \
+              --target "$GITHUB_SHA" \
+              --title "LifeReimagined ${TAG}" \
+              --notes "$(cat "changelog/${TAG}.md")${MARKERS}"
           else
             gh release create "$TAG" artifacts/* \
+              --target "$GITHUB_SHA" \
               --title "LifeReimagined ${TAG}" \
               --generate-notes \
-              --notes "$(printf '%b' "$NOTES")"
+              --notes "Automated release for Windows & Android.${MARKERS}"
           fi
