@@ -33,16 +33,13 @@ import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/nat
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
 import { daypart } from './lib/date';
 import { usePlaceAuto } from './lib/place';
-
-const CANVAS_BG = {
-  light: { morning: '#f6f1ea', afternoon: '#f3f2ef', night: '#ecedf4' },
-  dark: { morning: '#15141e', afternoon: '#111622', night: '#0d101b' },
-} as const;
+import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, migratePalette } from './lib/palettes';
+import type { AccentPalette } from './types';
 
 function useTheme(
   theme: 'system' | 'light' | 'dark',
-  accentPalette: string,
-  immersive: boolean,
+  accentPalette: AccentPalette,
+  customAccent: string | undefined,
   layoutDensity: 'comfortable' | 'compact',
   contentWidth: 'centered' | 'full',
   reducedMotion: boolean,
@@ -56,20 +53,23 @@ function useTheme(
     const apply = () => {
       const dark = isDark();
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
-      root.setAttribute('data-palette', accentPalette || 'horizon');
+      const palette = migratePalette(accentPalette);
+      root.setAttribute('data-palette', palette);
+      // "Your color" builds its accent, hero and ring color from the picked color.
+      const vars = palette === 'custom' ? customAccentVars(customAccent || DEFAULT_CUSTOM_ACCENT, dark) : null;
+      for (const k of CUSTOM_VARS) {
+        if (vars) root.style.setProperty(k, vars[k]); else root.style.removeProperty(k);
+      }
 
       // Layout & motion controls from Settings
       root.setAttribute('data-density', layoutDensity);
       root.setAttribute('data-width', contentWidth);
       root.setAttribute('data-reduced-motion', String(reducedMotion));
 
-      // Time-of-day tint only when Immersive Mode is on — otherwise the
-      // calm, neutral canvas is the baseline (:root has no data-daypart).
-      if (immersive) root.setAttribute('data-daypart', daypart());
-      else root.removeAttribute('data-daypart');
-
-      const dp = immersive ? daypart() : 'afternoon';
-      const bgHex = CANVAS_BG[dark ? 'dark' : 'light'][dp];
+      // Dawn to dusk follows the clock: warm mornings, clear days, deep blue evenings.
+      const dp = daypart();
+      root.setAttribute('data-daypart', dp);
+      const bgHex = canvasColor(palette, dark, dp);
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
         meta.setAttribute('content', bgHex);
@@ -95,14 +95,15 @@ function useTheme(
       document.removeEventListener('visibilitychange', onVis);
       mq?.removeEventListener('change', apply);
     };
-  }, [theme, accentPalette, immersive, layoutDensity, contentWidth, reducedMotion]);
+  }, [theme, accentPalette, customAccent, layoutDensity, contentWidth, reducedMotion]);
 }
 
-function FloatingAdd({ onClick }: { onClick: () => void }) {
+function FloatingAdd({ onClick, open = false }: { onClick: () => void; open?: boolean }) {
   return (
     <motion.button
       onClick={onClick}
-      whileHover={{ scale: 1.06, rotate: 90 }}
+      animate={{ rotate: open ? 45 : 0 }}
+      whileHover={{ scale: 1.06 }}
       whileTap={{ scale: 0.92 }}
       transition={springBouncy}
       aria-label="Add"
@@ -139,7 +140,7 @@ export default function App() {
   useTheme(
     data.settings.theme,
     data.settings.accentPalette,
-    data.settings.immersiveMode,
+    data.settings.customAccent,
     data.settings.layoutDensity,
     data.settings.contentWidth,
     data.settings.reducedMotion,
@@ -331,15 +332,15 @@ function Main() {
       <ToastHost>
         <StorageWatcher />
         <div className="app-canvas" />
-        <Shell tab={tab} onTab={setTab} name={data.profile.name} panels={panels} fab={isDesktop ? undefined : <FloatingAdd onClick={() => setAddOpen((v) => !v)} />} />
+        <Shell tab={tab} onTab={setTab} name={data.profile.name} panels={panels} fab={isDesktop ? undefined : <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />} />
 
         {/* Desktop floating add */}
         {isDesktop && (
           <div style={{ position: 'fixed', right: 26, bottom: 26, zIndex: 30 }}>
-            <FloatingAdd onClick={() => setAddOpen((v) => !v)} />
+            <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />
           </div>
         )}
-        <AddMenu open={addOpen} onPick={handlePick} onClose={() => setAddOpen(false)} />
+        <AddMenu open={addOpen} onPick={handlePick} onClose={() => setAddOpen(false)} centered={!isDesktop} />
         <Palette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}

@@ -397,7 +397,7 @@ export function Health() {
         <StaggerItem>
           <WeightChart />
           {data.profile.goalWeightKg && latest !== null && (
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: -6, paddingLeft: 4 }}>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 8, padding: '0 20px' }}>
               {kg(Math.abs(latest - data.profile.goalWeightKg))} from your goal of {kg(data.profile.goalWeightKg)}
             </p>
           )}

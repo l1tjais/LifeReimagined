@@ -183,7 +183,7 @@ export function Dashboard({
       ? [{
           key: 'spend',
           label: 'Safe to spend',
-          color: '#5fd09d',
+          color: 'var(--ring-money)',
           value: safeSummary.source === 'unset' || safeSummary.limit <= 0 ? 0 : safeSummary.remaining / safeSummary.limit,
           text: safeSummary.source === 'unset'
             ? 'Set up'
@@ -195,17 +195,17 @@ export function Dashboard({
     {
       key: 'habits',
       label: 'Habits',
-      color: 'color-mix(in oklab, var(--accent) 55%, white)',
+      color: 'var(--ring-habits)',
       value: habits.length ? done / habits.length : 0,
-      text: <>{done}<small>/{habits.length} done</small></>,
+      text: <><AnimatedNumber value={done} /><small>/{habits.length} done</small></>,
       onClick: () => { hapticTap(); onTab('health'); },
     },
     {
       key: 'outside',
       label: 'Outside',
-      color: '#ffb86b',
+      color: 'var(--ring-outside)',
       value: outMinToday / outGoal,
-      text: <>{outMinToday}<small>/{outGoal} min</small></>,
+      text: <><AnimatedNumber value={outMinToday} /><small>/{outGoal} min</small></>,
       onClick: () => { hapticTap(); onTab('life'); },
     },
   ];
@@ -358,10 +358,10 @@ export function Dashboard({
           <StaggerItem>
             <SlimRingRow
               rings={[
-                { key: 'water', value: waterToday / waterGoal, color: '#3aa6e0', label: 'Water', text: <>{waterToday}<small>/{waterGoal}</small></>, onClick: quickAddWater },
-                { key: 'weight', value: weightProgress, color: 'var(--good)', label: 'Weight', text: weight !== null ? weight.toFixed(1) : '—', onClick: () => { hapticTap(); onTab('health'); } },
-                { key: 'streak', value: streak / streakGoal, color: 'var(--sand)', label: 'Streak', text: <>{streak}<small>d</small></>, onClick: () => { hapticTap(); onTab('health'); } },
-                { key: 'energy', value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <>{energyNow}<small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
+                { key: 'water', value: waterToday / waterGoal, color: '#3aa6e0', label: 'Water', text: <><AnimatedNumber value={waterToday} /><small>/{waterGoal}</small></>, onClick: quickAddWater },
+                { key: 'weight', value: weightProgress, color: 'var(--good)', label: 'Weight', text: weight !== null ? <AnimatedNumber value={weight} decimals={1} /> : '—', onClick: () => { hapticTap(); onTab('health'); } },
+                { key: 'streak', value: streak / streakGoal, color: 'var(--sand)', label: 'Streak', text: <><AnimatedNumber value={streak} /><small>d</small></>, onClick: () => { hapticTap(); onTab('health'); } },
+                { key: 'energy', value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <><AnimatedNumber value={energyNow} decimals={1} /><small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
               ]}
             />
           </StaggerItem>

@@ -291,7 +291,7 @@ export function BinsCard() {
                 />
               </div>
               {!done && (
-                <button onClick={() => addTo(b.id)} className="press" style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 500, marginTop: 4 }}>
+                <button onClick={() => addTo(b.id)} className="press lr-addpill">
                   +{money(Math.min(1000, b.targetCents - b.savedCents), cur)}
                 </button>
               )}
