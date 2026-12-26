@@ -171,11 +171,12 @@ const NEED_LABEL: Record<PauseNeed, string> = {
   mind: 'Something on my mind',
   play: 'Just wanted to play',
   skip: "Didn't say",
+  back: 'Turned back',
 };
 
 const NEED_COLOR: Record<PauseNeed, string> = {
   outside: 'var(--good)', lonely: 'var(--good)', rest: 'var(--accent)', tired: 'var(--accent)',
-  avoid: 'var(--ring-habits, var(--accent))', mind: 'var(--ring-habits, var(--accent))', play: 'var(--sand)', skip: 'var(--text-muted)',
+  avoid: 'var(--ring-habits, var(--accent))', mind: 'var(--ring-habits, var(--accent))', play: 'var(--sand)', skip: 'var(--text-muted)', back: 'var(--good)',
 };
 
 const HELPED: Record<NonNullable<AppPauseEntry['helped']>, { label: string; icon: IconName }> = {
@@ -185,6 +186,7 @@ const HELPED: Record<NonNullable<AppPauseEntry['helped']>, { label: string; icon
   reached: { label: 'Reaching out to someone', icon: 'Message' },
   stopped: { label: 'Stopping when time was up', icon: 'Gamepad' },
   noted: { label: 'Writing it down', icon: 'Notes' },
+  back: { label: 'Turning back after one breath', icon: 'Leaf' },
 };
 
 const amountWord = (n: number, max: number) => (n === max ? 'most' : n / max >= 0.6 ? 'often' : n / max >= 0.3 ? 'some' : 'a little');
@@ -205,7 +207,7 @@ export function lookBack(data: AppData, today = todayISO()): LookBack | null {
   // Bored and lonely both came from the same answer in the pause; keep them apart only when it was said.
   const counts = new Map<PauseNeed, number>();
   for (const p of week) counts.set(p.need, (counts.get(p.need) ?? 0) + 1);
-  const named = [...counts.entries()].filter(([k]) => k !== 'skip').sort((a, b) => b[1] - a[1]);
+  const named = [...counts.entries()].filter(([k]) => k !== 'skip' && k !== 'back').sort((a, b) => b[1] - a[1]);
   const max = named[0]?.[1] ?? 1;
   const reasons = named.slice(0, 4).map(([k, n]) => ({ label: NEED_LABEL[k], word: amountWord(n, max), share: n / max, color: NEED_COLOR[k] }));
 

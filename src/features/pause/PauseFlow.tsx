@@ -16,13 +16,16 @@ import { buildDay, fmtMinute, nowHHMM } from '../../lib/dayplan';
 import { uid } from '../../lib/format';
 import { hapticSuccess, hapticTap, useAndroidBackButton } from '../../lib/native';
 import { letMeIn } from '../../lib/pauseGuard';
+import { linkHost, openLinkAnyway } from '../interceptor/AntiBrowser';
 import type { PauseTrigger } from '../../lib/pauseGuard';
 import type { AppData, AppPauseEntry, PauseNeed } from '../../types';
 import { OTHER_STEP, isLateAgain, peopleToReach, placeIcon, placesToGo, realThingNow, stepTopics } from './logic';
 import { isFeedLike } from './appKinds';
 import './pause.css';
 
-type Step = 'ask' | 'rest' | 'avoid' | 'out' | 'play' | 'timeup' | 'mind';
+type Step = 'breath' | 'ask' | 'rest' | 'avoid' | 'out' | 'play' | 'timeup' | 'mind';
+
+const BREATH_SECONDS = 3;
 
 const REST_NOTIFICATION_ID = 7302;
 const DEFAULT_ASK_AGAIN = 30;
@@ -42,18 +45,19 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
 }) {
   const { data, update } = useStore();
   const toast = useToast();
-  const [step, setStep] = useState<Step>(trigger.mode === 'timeup' ? 'timeup' : 'ask');
+  const [step, setStep] = useState<Step>(trigger.mode === 'timeup' ? 'timeup' : 'breath');
   const [hideThing, setHideThing] = useState(false);
   const entryId = useRef<string | null>(null);
   const now = useMemo(() => new Date(), []);
   const late = useMemo(() => trigger.mode === 'open' && isLateAgain(data, now), [data, now, trigger.mode]);
-  const appName = trigger.label || 'the app';
-  const isDemo = !trigger.pkg;
-  // Social media, video and browsers get "The feed can wait." Games keep their own words.
-  const feed = isFeedLike(data.settings.appPause?.apps.find((a) => a.pkg === trigger.pkg));
+  const appName = trigger.url && trigger.url !== 'demo' ? linkHost(trigger.url) : trigger.label || 'the app';
+  const link = trigger.url && trigger.url !== 'demo' ? trigger.url : undefined;
+  const isDemo = !trigger.pkg && !link;
+  // Social media, video, browsers and websites get "The feed can wait." Games keep their own words.
+  const feed = Boolean(trigger.url) || isFeedLike(data.settings.appPause?.apps.find((a) => a.pkg === trigger.pkg));
 
   useAndroidBackButton(() => {
-    if (step !== 'ask' && step !== 'timeup') { setStep('ask'); return true; }
+    if (step !== 'ask' && step !== 'timeup' && step !== 'breath') { setStep('ask'); return true; }
     onClose();
     return true;
   });
@@ -88,7 +92,17 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
   const openAnyway = async (minutes: number, timer: boolean) => {
     hapticTap();
     onClose();
+    if (link) { openLinkAnyway(link); return; }
     if (!isDemo) await letMeIn(trigger.pkg, minutes, timer);
+  };
+
+  const turnBack = () => {
+    hapticSuccess();
+    record('back', { helped: 'back' });
+    // Also counts as a win on the older "pauses over the feed" tally.
+    update((d) => { d.pauses.push({ id: uid(), date: todayISO(), kind: 'intercept' }); });
+    onGoToday();
+    onClose();
   };
 
   const startOuting = (title: string, placeId?: string) => {
@@ -122,6 +136,8 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
 
   const body = (() => {
     switch (step) {
+      case 'breath':
+        return null;
       case 'ask':
         return late
           ? <LateAsk appName={appName} feed={feed}
@@ -178,7 +194,7 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
           onPerson={(id, name) => reachedOut(id, name)}
           onLonely={() => record('lonely')} />;
       case 'play':
-        return <Play data={data} feed={feed} onBack={() => setStep('ask')} onPlay={(min) => void openAnyway(min, true)} />;
+        return <Play data={data} feed={feed} link={Boolean(link)} onBack={() => setStep('ask')} onPlay={(min) => void openAnyway(min, true)} />;
       case 'mind':
         return <Mind onBack={() => setStep('ask')} onSave={(text) => {
           hapticSuccess();
@@ -201,6 +217,15 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
           onKeepGoing={() => { record('play'); void openAnyway(askAgainMinutes(data), false); }} />;
     }
   })();
+
+  if (step === 'breath') {
+    return (
+      <motion.div className="lrp-backdrop lrp-breath-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+        <Breath feed={feed} appName={appName} isLink={Boolean(link)} isApp={!isDemo && !link}
+          onBack={turnBack} onContinue={() => { hapticTap(); setStep('ask'); }} />
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div className="lrp-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
@@ -273,7 +298,6 @@ function Ask({ data, appName, feed, hideThing, onHideThing, onReal, onPick, onSk
   return (
     <>
       <p className="lrp-eyebrow"><Icon name={feed ? 'Leaf' : 'Gamepad'} size={13} /> Before {appName}</p>
-      {feed && !hideThing && <p className="lrp-title">The feed can wait.</p>}
       {!hideThing ? (
         <div className="lrp-tile">
           <p className="lrp-eyebrow"><Icon name={thing.icon} size={13} /> {thing.eyebrow}</p>
@@ -285,7 +309,7 @@ function Ask({ data, appName, feed, hideThing, onHideThing, onReal, onPick, onSk
           </div>
         </div>
       ) : (
-        <p className="lrp-title">{feed ? 'The feed can wait. What do you need right now?' : 'What do you need right now?'}</p>
+        <p className="lrp-title">What do you need right now?</p>
       )}
       {!hideThing && <p className="lrp-label">Or, what do you need?</p>}
       {hideThing && <p className="lrp-sub">Any answer is fine.</p>}
@@ -452,7 +476,19 @@ function Out({ data, onBack, onPlace, onWalk, onPerson, onLonely }: {
   );
 }
 
-function Play({ data, feed, onBack, onPlay }: { data: AppData; feed: boolean; onBack: () => void; onPlay: (min: number) => void }) {
+function Play({ data, feed, link, onBack, onPlay }: { data: AppData; feed: boolean; link: boolean; onBack: () => void; onPlay: (min: number) => void }) {
+  if (link) {
+    // A website opens in your browser, where the app can't keep time, so no timer is promised here.
+    return (
+      <>
+        <p className="lrp-eyebrow" style={{ color: '#c27a07' }}><Icon name="Clock" size={13} /> Go ahead</p>
+        <p className="lrp-title">Okay. Eyes open.</p>
+        <p className="lrp-sub">It opens in your browser. Decide now when you'll close it.</p>
+        <Btn kind="amber" wide onClick={() => onPlay(0)}>Open it</Btn>
+        <Back onClick={onBack} />
+      </>
+    );
+  }
   const [min, setMin] = useState(30);
   const ends = new Date(Date.now() + min * 60_000);
   const endMin = ends.getHours() * 60 + ends.getMinutes();
@@ -521,3 +557,40 @@ function TimeUp({ data, pkg, feed, onStop, onMore, onKeepGoing }: { data: AppDat
 
 // Day items name their icon by string; only use it when the app knows that icon.
 const ICON_FALLBACK: Record<string, true> = { Walk: true, Sun: true, ChefHat: true, Check: true, Stretching: true, Book: true, MoonStars: true, GlassFilled: true, Heart: true, CalendarCheck: true };
+
+// ---------- The first screen: one slow breath ----------
+function Breath({ feed, appName, isLink, isApp, onBack, onContinue }: {
+  feed: boolean; appName: string; isLink: boolean; isApp: boolean; onBack: () => void; onContinue: () => void;
+}) {
+  const [left, setLeft] = useState(BREATH_SECONDS);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [left]);
+
+  const heading = feed ? 'The feed can wait.' : 'The game will still be there.';
+  const lead = isLink ? `You were heading to ${appName}` : isApp ? `You opened ${appName}` : null;
+  return (
+    <div className="lrp-breath">
+      <motion.div aria-hidden className="lrp-breath-halo" animate={{ scale: [1, 1.14, 1], opacity: [0.25, 0.45, 0.25] }} transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }} />
+      <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={springSoft} style={{ position: 'relative', textAlign: 'center', maxWidth: 420 }}>
+        <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 250, damping: 20, delay: 0.1 }} className="lrp-breath-icon">
+          <Icon name={feed ? 'Shield' : 'Gamepad'} size={32} style={{ color: '#e7c9a5' }} />
+        </motion.div>
+        <p className="lrp-breath-eyebrow">{left > 0 ? 'one slow breath' : 'ready when you are'}</p>
+        {lead && <p className="lrp-breath-lead">{lead}</p>}
+        <h2 className="lrp-breath-title">{heading}</h2>
+        <p className="lrp-breath-body">{feed ? 'It will still be there after one slow breath. It always is.' : 'Take one slow breath first. Then decide.'}</p>
+        <div className="lrp-breath-row">
+          <motion.button type="button" whileTap={{ scale: 0.96 }} className="lrp-breath-back" onClick={onBack}>Back to my life</motion.button>
+          {left <= 0 ? (
+            <motion.button type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className="lrp-breath-go" onClick={onContinue}>Continue, eyes open</motion.button>
+          ) : (
+            <motion.span key={left} initial={{ scale: 1.35, opacity: 0.9 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.8, ease: 'easeOut' }} className="lrp-breath-count num">{left}</motion.span>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

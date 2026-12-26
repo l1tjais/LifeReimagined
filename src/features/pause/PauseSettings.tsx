@@ -2,6 +2,7 @@
 // permissions with a plain explanation of each, pick which apps it covers,
 // and switch it off any time.
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { useStore } from '../../lib/store';
 import { Button, Card, Icon, Segmented, Toggle } from '../../ui/bits';
@@ -28,7 +29,7 @@ function usePauseStatus(): [PauseStatus | null, () => void] {
   return [status, refresh];
 }
 
-export function PauseSettingsCard({ onTry }: { onTry: () => void }) {
+export function PauseSettingsCard({ onTry, children }: { onTry: () => void; children?: ReactNode }) {
   const { data, update } = useStore();
   const s = data.settings.appPause ?? DEFAULTS;
   const [status] = usePauseStatus();
@@ -157,6 +158,7 @@ export function PauseSettingsCard({ onTry }: { onTry: () => void }) {
               A small quiet notification stays in the tray while the pause is on. Android needs it to keep the pause working. What you tap or write in the pause stays on this phone.
             </p>
           )}
+          {children && <div style={{ borderTop: '1px solid var(--line)', paddingTop: 14 }}>{children}</div>}
           <div><Button variant="ghost" onClick={onTry}><Icon name="Bolt" size={14} /> Try the pause</Button></div>
         </div>
       )}

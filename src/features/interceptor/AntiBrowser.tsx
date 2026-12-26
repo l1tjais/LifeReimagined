@@ -8,6 +8,7 @@ import { todayISO } from '../../lib/date';
 import { uid } from '../../lib/format';
 import { Icon } from '../../ui/bits';
 import { springSoft, springBouncy } from '../../ui/motion';
+import { isAndroidNative } from '../../lib/native';
 
 /**
  * The Anti-Browser Interceptor.
@@ -33,6 +34,19 @@ type LrShell = { openExternal?: (url: string) => void };
 
 // Desktop (electron) build: the main process denies every new window, so the
 // only way to honour "continue" is to hand the URL to the system browser.
+/** Opens a caught link after all, outside this app ("Continue, eyes open"). */
+export function openLinkAnyway(target: string): void {
+  if (!target || target === 'demo') return;
+  const href = target.startsWith('http') ? target : `https://${target}`;
+  try {
+    if (!openExternally(href)) nativeOpen?.(href, '_blank', 'noopener');
+  } catch { /* popup blocked */ }
+}
+
+export function linkHost(url: string): string {
+  return shortHost(url);
+}
+
 function openExternally(url: string): boolean {
   const shell = (window as unknown as { lrShell?: LrShell }).lrShell;
   if (shell?.openExternal) {
@@ -247,7 +261,8 @@ export function useInterceptor(opts?: { patch?: boolean }) {
   // re-patching then would stack stale window.open wrappers).
   const sitesRef = useRef(data.settings.distractionSites);
   sitesRef.current = data.settings.distractionSites;
-  const enabled = data.settings.interceptorEnabled;
+  // On the phone, links follow "The pause" switch, so there's one place for both.
+  const enabled = isAndroidNative() ? Boolean(data.settings.appPause?.enabled) : data.settings.interceptorEnabled;
 
   useEffect(() => {
     if (!enabled || !patch) return;
