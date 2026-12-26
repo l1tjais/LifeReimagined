@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkInstallerPlugin.class);
+        registerPlugin(PauseGuardPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         if (getBridge() != null && getBridge().getWebView() != null) {

@@ -1,0 +1,63 @@
+/* The pause: a calm sheet over a dark backdrop. Uses the app's own colors so
+   it follows light and dark mode. */
+.lrp-backdrop {
+  position: fixed; inset: 0; z-index: 96;
+  background: radial-gradient(circle at 20% 15%, rgba(120, 140, 255, 0.28), transparent 45%),
+    radial-gradient(circle at 85% 30%, rgba(80, 200, 255, 0.18), transparent 40%),
+    linear-gradient(170deg, #1d2440, #0e1224);
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.lrp-sheet {
+  background: var(--bg); color: var(--text);
+  border-radius: 28px 28px 0 0;
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 12px;
+  max-height: calc(100% - 40px - env(safe-area-inset-top, 0px));
+  overflow-y: auto; overscroll-behavior: contain;
+  width: 100%; max-width: 520px; margin: 0 auto;
+}
+.lrp-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 0 auto 4px; flex-shrink: 0; }
+.lrp-eyebrow { font-size: 11px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.lrp-title { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.lrp-sub { font-size: 14.5px; color: var(--text-secondary); line-height: 1.45; margin-top: -4px; }
+.lrp-choice {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: var(--surface-solid); border-radius: 18px; padding: 12px; color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+.lrp-choice-t { font-weight: 620; font-size: 15px; }
+.lrp-choice-d { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+.lrp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lrp-grid .lrp-choice { padding: 11px; gap: 10px; }
+.lrp-ic { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; }
+.lrp-grid .lrp-ic { width: 34px; height: 34px; border-radius: 11px; }
+.lrp-rest { background: rgba(123, 97, 232, 0.14); color: #7b61e8; }
+.lrp-step { background: rgba(26, 111, 224, 0.12); color: #2f7de8; }
+.lrp-out { background: rgba(52, 199, 89, 0.14); color: #23a650; }
+.lrp-play { background: rgba(246, 177, 61, 0.18); color: #c27a07; }
+.lrp-tile { background: var(--hero-grad); color: #fff; border-radius: 22px; padding: 18px; }
+.lrp-tile .lrp-eyebrow { color: #f6b13d; }
+.lrp-tile-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin-top: 8px; }
+.lrp-tile-body { font-size: 14px; color: var(--text-on-dark-secondary); line-height: 1.45; margin-top: 8px; }
+.lrp-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.lrp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 999px; padding: 12px 18px; font-weight: 620; font-size: 14.5px; }
+.lrp-amber { background: #f6b13d; color: #1d1608; }
+.lrp-dark { background: var(--text); color: var(--bg); }
+.lrp-ghost { background: var(--surface-tint-strong); color: var(--text); }
+.lrp-ghostn { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.lrp-wide { width: 100%; }
+.lrp-link { color: var(--text-muted); font-size: 13.5px; font-weight: 500; text-align: center; padding: 6px; }
+.lrp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lrp-chip { padding: 9px 13px; border-radius: 999px; background: var(--surface-solid); font-size: 13.5px; font-weight: 520; border: 1px solid var(--line); color: var(--text); }
+.lrp-chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.lrp-card { background: var(--surface-solid); border-radius: 18px; padding: 13px 15px; box-shadow: var(--shadow-card); }
+.lrp-small { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+.lrp-label { font-weight: 620; font-size: 14px; margin-top: 2px; }
+.lrp-mins { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lrp-min { background: var(--surface-solid); border-radius: 18px; padding: 16px 0; text-align: center; box-shadow: var(--shadow-card); border: 2px solid transparent; color: var(--text); }
+.lrp-min.on { border-color: #f6b13d; }
+.lrp-min b { display: block; font-size: 26px; font-weight: 700; }
+.lrp-input { width: 100%; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface-solid); color: var(--text); padding: 12px 14px; font: inherit; font-size: 15px; }
+.lrp-item { display: flex; align-items: center; gap: 12px; }
+.lrp-item + .lrp-item { border-top: 1px solid var(--line); padding-top: 11px; margin-top: 11px; }
+.lrp-mini { padding: 8px 13px; font-size: 13px; }

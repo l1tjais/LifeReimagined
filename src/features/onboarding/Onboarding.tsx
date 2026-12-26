@@ -5,7 +5,7 @@ import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { Button, Chip, Icon, Ring, Segmented, Toggle } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
-import { AnimatedNumber, Celebration, Shimmer, SpotlightCard } from '../../ui/Animate';
+import { AnimatedNumber, Celebration, Shimmer } from '../../ui/Animate';
 import { Tip } from '../../ui/Tooltip';
 import { easeSilk, springGentle, springSoft } from '../../ui/motion';
 import { GlassSelect, GlassSlider } from '../../ui/Controls';
@@ -1287,7 +1287,7 @@ export function Onboarding() {
             exit="exit"
             style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
           >
-            {/* 1. Look & Feel + Live Mini-App Preview + 4 Live Color Palettes */}
+            {/* 1. Look & Feel + Live Mini-App Preview */}
             {draft.step === 1 && (() => {
               const compact = data.settings.layoutDensity === 'compact';
               const activePalette = PALETTES.find((p) => p.id === data.settings.accentPalette) ?? PALETTES[0];
@@ -1371,45 +1371,7 @@ export function Onboarding() {
                   />
                 </div>
 
-                <div>
-                  <p className="eyebrow" style={{ marginBottom: 8 }}>Color palette</p>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9 }}>
-                    {PALETTES.map((p) => {
-                      const active = data.settings.accentPalette === p.id;
-                      return (
-                        <SpotlightCard key={p.id} style={{ borderRadius: 'var(--r-md)', minWidth: 0 }}>
-                          <motion.button
-                            type="button"
-                            whileHover={{ y: -2 }}
-                            whileTap={{ scale: 0.98 }}
-                            transition={springSoft}
-                            onClick={() => { hapticTick(); update((d) => { d.settings.accentPalette = p.id; }); }}
-                            style={{
-                              width: '100%',
-                              display: 'flex', alignItems: 'center', gap: compactScreen ? 8 : 11, textAlign: 'left',
-                              padding: compactScreen ? '10px 10px' : '11px 12px', borderRadius: 'var(--r-md)',
-                              overflow: 'hidden',
-                              background: active ? 'var(--surface-glass-strong)' : 'var(--surface-tint)',
-                              border: active ? `1.5px solid ${p.accent}` : '1.5px solid transparent',
-                              boxShadow: active ? 'var(--shadow-card)' : 'none',
-                            }}
-                          >
-                            <span style={{ display: 'flex', flexShrink: 0, position: 'relative', width: 32, height: 22 }}>
-                              <span style={{ width: 22, height: 22, borderRadius: '50%', background: p.accent, border: '2px solid var(--surface-solid)' }} />
-                              <span style={{ width: 18, height: 18, borderRadius: '50%', background: p.secondary, border: '2px solid var(--surface-solid)', position: 'absolute', left: 13, top: 2 }} />
-                            </span>
-                            <span style={{ flex: 1, minWidth: 0 }}>
-                              <span style={{ display: 'block', fontSize: 13, fontWeight: 500 }}>{p.label}</span>
-                              <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.mood}</span>
-                            </span>
-                          </motion.button>
-                        </SpotlightCard>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div style={{ height: 1, background: 'var(--line)' }} />
+<div style={{ height: 1, background: 'var(--line)' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Card density</span>
                   <Segmented

@@ -11,6 +11,7 @@ import { Stagger, StaggerItem, springSnappy, springBouncy } from '../../ui/motio
 import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { useToast } from '../../ui/Toast';
 import { useAddEffect } from '../../lib/useAddEffect';
+import { useIsCompact } from '../../lib/native';
 import { uid } from '../../lib/format';
 import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
 import { WeightChart } from './WeightChart';
@@ -29,6 +30,7 @@ export function Health() {
   const [weighOpen, setWeighOpen] = useState(false);
   const [habitOpen, setHabitOpen] = useState(false);
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
+  const compact = useIsCompact();
   const [newHabitName, setNewHabitName] = useState('');
   const [newHabitTarget, setNewHabitTarget] = useState('5');
   const [newHabitColor, setNewHabitColor] = useState('accent');
@@ -182,8 +184,8 @@ export function Health() {
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <p className="eyebrow">Health</p>
-              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>Small steps, every day</h1>
+              <p className="eyebrow">Small steps, every day</p>
+              <h1 className="lr-page-title">Health</h1>
             </div>
             <Button variant="ghost" onClick={() => setWeighOpen(true)}>
               <Icon name="Scale" size={15} /> Log weight
@@ -325,6 +327,7 @@ export function Health() {
                     {!h.keystone && streak >= 3 && (
                       <Chip tone="warn"><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Icon name="Flame" size={12} />{streak}</span></Chip>
                     )}
+                    {!compact && (<>
                     <button
                       type="button"
                       onClick={() => moveHabit(h.id, -1)}
@@ -345,6 +348,7 @@ export function Health() {
                     >
                       <Icon name="ArrowDown" size={13} />
                     </button>
+                    </>)}
                     <button
                       type="button"
                       onClick={() => openEditHabit(h)}
@@ -353,6 +357,7 @@ export function Health() {
                     >
                       <Icon name="Pencil" size={13} />
                     </button>
+                    {!compact && (<>
                     <button
                       type="button"
                       onClick={() => toggleKeystone(h.id)}
@@ -371,6 +376,7 @@ export function Health() {
                     >
                       <Icon name="Trash" size={14} />
                     </button>
+                    </>)}
                   </motion.div>
                 );
               })}
@@ -477,6 +483,23 @@ export function Health() {
         <Button onClick={saveHabit} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>
           {editingHabitId ? 'Save changes' : 'Create habit'}
         </Button>
+        {editingHabitId && (() => {
+          const id = editingHabitId;
+          const idx = habits.findIndex((x) => x.id === id);
+          return (
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <Button variant="ghost" disabled={idx <= 0} onClick={() => moveHabit(id, -1)} style={{ flex: 1, justifyContent: 'center' }}>
+                <Icon name="ArrowUp" size={14} /> Move up
+              </Button>
+              <Button variant="ghost" disabled={idx < 0 || idx >= habits.length - 1} onClick={() => moveHabit(id, 1)} style={{ flex: 1, justifyContent: 'center' }}>
+                <Icon name="ArrowDown" size={14} /> Move down
+              </Button>
+              <Button variant="ghost" onClick={() => { removeHabit(id); setHabitOpen(false); resetHabitDraft(); }} style={{ flex: 1, justifyContent: 'center', color: 'var(--bad)' }}>
+                <Icon name="Trash" size={14} /> Delete
+              </Button>
+            </div>
+          );
+        })()}
       </Sheet>
     </div>
   );

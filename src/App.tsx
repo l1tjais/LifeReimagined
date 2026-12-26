@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, MotionConfig } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { Shell, useIsDesktop } from './app/Shell';
 import type { TabId } from './app/Shell';
 import { useAppData } from './lib/storeFile';
@@ -23,6 +23,8 @@ import { Onboarding } from './features/onboarding/Onboarding';
 import { LaunchSplash } from './features/onboarding/LaunchSplash';
 import { Tour } from './features/onboarding/Tour';
 import { WindDownGuard } from './features/onboarding/WindDownGuard';
+import { PauseFlow } from './features/pause/PauseFlow';
+import { usePause } from './features/pause/usePause';
 import { Interceptor, useInterceptor } from './features/interceptor/AntiBrowser';
 import { useAutomations } from './features/automations/Automations';
 import { useNotifications } from './lib/notifications';
@@ -108,13 +110,13 @@ function FloatingAdd({ onClick, open = false }: { onClick: () => void; open?: bo
       transition={springBouncy}
       aria-label="Add"
       style={{
-        width: 42, height: 42, borderRadius: 'var(--r-pill)',
-        background: 'var(--hero-grad)', color: '#fff',
+        width: 48, height: 48, borderRadius: 'var(--r-pill)',
+        background: 'var(--text)', color: 'var(--bg)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        boxShadow: 'var(--shadow-lift)',
+        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.16)',
       }}
     >
-      <Icon name="Plus" size={20} style={{ color: 'var(--hero-glow)' }} />
+      <Icon name="Plus" size={22} />
     </motion.button>
   );
 }
@@ -189,6 +191,14 @@ function Main() {
   useNotifications();
   // Automatic Home / Work / Commute / Outdoors (manual picks win for a while).
   usePlaceAuto(data, update);
+  // The pause before games and apps you picked (Android only).
+  const goHome = useCallback(() => setTab('home'), []);
+  const pause = usePause(data, goHome);
+  useEffect(() => {
+    const onTry = (e: Event) => pause.tryIt((e as CustomEvent<{ mode?: 'open' | 'timeup' }>).detail?.mode);
+    window.addEventListener('lr:try-pause', onTry);
+    return () => window.removeEventListener('lr:try-pause', onTry);
+  }, [pause.tryIt]);
 
   // Android hardware Back button post-onboarding: close overlays or return to Today.
   useAndroidBackButton(() => {
@@ -352,6 +362,11 @@ function Main() {
         {interceptor.target !== null && (
           <Interceptor target={interceptor.target} onClose={interceptor.close} />
         )}
+        <AnimatePresence>
+          {pause.trigger && data.settings.onboarded && (
+            <PauseFlow key={pause.trigger.n} trigger={pause.trigger} onClose={pause.close} onGoToday={goHome} />
+          )}
+        </AnimatePresence>
         {data.settings.onboarded && !isAndroidNative() && <LaunchSplash />}
         {!data.settings.onboarded && <Onboarding />}
         {DevAgentation && (

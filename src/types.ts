@@ -176,6 +176,31 @@ export interface PauseEntry {
   kind: 'intercept';
 }
 
+/** What you picked when the pause asked "What do you need right now?" */
+export type PauseNeed = 'outside' | 'rest' | 'avoid' | 'lonely' | 'play' | 'skip' | 'tired' | 'mind';
+
+/** One pause before a game or app you picked (Android). Stays on this phone. */
+export interface AppPauseEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  at: string; // HH:mm
+  app: string; // the app's name, as Android shows it
+  need: PauseNeed;
+  avoiding?: string; // what was waiting, when you said you were avoiding something
+  helped?: 'went' | 'rested' | 'step' | 'reached' | 'stopped' | 'noted';
+}
+
+export interface PauseApp { pkg: string; label: string; game: boolean }
+
+export interface AppPauseSettings {
+  enabled: boolean;
+  apps: PauseApp[];
+  askAgainMin: number; // after "open it without choosing", stay quiet this long
+  outingSince?: number; // epoch ms: you chose to go out from the pause
+  outingTitle?: string;
+  restUntil?: number; // epoch ms: a rest you started from the pause
+}
+
 export interface Place {
   id: string;
   name: string;
@@ -273,6 +298,7 @@ export interface AppData {
   reviews: WeeklyReview[];
   energy: EnergyEntry[];
   pauses: PauseEntry[]; // anti-browser interceptor log
+  appPauses: AppPauseEntry[]; // the pause before games and apps you picked (Android)
   places: Place[]; // geo-achievements: private real-world pins
   water: WaterEntry[]; // hydration pace log (glasses per day)
   memories: MemoryNote[]; // memory jar: one line per day
@@ -316,6 +342,7 @@ export interface AppData {
     contentWidth: 'centered' | 'full'; // centered column vs edge-to-edge
     dashboardCards?: DashboardCards;
     placeAuto?: PlaceAuto; // automatic Home / Work / Commute / Outdoors switching
+    appPause?: AppPauseSettings; // the pause before games and apps you picked (Android)
   };
 }
 

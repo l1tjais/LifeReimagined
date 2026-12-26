@@ -212,6 +212,7 @@ export const seedData = (): AppData => {
     ],
     reviews: [],
     energy,
+    appPauses: [],
     pauses: [
       { id: 'pa1', date: addDays(t, -1), kind: 'intercept' },
       { id: 'pa2', date: addDays(t, -1), kind: 'intercept' },
@@ -292,6 +293,7 @@ export const initialCleanData = (): AppData => ({
   reviews: [],
   energy: [],
   pauses: [],
+  appPauses: [],
   places: [],
   water: [],
   memories: [],
@@ -354,6 +356,7 @@ export const blankData = (current: AppData): AppData => ({
   reviews: [],
   energy: [],
   pauses: [],
+  appPauses: [],
   places: [],
   water: [],
   memories: [],

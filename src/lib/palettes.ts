@@ -8,18 +8,17 @@ export interface PaletteMeta {
   mood: string;
 }
 
+// One look for everyone: "Calm" (light grey, white cards, a navy focus tile, bright rings).
+// It keeps the stored id 'midnight' so older saves need no rewrite.
 export const PALETTES: PaletteMeta[] = [
-  { id: 'midnight', label: 'Midnight', accent: '#0a84ff', secondary: '#30d158', mood: 'True black, bright rings' },
-  { id: 'paper', label: 'Paper', accent: '#b4583f', secondary: '#e9e1d2', mood: 'Warm paper, dark ink' },
-  { id: 'dawn', label: 'Dawn to dusk', accent: '#e07a4f', secondary: '#5b55d6', mood: 'Shifts with the time of day' },
-  { id: 'custom', label: 'Your color', accent: '#ff375f', secondary: '#1c1c1e', mood: 'Pick one color' },
+  { id: 'midnight', label: 'Calm', accent: '#0a6fe0', secondary: '#ffb648', mood: 'Light grey, navy tile, bright rings' },
 ];
 
 export const DEFAULT_PALETTE: AccentPalette = 'midnight';
 export const DEFAULT_CUSTOM_ACCENT = '#ff375f';
 export const CUSTOM_SWATCHES = ['#ff375f', '#ff9f0a', '#30d158', '#00c7be', '#0a84ff', '#5e5ce6', '#bf5af2', '#a2845e'];
 
-/** Older saves used Horizon, Forest Dawn, Dusk Violet or Warm Ember. They all land on Midnight. */
+/** Every older color theme (Horizon, Forest Dawn, Midnight, Paper, Dawn to dusk, Your color…) lands on Calm. */
 export function migratePalette(v: unknown): AccentPalette {
   return PALETTES.some((p) => p.id === v) ? (v as AccentPalette) : DEFAULT_PALETTE;
 }
@@ -80,11 +79,6 @@ export function customAccentVars(hex: string, dark: boolean): Record<string, str
 }
 
 /** The canvas color, for the phone's status bar and the browser's theme color. */
-export function canvasColor(palette: AccentPalette, dark: boolean, daypart: 'morning' | 'afternoon' | 'night'): string {
-  if (palette === 'paper') return dark ? '#191714' : '#f4efe6';
-  if (palette === 'dawn') {
-    const map = { light: { morning: '#fbf0e4', afternoon: '#eef3f7', night: '#e8e8f3' }, dark: { morning: '#1a1310', afternoon: '#0e1620', night: '#090b1a' } };
-    return map[dark ? 'dark' : 'light'][daypart];
-  }
-  return dark ? '#000000' : '#f2f2f7';
+export function canvasColor(_palette: AccentPalette, dark: boolean, _daypart: 'morning' | 'afternoon' | 'night'): string {
+  return dark ? '#0d111b' : '#f2f2f7';
 }

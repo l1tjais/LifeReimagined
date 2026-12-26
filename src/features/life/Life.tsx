@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { PauseLookBackCard } from '../pause/PauseLookBack';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
@@ -351,8 +352,8 @@ export function Life() {
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <p className="eyebrow">Life</p>
-              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>{greeting()}, outside is waiting</h1>
+              <p className="eyebrow">{greeting()}, outside is waiting</p>
+              <h1 className="lr-page-title">Life</h1>
             </div>
             <Segmented
               value={view}
@@ -664,7 +665,12 @@ export function Life() {
 
           {view === 'people' && <People key="people" />}
 
-          {view === 'review' && <SundayReview key="review" />}
+          {view === 'review' && (
+            <div key="review" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <PauseLookBackCard />
+              <SundayReview />
+            </div>
+          )}
         </AnimatePresence>
       </Stagger>
 

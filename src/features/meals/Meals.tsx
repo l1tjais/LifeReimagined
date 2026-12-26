@@ -313,8 +313,8 @@ export function Meals() {
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <p className="eyebrow">Meals</p>
-              <h1 style={{ fontSize: 26, fontWeight: 500, letterSpacing: '-0.02em' }}>Plan, cook, enjoy</h1>
+              <p className="eyebrow">Plan, cook, enjoy</p>
+              <h1 className="lr-page-title">Meals</h1>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <Button variant="ghost" onClick={surpriseMe}>
