@@ -14,9 +14,10 @@ import { Field, NumberInput, Select, Sheet, TextInput, TextArea } from '../../ui
 import { Segmented } from '../../ui/bits';
 import { useFocusIgnition } from '../automations/Automations';
 import { DEFAULT_COORDS, formatHHMM, solarTimes } from '../../lib/solar';
-import { Places, WaterCard, MemoryJar } from './PlacesWaterJar';
-import { ReadingCard } from './ReadingCard';
+import { Places, MemoryJar } from './PlacesWaterJar';
+import { useUI } from '../../lib/ui';
 import { LifeReport } from './LifeReport';
+import { BoredButton, OutingCard, OutingSetting, PeopleNudge } from './LifeNow';
 
 type LifeView = 'today' | 'people' | 'review';
 
@@ -182,11 +183,6 @@ export function Life() {
   const [outKind, setOutKind] = useState<'walk' | 'errand' | 'nature' | 'sport'>('walk');
   const [outNote, setOutNote] = useState('');
 
-  // ---- Day rating ----
-  const [rateOpen, setRateOpen] = useState(false);
-  const [rating, setRating] = useState<number | null>(null);
-  const [ratingNote, setRatingNote] = useState('');
-
   // ---- Walk picker (Feature 6) ----
   const [walkBudget, setWalkBudget] = useState<15 | 30 | 60>(30);
   const [walkIdea, setWalkIdea] = useState<string | null>(null);
@@ -236,6 +232,7 @@ export function Life() {
   const focusToday = data.focusSessions.filter((f) => f.date === t);
   const focusMinToday = focusToday.reduce((s, f) => s + f.minutes, 0);
   const ratingToday = data.ratings.find((r) => r.date === t);
+  const { navigate } = useUI();
 
   // Gentle title update so it works even when tabbed away
   useEffect(() => {
@@ -302,6 +299,12 @@ export function Life() {
     ignite();
   };
 
+  // "Go now" from the outing or "I'm bored": start the walk timer, unless a walk is already going.
+  const goOut = (title: string) => {
+    if (!walkTimer.active) startWalkTimer();
+    toast(`Walk started: ${title.charAt(0).toLowerCase()}${title.slice(1)}. Enjoy it.`);
+  };
+
   const logOutdoor = () => {
     const v = parseInt(outMin, 10);
     if (!v || v <= 0) return;
@@ -328,16 +331,6 @@ export function Life() {
     toast(`Logged ${mins} min walk${dist >= 0.05 ? ` · ${dist.toFixed(2)} km` : ''}`, () => {
       update((d) => { d.outdoor = d.outdoor.filter((o) => o.id !== entry.id); });
     });
-  };
-
-  const saveRating = () => {
-    if (!rating) return;
-    update((d) => {
-      d.ratings = d.ratings.filter((r) => r.date !== t);
-      d.ratings.push({ date: t, rating: rating as 1 | 2 | 3 | 4 | 5, note: ratingNote || undefined });
-    });
-    setRateOpen(false); setRating(null); setRatingNote('');
-    toast('Day logged — see you tomorrow');
   };
 
   const mm = Math.floor(focusLeft / 60);
@@ -372,6 +365,15 @@ export function Life() {
           {view === 'today' && (
             <motion.div key="today" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}
               style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
+              {/* Right now: bored, someone you miss, today's outing */}
+              <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, alignItems: 'start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <BoredButton onGo={goOut} onFocus5={() => startFocus(5)} />
+                  <PeopleNudge />
+                </div>
+                {data.settings.dailyOutingGoal && <OutingCard onGo={goOut} />}
+              </div>
+
               {/* Outside quota card */}
               <StaggerItem>
                 <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -544,7 +546,13 @@ export function Life() {
               {/* The rest folds away: one line each */}
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
                 <FoldLabel>More</FoldLabel>
-                <Fold id="life-walkpick" icon="Compass" title="Pick a walk for me" summary="Not sure where to go? Let the app decide">
+                <Fold id="life-g-out" icon="Walk" tone="var(--good)" title="Going out" summary={[
+                  data.settings.dailyOutingGoal ? 'Daily outing on' : 'Daily outing off',
+                  solar ? `golden hour ${formatHHMM(solar.goldenHourStartMin)}` : null,
+                ].filter(Boolean).join(' · ')}>
+                  <div className="lr-fold-stack">
+                  <OutingSetting />
+                
                   <Card style={{ padding: 20 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -581,8 +589,7 @@ export function Life() {
                       )}
                     </div>
                   </Card>
-                </Fold>
-                <Fold id="life-golden" icon="Sun" tone="var(--sand)" title="Golden hour" summary={solar ? `${formatHHMM(solar.goldenHourStartMin)} – ${formatHHMM(solar.sunsetMin)} · best light for a walk` : 'No window today'}>
+                
                   <Card style={{ padding: 20 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -615,23 +622,25 @@ export function Life() {
                       <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No sunrise/sunset window today at this latitude.</p>
                     )}
                   </Card>
-                </Fold>
-                <Fold id="life-places" icon="MapPin" tone="var(--good)" title="Your places" summary={data.places.length ? `${data.places.length} real-world spot${data.places.length === 1 ? '' : 's'}` : 'Save the spots you like going to'}>
+                
                   <Places />
+                
+                  </div>
                 </Fold>
-                <Fold id="life-rating" icon="Sparkles" tone="var(--sand)" title="How was today?" summary={ratingToday ? `Rated ${ratingToday.rating} of 5` : 'One honest tap'}>
+                <Fold id="life-g-back" icon="Sparkles" tone="var(--sand)" title="Looking back" summary={`${ratingToday ? `Today rated ${ratingToday.rating} of 5` : 'Your days'} · ${data.memories.length} in the memory jar`}>
+                  <div className="lr-fold-stack">
                   <Card style={{ padding: 20 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <p style={{ fontSize: 15, fontWeight: 500 }}>How was today, really?</p>
                       <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                        One honest tap. Over weeks, this shows the shape of your life.
+                        Rated in Check in on Health. Over weeks, this shows the shape of your life.
                       </p>
                     </div>
                     {ratingToday ? (
                       <Chip tone="good">Logged: {'★'.repeat(ratingToday.rating)}{'☆'.repeat(5 - ratingToday.rating)}</Chip>
                     ) : (
-                      <Button variant="ghost" onClick={() => setRateOpen(true)}>Rate today</Button>
+                      <Button variant="ghost" onClick={() => navigate('health')}>Rate it in Check in</Button>
                     )}
                   </div>
                   {mosaic.some((m) => m.r > 0) && (
@@ -652,15 +661,10 @@ export function Life() {
                     </div>
                   )}
                 </Card>
-                </Fold>
-                <Fold id="life-water" icon="GlassFilled" tone="#3aa6e0" title="Water" summary={`${data.water.filter((w) => w.date === t).reduce((n, w) => n + w.glasses, 0)} of ${data.settings.waterGoal || 8} glasses today`}>
-                  <WaterCard />
-                </Fold>
-                <Fold id="life-memory" icon="Notes" tone="#8b6cf0" title="Memory jar" summary={`${data.memories.length} in the jar`}>
+                
                   <MemoryJar />
-                </Fold>
-                <Fold id="life-reading" icon="Book" tone="var(--accent)" title="Reading" summary={data.books.find((b) => !b.finishedAt)?.title ?? 'No book on the go'}>
-                  <ReadingCard />
+                
+                  </div>
                 </Fold>
               </div>
             </motion.div>
@@ -691,24 +695,6 @@ export function Life() {
         <Button onClick={logOutdoor} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>Log it</Button>
       </Sheet>
 
-      {/* Day rating sheet */}
-      <Sheet open={rateOpen} onClose={() => { setRateOpen(false); setRating(null); setRatingNote(''); }} title="How was today?">
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', margin: '10px 0 18px' }}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <motion.button key={n} whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={() => setRating(n)}
-              style={{
-                width: 48, height: 48, borderRadius: '50%',
-                background: rating !== null && rating >= n ? 'var(--sand)' : 'var(--surface-tint)',
-                color: rating !== null && rating >= n ? '#fff' : 'var(--text-muted)',
-                fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>★</motion.button>
-          ))}
-        </div>
-        <Field label="A line about the day (optional)">
-          <TextArea placeholder="What made it good or hard?" value={ratingNote} onChange={(e) => setRatingNote(e.target.value)} />
-        </Field>
-        <Button onClick={saveRating} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>Save</Button>
-      </Sheet>
 
       {/* Zen mode — everything else falls away; only the breath of the timer remains */}
       <AnimatePresence>

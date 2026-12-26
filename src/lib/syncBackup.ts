@@ -1,5 +1,5 @@
-// Automatic safety copies taken right before a Wi-Fi sync or backup import
-// replaces everything on this device. Kept in IndexedDB (not localStorage) so
+// Automatic safety copies taken right before a Wi-Fi sync, backup import,
+// reset or new setup replaces everything on this device. Kept in IndexedDB (not localStorage) so
 // they never eat into the small quota the live data uses.
 
 import type { AppData } from '../types';
@@ -10,7 +10,7 @@ const STORE_NAME = 'snapshots';
 const DB_VERSION = 1;
 const MAX_SNAPSHOTS = 5;
 
-export type SnapshotReason = 'sync-from-pc' | 'sync-from-phone' | 'import';
+export type SnapshotReason = 'sync-from-pc' | 'sync-from-phone' | 'import' | 'reset' | 'restore';
 
 export interface SnapshotInfo {
   id: string;
@@ -135,4 +135,6 @@ export const SNAPSHOT_REASON_LABEL: Record<SnapshotReason, string> = {
   'sync-from-pc': 'Before pulling from PC',
   'sync-from-phone': 'Before syncing from phone',
   import: 'Before importing a backup',
+  reset: 'Before a reset or new setup',
+  restore: 'Before restoring a copy',
 };

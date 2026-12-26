@@ -1,7 +1,8 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotionConfig } from 'framer-motion';
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode, CSSProperties } from 'react';
-import { springControl } from './motion';
+import type { ReactNode, CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { springControl, springPress } from './motion';
+import { hapticTick, hapticToggle } from '../lib/native';
 import {
   IconWalk, IconGlassFilled, IconMoonStars, IconStretching, IconBook, IconActivity,
   IconHeart, IconWallet, IconChefHat, IconCalendarCheck, IconScale, IconSettings,
@@ -11,6 +12,8 @@ import {
   IconSparkles, IconBattery, IconBattery3, IconBattery4, IconShield, IconRefresh,
   IconWand, IconBolt, IconPencil, IconArrowUp, IconArrowDown, IconWifi, IconCompass, IconAdjustmentsHorizontal,
   IconChevronDown, IconChevronUp, IconTrees, IconMessageCircle, IconDeviceGamepad2, IconShoe, IconNotes, IconBed, IconMapPin, IconLeaf, IconUser,
+  IconGripVertical, IconMinus, IconLayoutGrid,
+  IconCamera, IconPhone, IconMoodSmile,
 } from '@tabler/icons-react';
 
 export const iconMap = {
@@ -69,6 +72,12 @@ export const iconMap = {
   MapPin: IconMapPin,
   Leaf: IconLeaf,
   User: IconUser,
+  Grip: IconGripVertical,
+  Minus: IconMinus,
+  Layout: IconLayoutGrid,
+  Camera: IconCamera,
+  Phone: IconPhone,
+  Smile: IconMoodSmile,
 } as const;
 
 export type IconName = keyof typeof iconMap;
@@ -212,8 +221,9 @@ export function Segmented<T extends string>({
             key={o.value}
             ref={(el) => { btnRefs.current[o.value] = el; }}
             type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => onChange(o.value)}
+            whileTap={{ scale: 0.94 }}
+            transition={springPress}
+            onClick={() => { if (!active) { hapticTick(); onChange(o.value); } }}
             style={{
               position: 'relative',
               zIndex: 1,
@@ -260,38 +270,72 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
 }
 
 // ---------- Primary button ----------
+// Presses in quickly, springs back with a tiny bounce, and a soft glow spreads from where you touched.
+type Ripple = { id: number; x: number; y: number; size: number };
+let rippleId = 0;
+
 export function Button({
   children, onClick, variant = 'primary', style, disabled,
 }: {
   children: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost' | 'danger'; style?: CSSProperties; disabled?: boolean;
 }) {
+  const reduced = useReducedMotionConfig();
+  const [ripples, setRipples] = useState<Ripple[]>([]);
   const base: CSSProperties = {
+    position: 'relative', overflow: 'hidden', isolation: 'isolate',
     display: 'inline-flex', alignItems: 'center', gap: 7, borderRadius: 'var(--r-pill)',
     padding: '9px 18px', fontSize: 13.5, fontWeight: 500,
     opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer',
-    transition: 'box-shadow var(--dur-base) var(--ease), background var(--dur-base)',
+    transition: 'box-shadow var(--dur-base) var(--ease), background var(--dur-base), filter 120ms ease-out',
   };
   const variants: Record<string, CSSProperties> = {
     primary: { background: 'var(--accent)', color: 'var(--accent-contrast)', boxShadow: 'var(--shadow-card)' },
     ghost: { background: 'var(--surface-tint)', color: 'var(--text)' },
     danger: { background: 'var(--bad-soft)', color: 'var(--bad)' },
   };
+  const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (disabled || reduced) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2.2;
+    const id = ++rippleId;
+    setRipples((list) => [...list.slice(-2), { id, x: e.clientX - r.left, y: e.clientY - r.top, size }]);
+  };
   return (
     <motion.button
       type="button"
       disabled={disabled}
       onClick={onClick}
+      onPointerDown={onPointerDown}
       whileHover={disabled ? undefined : { y: -1 }}
-      whileTap={disabled ? undefined : { scale: 0.96 }}
-      transition={springControl}
+      whileTap={disabled ? undefined : { scale: 0.95 }}
+      transition={springPress}
+      className="lr-btn"
       style={{ ...base, ...variants[variant], ...style }}
     >
+      <AnimatePresence>
+        {ripples.map((rp) => (
+          <motion.span
+            key={rp.id}
+            aria-hidden
+            initial={{ scale: 0, opacity: 0.22 }}
+            animate={{ scale: 1, opacity: 0 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            onAnimationComplete={() => setRipples((list) => list.filter((x) => x.id !== rp.id))}
+            style={{
+              position: 'absolute', left: rp.x - rp.size / 2, top: rp.y - rp.size / 2,
+              width: rp.size, height: rp.size, borderRadius: '50%',
+              background: 'currentColor', pointerEvents: 'none', zIndex: -1,
+            }}
+          />
+        ))}
+      </AnimatePresence>
       {children}
     </motion.button>
   );
 }
 
 // ---------- Toggle switch ----------
+// The knob stretches a little while you hold it, then slides over with a small pop and a soft two-note sound.
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
     <button
@@ -299,8 +343,8 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      onClick={() => onChange(!checked)}
-      className="press"
+      onClick={() => { hapticToggle(!checked); onChange(!checked); }}
+      className={`press lr-toggle${checked ? ' on' : ''}`}
       style={{
         position: 'relative', width: 44, height: 26, borderRadius: 'var(--r-pill)', flexShrink: 0,
         background: checked ? 'var(--accent)' : 'var(--surface-tint-strong)',
@@ -309,11 +353,14 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       }}
     >
       <motion.span
-        animate={{ x: checked ? 18 : 0 }}
-        transition={springControl}
+        className="lr-toggle-knob"
+        initial={false}
+        // Different keyframes for on and off, so the pop plays only when the switch changes.
+        animate={{ x: checked ? 18 : 0, scale: checked ? [1, 1.12, 1] : [1, 1.1, 1] }}
+        transition={{ x: springPress, scale: { duration: 0.28, ease: 'easeOut' } }}
         style={{
           position: 'absolute', top: 2, left: 2,
-          width: 20, height: 20, borderRadius: '50%',
+          width: 20, height: 20, borderRadius: 'var(--r-pill)',
           background: checked ? 'var(--accent-contrast)' : 'var(--surface-solid)',
           boxShadow: 'var(--shadow-card)',
         }}

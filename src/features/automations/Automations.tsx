@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
-import { todayISO } from '../../lib/date';
+import { addDays, todayISO } from '../../lib/date';
 import { pausesToday } from '../../lib/selectors';
 import { Card, Icon } from '../../ui/bits';
 import { StaggerItem, springSnappy } from '../../ui/motion';
@@ -59,18 +59,18 @@ export function useAutomations() {
     if (!claimDailyToast(ROLLOVER_KEY, today)) return;
 
     toast(
-      `${stale.length} unfinished task${stale.length === 1 ? '' : 's'} from yesterday — carried forward`,
+      `${stale.length} unfinished task${stale.length === 1 ? '' : 's'} from ${stale.every((t) => t.date === addDays(today, -1)) ? 'yesterday' : 'earlier days'} moved to today`,
       () => update((d) => {
         for (const t of stale) {
           const orig = d.tasks.find((x) => x.id === t.id);
-          if (orig) orig.date = t.date;
+          if (orig) { orig.date = t.date; orig.moved = t.moved; }
         }
       }),
     );
     update((d) => {
       for (const t of stale) {
         const orig = d.tasks.find((x) => x.id === t.id);
-        if (orig) orig.date = today;
+        if (orig) { orig.date = today; orig.moved = (orig.moved ?? 0) + 1; }
       }
     });
   }, [data.settings.automationsEnabled, data.tasks, today, toast, update]);

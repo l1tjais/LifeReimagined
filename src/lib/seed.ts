@@ -203,6 +203,7 @@ export const seedData = (): AppData => {
     shopping,
     tasks,
     ratings: [],
+    moods: [],
     focusSessions: [],
     outdoor: [],
     people: [
@@ -249,10 +250,12 @@ export const seedData = (): AppData => {
       { id: 'fb2', name: 'Electricity', amountCents: 6800, dayOfMonth: 15 },
       { id: 'fb3', name: 'Gym membership', amountCents: 3500, dayOfMonth: 5 },
     ],
+    wants: [],
     memories: [
       { id: 'm1', date: addDays(t, -1), text: 'The barista remembered my order.' },
       { id: 'm2', date: addDays(t, -3), text: 'Saw a heron by the river on my walk.' },
     ],
+    outings: [],
     seals: [],
     bins: [
       { id: 'b1', name: 'Summer trip', targetCents: 60000, savedCents: 18000 },
@@ -287,6 +290,7 @@ export const initialCleanData = (): AppData => ({
   shopping: [],
   tasks: [],
   ratings: [],
+  moods: [],
   focusSessions: [],
   outdoor: [],
   people: [],
@@ -297,6 +301,7 @@ export const initialCleanData = (): AppData => ({
   places: [],
   water: [],
   memories: [],
+  outings: [],
   seals: [],
   bins: [],
   debts: [],
@@ -305,6 +310,7 @@ export const initialCleanData = (): AppData => ({
   screenLogs: [],
   books: [],
   fixedBills: [],
+  wants: [],
   baseline: undefined,
   settings: {
     theme: 'system',
@@ -350,6 +356,7 @@ export const blankData = (current: AppData): AppData => ({
   shopping: [],
   tasks: [],
   ratings: [],
+  moods: [],
   focusSessions: [],
   outdoor: [],
   people: [],
@@ -360,6 +367,7 @@ export const blankData = (current: AppData): AppData => ({
   places: [],
   water: [],
   memories: [],
+  outings: [],
   seals: [],
   bins: [],
   debts: [],
@@ -368,5 +376,6 @@ export const blankData = (current: AppData): AppData => ({
   screenLogs: [],
   books: [],
   fixedBills: [],
+  wants: [],
   baseline: undefined,
 });

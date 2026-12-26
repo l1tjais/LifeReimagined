@@ -37,10 +37,21 @@ export const txThisMonth = (d: AppData) => {
   return d.transactions.filter((t) => t.date.slice(0, 7) === month);
 };
 
+// Spending paid from the going-out pot is already set aside, so category
+// budgets don't count it (only what goes past the pot does, see outingPot).
 export const spentInCategory = (d: AppData, category: string): number => {
   return txThisMonth(d)
-    .filter((t) => t.category === category && t.amountCents < 0)
+    .filter((t) => t.category === category && t.amountCents < 0 && t.pot !== 'outing')
     .reduce((s, t) => s + Math.abs(t.amountCents), 0);
+};
+
+/** The going-out pot this month: what you set aside, what you've used, what's left. */
+export const outingPot = (d: AppData): { limit: number; spent: number; left: number; over: number } => {
+  const limit = Math.max(0, Math.round(d.settings.outingPotCents ?? 0));
+  const spent = txThisMonth(d)
+    .filter((t) => t.amountCents < 0 && t.pot === 'outing')
+    .reduce((s, t) => s + Math.abs(t.amountCents), 0);
+  return { limit, spent, left: Math.max(0, limit - spent), over: Math.max(0, spent - limit) };
 };
 
 export const totalSpentThisMonth = (d: AppData): number =>
@@ -80,19 +91,23 @@ export const monthlySafeSummary = (
 ): { source: 'budgets' | 'income' | 'unset'; limit: number; spent: number; remaining: number; dailySafe: number } => {
   const days = daysLeftInMonth();
   const bt = budgetTotals(d);
+  const pot = outingPot(d);
   if (d.budgets.length > 0 && bt.limit > 0) {
+    // Going past the going-out pot comes out of the everyday money.
+    const spent = bt.spent + pot.over;
     return {
       source: 'budgets',
       limit: bt.limit,
-      spent: bt.spent,
-      remaining: bt.remaining,
-      dailySafe: Math.max(0, Math.round(bt.remaining / days)),
+      spent,
+      remaining: bt.limit - spent,
+      dailySafe: Math.max(0, Math.round((bt.limit - spent) / days)),
     };
   }
   if (d.profile.monthlyIncomeCents > 0) {
     const fixedCents = d.fixedBills.reduce((s, b) => s + Math.max(0, b.amountCents), 0);
-    const limit = Math.max(0, d.profile.monthlyIncomeCents - fixedCents);
-    const spent = totalSpentThisMonth(d);
+    // The going-out pot is set aside up front, so what's spent from it doesn't count again.
+    const limit = Math.max(0, d.profile.monthlyIncomeCents - fixedCents - pot.limit);
+    const spent = totalSpentThisMonth(d) - Math.min(pot.spent, pot.limit);
     const remaining = limit - spent;
     return {
       source: 'income',
@@ -110,21 +125,30 @@ export const safeToSpend = (d: AppData): number => {
   return Math.round(summary.remaining / daysLeftInMonth());
 };
 
+/** When a bill next falls due (today counts), and which month that is. */
+export const nextBillDate = (dayOfMonth: number, from: string = todayISO()): { date: string; daysUntil: number } => {
+  const today = Number(from.slice(8, 10));
+  const dim = daysInMonth(from);
+  const dueThis = Math.min(Math.max(1, Math.round(dayOfMonth)), dim);
+  if (dueThis >= today) return { date: addDays(from, dueThis - today), daysUntil: dueThis - today };
+  const firstNext = addDays(from, dim - today + 1);
+  const dueNext = Math.min(Math.max(1, Math.round(dayOfMonth)), daysInMonth(firstNext));
+  const daysUntil = dim - today + dueNext;
+  return { date: addDays(from, daysUntil), daysUntil };
+};
+
 export const upcomingBills = (
   d: AppData,
   windowDays = 5,
-): Array<{ id: string; name: string; amountCents: number; dayOfMonth: number; daysUntil: number }> => {
-  const t = todayISO();
-  const todayDay = Number(t.slice(8, 10));
-  const dim = daysInMonth(t);
+): Array<{ id: string; name: string; amountCents: number; dayOfMonth: number; daysUntil: number; date: string }> => {
   return d.fixedBills
-    .filter((b) => typeof b.dayOfMonth === 'number' && b.dayOfMonth >= 1 && b.dayOfMonth <= 28)
+    .filter((b) => typeof b.dayOfMonth === 'number' && b.dayOfMonth >= 1 && b.dayOfMonth <= 31)
     .map((b) => {
-      const dom = b.dayOfMonth!;
-      const daysUntil = dom >= todayDay ? dom - todayDay : dim - todayDay + dom;
-      return { id: b.id, name: b.name, amountCents: b.amountCents, dayOfMonth: dom, daysUntil };
+      const next = nextBillDate(b.dayOfMonth!);
+      return { id: b.id, name: b.name, amountCents: b.amountCents, dayOfMonth: b.dayOfMonth!, daysUntil: next.daysUntil, date: next.date, paid: b.paidMonth === next.date.slice(0, 7) };
     })
-    .filter((b) => b.daysUntil <= windowDays)
+    .filter((b) => !b.paid && b.daysUntil <= windowDays)
+    .map(({ paid: _paid, ...b }) => b)
     .sort((a, b) => a.daysUntil - b.daysUntil || b.amountCents - a.amountCents);
 };
 

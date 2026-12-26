@@ -115,10 +115,11 @@ export function realThingNow(data: AppData, now = new Date(), feed = false): Rea
   const nowMin = minuteOf(now);
   const task = buildDay(data, now).find((i) => i.kind === 'task' && !i.done && (i.minute === null || i.minute >= nowMin - 60));
   if (task) {
+    const first = data.tasks.find((k) => k.id === task.taskId)?.firstStep;
     return {
       kind: 'task', icon: 'Check', eyebrow: 'Still on today',
       title: task.title,
-      body: 'Do just the first five minutes of it. That counts.',
+      body: first ? `Your first step: ${first} Just five minutes. That counts.` : 'Do just the first five minutes of it. That counts.',
       cta: 'Start 5 minutes', taskTitle: task.title,
     };
   }

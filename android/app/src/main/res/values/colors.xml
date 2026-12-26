@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash_bg">#141a2b</color>
+    <color name="splash_bg">#f3f2ef</color>
     <color name="app_window_bg">#f3f2ef</color>
 </resources>

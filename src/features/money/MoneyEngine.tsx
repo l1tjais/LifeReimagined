@@ -42,7 +42,7 @@ export function VelocityCard() {
         <Ring value={frac} size={86} stroke={9} color={onPace ? 'var(--good)' : 'var(--warn)'}>
           <div style={{ textAlign: 'center' }}>
             <p className="num" style={{ fontSize: 17, fontWeight: 500 }}>{Math.round(frac * 100)}%</p>
-            <p style={{ fontSize: 9, color: 'var(--text-muted)' }}>of month</p>
+            <p style={{ fontSize: 9, color: 'var(--text-muted)' }}>of budget</p>
           </div>
         </Ring>
         <div style={{ flex: 1 }}>
@@ -56,7 +56,7 @@ export function VelocityCard() {
           ) : (
             <>
               <p style={{ fontSize: 13.5, lineHeight: 1.5 }}>
-                You're <strong style={{ fontWeight: 500, color: 'var(--warn)' }}>{money(Math.abs(delta), data.profile.currency)}</strong> ahead of your budget's pace.
+                You're <strong style={{ fontWeight: 500, color: 'var(--warn)' }}>{money(Math.abs(delta), data.profile.currency)}</strong> over where your budget should be by today.
               </p>
               {daysLeft > 0 && (
                 <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
@@ -152,31 +152,36 @@ export function SubscriptionRadar() {
     }
     // A subscription is flagged as recurring, or the same exact title shows up
     // in two different months. (Two coffees in one day are not a subscription.)
+    const cancelled = new Map((data.settings.cancelledSubs ?? []).map((c) => [c.key, c.on]));
     return [...groups.values()]
       .filter((g) => g.recurring || g.months.size >= 2)
+      // Hidden once you say you cancelled it, unless it gets paid again after that.
+      .filter((g) => { const on = cancelled.get(g.key); return on === undefined || g.lastDate > on; })
       .sort((a, b) => b.cents - a.cents);
-  }, [data.transactions]);
+  }, [data.transactions, data.settings.cancelledSubs]);
 
   const total = subs.reduce((s, g) => s + g.cents, 0);
   const hourly = data.settings.hourlyValueCents;
 
-  const purge = (title: string) => {
+  // Only takes it off this list. Past payments stay, so your monthly totals don't change.
+  const markCancelled = (title: string) => {
     const key = normTitle(title);
-    let removed: Transaction[] = [];
+    const on = todayISO();
+    const before = data.settings.cancelledSubs;
     update((d) => {
-      removed = d.transactions.filter((x) => x.amountCents < 0 && normTitle(x.title) === key);
-      d.transactions = d.transactions.filter((x) => !(x.amountCents < 0 && normTitle(x.title) === key));
+      d.settings.cancelledSubs = [...(d.settings.cancelledSubs ?? []).filter((c) => c.key !== key), { key, on }];
     });
-    toast(`"${title}" gone — one less drain`, () => {
-      update((d) => { d.transactions.push(...removed); });
+    toast(`"${title}" marked as cancelled. Past payments stay in your history.`, () => {
+      update((d) => { d.settings.cancelledSubs = before; });
     });
   };
+
 
   return (
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
         <p style={{ fontSize: 15, fontWeight: 500 }}>Subscription radar</p>
-        {subs.length > 0 && <Chip tone={subs.length > 4 ? 'warn' : 'neutral'}>{subs.length} recurring · {money(total, data.profile.currency)}/mo</Chip>}
+        {subs.length > 0 && <Chip tone={subs.length > 4 ? 'warn' : 'neutral'}>{subs.length} recurring · {money(total, data.profile.currency)}/month</Chip>}
       </div>
       {subs.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Nothing recurring spotted yet. Quiet finances.</p>
@@ -189,11 +194,11 @@ export function SubscriptionRadar() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ fontSize: 13.5, fontWeight: 500 }}>{g.title}</p>
               <p className="num" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                {money(g.cents, data.profile.currency)}/mo
+                {money(g.cents, data.profile.currency)}/month
                 {hourly > 0 && <> · ≈ {(g.cents / hourly).toFixed(1)} h of your life</>}
               </p>
             </div>
-            <Button variant="danger" onClick={() => purge(g.title)}>Purge</Button>
+            <Button variant="ghost" onClick={() => markCancelled(g.title)}>I cancelled it</Button>
           </div>
         ))
       )}
@@ -504,9 +509,9 @@ export function NoSpendCard() {
         {s.streak >= 2 ? (
           <Chip tone="good">{s.streak} day{s.streak === 1 ? '' : 's'}</Chip>
         ) : s.noSpendToday ? (
-          <Chip tone="good">0 spent today</Chip>
+          <Chip tone="good">Nothing spent today</Chip>
         ) : (
-          <Chip>spent today</Chip>
+          <Chip>Spent something today</Chip>
         )}
       </div>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>

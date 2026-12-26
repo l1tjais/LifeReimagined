@@ -90,13 +90,17 @@ export interface FocusSuggestion {
 
 export interface HeroRing extends RingSpec { label: string; value: number; text: ReactNode; sub?: string; onClick?: () => void }
 
-export function FocusHero({ suggestions, rings, onOpenDay }: {
+export function FocusHero({ suggestions, rings, onOpenDay, onShown }: {
   suggestions: FocusSuggestion[];
   rings: HeroRing[];
   onOpenDay: () => void;
+  /** Tells Today what the big tile shows, so the same thing isn't listed again below. */
+  onShown?: (title: string | null) => void;
 }) {
   const [idx, setIdx] = useState(0);
   const s = suggestions[idx % Math.max(1, suggestions.length)];
+  const shownTitle = s?.title ?? null;
+  useEffect(() => { onShown?.(shownTitle); }, [shownTitle, onShown]);
   const many = suggestions.length > 1;
 
   return (
@@ -182,13 +186,15 @@ export function RingTile({ value, color, label, text, sub, onClick, badge }: {
 }
 
 // ---------- Later today ----------
-export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab, style, limit = 3 }: {
+export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab, style, limit = 3, skipTitle }: {
   onToggleHabit: (habitId: string) => void;
   onCompleteTask: (taskId: string, title: string) => void;
   onOpenDay: () => void;
   onTab: (t: TabId) => void;
   style?: CSSProperties;
   limit?: number;
+  /** Already shown in the big tile above: leave it out here. */
+  skipTitle?: string | null;
 }) {
   const { data } = useStore();
   const now = new Date();
@@ -196,7 +202,7 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
   const items = useMemo(() => buildDay(data, now), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const doneCount = items.filter((i) => i.done && i.kind !== 'golden').length;
   const total = items.filter((i) => i.kind !== 'golden').length;
-  const shown = nextUpItems(items, nowMin, data.settings.contextMode, limit);
+  const shown = nextUpItems(skipTitle ? items.filter((i) => i.done || i.title !== skipTitle) : items, nowMin, data.settings.contextMode, limit);
   const reduced = useReducedMotion();
   // A ticked item fills its check and crosses out first, then slides away.
   const [settling, setSettling] = useState<Set<string>>(() => new Set());
@@ -472,7 +478,7 @@ export function pickFocus(opts: {
     out.push({
       key: `task-${i.taskId}`, label: soon !== null && soon >= 0 && soon <= 60 ? 'Coming up' : 'On your list', icon: 'CalendarCheck', score,
       title: i.title,
-      body: i.minute !== null ? (soon !== null && soon > 0 ? `In ${soon} minutes, at ${fmtMinute(i.minute)}.` : `Planned for ${fmtMinute(i.minute)}.`) : i.sub === 'Carried over' ? 'Carried over from earlier — close it or move it.' : 'On your list for today.',
+      body: i.minute !== null ? (soon !== null && soon > 0 ? `In ${soon} minutes, at ${fmtMinute(i.minute)}.` : soon !== null && soon < -5 ? `Was planned for ${fmtMinute(i.minute)}. Still worth doing?` : `Planned for ${fmtMinute(i.minute)}.`) : i.sub === 'Carried over' ? 'Carried over from earlier — close it or move it.' : 'On your list for today.',
       cta: 'Mark done', onAction: () => opts.completeTask(i.taskId!, i.title),
     });
   }

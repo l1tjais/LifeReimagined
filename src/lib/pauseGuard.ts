@@ -38,6 +38,7 @@ interface PauseGuardPlugin {
   configure(opts: { enabled: boolean; packages: string[] }): Promise<void>;
   allow(opts: { pkg: string; minutes: number; timer?: boolean }): Promise<void>;
   openApp(opts: { pkg: string }): Promise<void>;
+  screenTime(opts: { days: number }): Promise<{ days: { date: string; minutes: number }[] }>;
   addListener(event: 'pause', fn: (t: PauseTrigger) => void): Promise<PluginListenerHandle>;
 }
 
@@ -104,4 +105,19 @@ export function onPauseTrigger(fn: (t: PauseTrigger) => void): () => void {
   // The app may have been started by the pause itself.
   void PauseGuard.takePending().then((r) => { if (r.pause && !stopped) fn(r.pause); }).catch(() => {});
   return () => { stopped = true; void handle?.remove(); };
+}
+
+/**
+ * Minutes on screen for each of the last `days` days (oldest first), counted
+ * the way Android's Digital Wellbeing does. Null when this isn't an Android
+ * build that can do it, or usage access is off.
+ */
+export async function phoneScreenTime(days = 7): Promise<{ date: string; minutes: number }[] | null> {
+  if (!pauseAvailable()) return null;
+  try {
+    const r = await PauseGuard.screenTime({ days });
+    return Array.isArray(r.days) ? r.days : null;
+  } catch {
+    return null;
+  }
 }

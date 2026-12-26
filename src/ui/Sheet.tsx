@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { easeSilk, springGentle, springSoft } from './motion';
 import { Icon } from './bits';
+import { playSound } from '../lib/sound';
 
 export function Sheet({
   open, onClose, title, children, maxWidth = 460,
@@ -10,6 +11,10 @@ export function Sheet({
   open: boolean; onClose: () => void; title: string; children: ReactNode; maxWidth?: number;
 }) {
   const dragControls = useDragControls();
+
+  useEffect(() => {
+    if (open) playSound('open');
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

@@ -2,6 +2,7 @@ import * as Slider from '@radix-ui/react-slider';
 import * as Select from '@radix-ui/react-select';
 import type { CSSProperties } from 'react';
 import { Icon } from './bits';
+import { hapticTick } from '../lib/native';
 
 // ==================== GlassSlider — smooth Radix slider ====================
 export function GlassSlider({
@@ -31,7 +32,10 @@ export function GlassSlider({
       step={step}
       disabled={disabled}
       onValueChange={(vals) => {
-        if (typeof vals[0] === 'number') onChange(vals[0]);
+        if (typeof vals[0] === 'number') {
+          if (vals[0] !== value) hapticTick();
+          onChange(vals[0]);
+        }
       }}
       style={{
         position: 'relative',
@@ -89,7 +93,7 @@ export function GlassSelect({
   style?: CSSProperties;
 }) {
   return (
-    <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
+    <Select.Root value={value} onValueChange={(v) => { hapticTick(); onChange(v); }} disabled={disabled}>
       <Select.Trigger
         aria-label={ariaLabel}
         className="lr-select-trigger"

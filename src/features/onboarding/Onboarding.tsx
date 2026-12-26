@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from 'recharts';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
-import { Button, Chip, Icon, Ring, Segmented, Toggle } from '../../ui/bits';
+import { Button, Chip, Icon, Segmented, Toggle } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { AnimatedNumber, Celebration, Shimmer } from '../../ui/Animate';
 import { Tip } from '../../ui/Tooltip';
@@ -12,15 +12,18 @@ import { GlassSelect, GlassSlider } from '../../ui/Controls';
 import { Field, Sheet, TextArea, TextInput } from '../../ui/Sheet';
 import { prettyDate, todayISO, parseHHMM } from '../../lib/date';
 import { money, uid } from '../../lib/format';
-import { PALETTES } from '../../lib/palettes';
 import { requestNotificationPermission } from '../../lib/notifications';
 import { getSavedSyncUrl, ingestTransferData, pullFromSyncHost } from '../../lib/sync';
 import { hapticSuccess, hapticTap, hapticTick, isAndroidNative, syncSystemBars, useAndroidBackButton, useIsCompact } from '../../lib/native';
 import { QrScannerSheet } from '../../ui/QrSync';
 import type { AppData, DayZeroBaseline, HabitKind } from '../../types';
 
-const DRAFT_KEY = 'lr-onboarding-draft-v1';
-const TOTAL_STEPS = 11; // 0 = Welcome, 1..9 = Chapters, 10 = Day 0 Summary
+const DRAFT_KEY = 'lr-onboarding-draft-v2';
+// 0 = Welcome, 1..6 = Chapters, 7 = Summary. Kept short on purpose: everything
+// beyond the basics can be filled in later from its own screen.
+const CHAPTERS = 6;
+const SUMMARY_STEP = CHAPTERS + 1;
+const TOTAL_STEPS = SUMMARY_STEP + 1;
 
 interface DraftBill { id: string; name: string; amount: string; day: string }
 interface DraftSub { id: string; name: string; amount: string }
@@ -56,6 +59,7 @@ interface OnboardingDraft {
   waterGoal: number;
   outdoorGoal: number;
   outdoorCustom: string;
+  dailyOuting: boolean | null;
   sunset: string;
   guardEnabled: boolean;
   softCurtainEnabled: boolean;
@@ -89,6 +93,7 @@ const DEFAULT_DRAFT: OnboardingDraft = {
   waterGoal: 8,
   outdoorGoal: 20,
   outdoorCustom: '',
+  dailyOuting: null,
   sunset: '22:00',
   guardEnabled: true,
   softCurtainEnabled: true,
@@ -114,16 +119,13 @@ const HABIT_PRESETS: { name: string; kind: HabitKind; icon: IconName; target: nu
 ];
 
 const CHAPTER_META: Record<number, { icon: IconName; tone: string; soft: string; eyebrow: string; title: string; subtitle: string }> = {
-  1: { icon: 'Sparkles', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '1 of 9 · Appearance', title: 'Look & feel', subtitle: 'Pick your mood right now — the whole screen transforms live.' },
-  2: { icon: 'Home', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '2 of 9 · Basics', title: 'You & your environment', subtitle: 'Optional permissions stay strictly on your device.' },
-  3: { icon: 'Activity', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '3 of 9 · Day 0 Honesty Check', title: 'Where you are right now', subtitle: 'Good or bad — no bluffing. Saved once as your real starting point.' },
-  4: { icon: 'Wallet', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '4 of 9 · Money (1/3)', title: 'Income & value of time', subtitle: 'Every field is optional. Leave blank if you prefer to fill it later.' },
-  5: { icon: 'TrendingUp', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '5 of 9 · Money (2/3)', title: 'Cash on hand & debts', subtitle: 'Know your exact starting point instead of guessing.' },
-  6: { icon: 'Wallet', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '6 of 9 · Money (3/3)', title: 'Fixed bills & budgets', subtitle: 'Watch your real free-to-spend split update live as you add items.' },
-  7: { icon: 'Scale', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '7 of 9 · Health', title: 'Body & health baseline', subtitle: 'Only what you type is saved — no fake weight history.' },
-  8: { icon: 'MoonStars', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '8 of 9 · Rhythms', title: 'Guardrails & digital sunset', subtitle: 'Calm boundaries that pull you away from the screen.' },
-  9: { icon: 'Heart', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '9 of 9 · Life', title: 'Habits & people who matter', subtitle: 'Start small. Star one habit as your ★ keystone.' },
-  10: { icon: 'Sun', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: 'Day 0 Snapshot', title: 'Ready to begin Day 1', subtitle: 'Your honest starting baseline. Nothing invented.' },
+  1: { icon: 'Home', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '1 of 6 · You', title: 'About you', subtitle: 'Your name, your money and how the app looks.' },
+  2: { icon: 'Activity', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '2 of 6 · Right now', title: 'Where you are today', subtitle: 'An honest starting point. Skip anything you are not sure about.' },
+  3: { icon: 'Walk', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '3 of 6 · Outside', title: 'Getting outside', subtitle: 'How much time out you want, and when the screens go off.' },
+  4: { icon: 'Wallet', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '4 of 6 · Money', title: 'Money basics', subtitle: 'Income and fixed bills. The rest can wait for the Money screen.' },
+  5: { icon: 'Scale', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '5 of 6 · Health', title: 'Body & sleep', subtitle: 'Only what you type is saved.' },
+  6: { icon: 'Heart', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '6 of 6 · Life', title: 'Habits & people', subtitle: 'Start small. Star one habit as your keystone.' },
+  7: { icon: 'Sun', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: 'All set', title: 'Ready to begin Day 1', subtitle: 'Your honest starting point. Nothing invented.' },
 };
 
 const MOTES = [
@@ -146,7 +148,55 @@ const parseDec = (raw: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-const loadDraft = (): OnboardingDraft => {
+const centsText = (c: number | undefined): string => (c ? String(Math.round(c) / 100) : '');
+
+const OUTDOOR_PRESETS = [15, 20, 30, 45, 60];
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// When setup is run again, start from what is already saved so nothing has to
+// be typed twice and nothing is lost. Lists start empty: anything added in
+// setup is added on top of what is already there.
+const draftFromData = (data: AppData): OnboardingDraft => {
+  const p = data.profile;
+  const s = data.settings;
+  const b = data.baseline;
+  const latestKg = data.weighIns.length
+    ? [...data.weighIns].sort((x, y) => x.date.localeCompare(y.date))[data.weighIns.length - 1].kg
+    : p.startWeightKg;
+  const outdoor = s.outdoorGoalMin || 20;
+  return {
+    ...DEFAULT_DRAFT,
+    step: 1,
+    name: p.name === 'friend' ? '' : p.name,
+    currency: p.currency || 'EUR',
+    locationSet: s.locationLat !== undefined,
+    locationLat: s.locationLat,
+    locationLon: s.locationLon,
+    notificationsSet: s.notificationsEnabled,
+    screenHours: b?.screenHours ?? null,
+    outdoorNow: b?.outdoorMinutes ?? null,
+    sleepNow: b?.sleepHours ?? null,
+    why: b?.why ?? '',
+    income: centsText(p.monthlyIncomeCents),
+    payday: p.payday ? String(p.payday) : '',
+    hourlyValue: centsText(s.hourlyValueCents),
+    cashOnHand: p.startingBalanceCents !== undefined ? String(p.startingBalanceCents / 100) : '',
+    currentWeight: latestKg ? String(latestKg) : '',
+    goalWeight: p.goalWeightKg ? String(p.goalWeightKg) : '',
+    heightCm: p.heightCm ? String(p.heightCm) : '',
+    sleepGoal: s.sleepGoalHours || 8,
+    waterGoal: s.waterGoal || 8,
+    outdoorGoal: OUTDOOR_PRESETS.includes(outdoor) ? outdoor : 20,
+    outdoorCustom: OUTDOOR_PRESETS.includes(outdoor) ? '' : String(outdoor),
+    dailyOuting: s.dailyOutingGoal ?? null,
+    sunset: s.sunsetTime || '22:00',
+    guardEnabled: s.guardEnabled,
+    softCurtainEnabled: s.softCurtainEnabled,
+  };
+};
+
+const loadDraft = (fallback?: () => OnboardingDraft): OnboardingDraft => {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (raw) {
@@ -159,28 +209,23 @@ const loadDraft = (): OnboardingDraft => {
       };
     }
   } catch { /* ignore */ }
-  return DEFAULT_DRAFT;
+  return fallback ? fallback() : DEFAULT_DRAFT;
 };
 
 function stepHasInput(step: number, d: OnboardingDraft): boolean {
   switch (step) {
     case 1:
-    case 8:
-    case 10:
-      return true;
-    case 2:
       return Boolean(d.name.trim() || d.locationSet || d.notificationsSet);
-    case 3:
+    case 2:
       return Boolean(d.screenHours !== null || d.outdoorNow !== null || d.sleepNow !== null || d.why.trim());
+    case 3:
+      return true;
     case 4:
-      return Boolean(d.income.trim() || d.payday.trim() || d.hourlyValue.trim());
+      return Boolean(d.income.trim() || d.payday.trim() || d.cashOnHand.trim() || d.bills.length > 0
+        || d.subs.length > 0 || d.budgets.length > 0 || d.debts.length > 0 || d.hourlyValue.trim());
     case 5:
-      return Boolean(d.cashOnHand.trim() || d.debts.length > 0);
-    case 6:
-      return Boolean(d.bills.length > 0 || d.subs.length > 0 || d.budgets.length > 0);
-    case 7:
       return Boolean(d.currentWeight.trim() || d.goalWeight.trim() || d.heightCm.trim());
-    case 9:
+    case 6:
       return Boolean(d.habits.length > 0 || d.people.length > 0);
     default:
       return true;
@@ -432,7 +477,10 @@ export function Onboarding() {
   const compactScreen = useIsCompact();
   const mobileWatch = isAndroidNative() || compactScreen;
 
-  const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft());
+  // Setup run again from Settings: data is already there, so skip the welcome,
+  // fill in what is known, and add to it rather than replace it.
+  const [isRerun] = useState(() => Boolean(data.baseline || data.profile.name.trim()));
+  const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft(isRerun ? () => draftFromData(data) : undefined));
   const [celebrate, setCelebrate] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const touchStartRef = useRef<{ x: number; y: number; ignore: boolean } | null>(null);
@@ -481,10 +529,17 @@ export function Onboarding() {
     if (now - lastStepAt.current < 240) return;
     lastStepAt.current = now;
     hapticTap();
-    setDraft((prev) => ({ ...prev, step: Math.max(0, Math.min(TOTAL_STEPS - 1, target)) }));
+    setDraft((prev) => ({ ...prev, step: Math.max(isRerun ? 1 : 0, Math.min(TOTAL_STEPS - 1, target)) }));
   };
 
   const goStep = (delta: -1 | 1) => goTo(draft.step + delta);
+
+  // Leave a re-run without changing anything.
+  const cancelRerun = () => {
+    hapticTap();
+    clearDraft();
+    update((d) => { d.settings.onboarded = true; });
+  };
 
   // Restore sheet
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -498,6 +553,7 @@ export function Onboarding() {
   useAndroidBackButton(() => {
     if (qrOpen) { setQrOpen(false); return true; }
     if (restoreOpen) { setRestoreOpen(false); return true; }
+    if (isRerun && draft.step <= 1) { cancelRerun(); return true; }
     if (draft.step > 0) { goStep(-1); return true; }
     return false;
   }, true);
@@ -513,6 +569,7 @@ export function Onboarding() {
   const [debtName, setDebtName] = useState('');
   const [debtAmt, setDebtAmt] = useState('');
   const [customHabit, setCustomHabit] = useState('');
+  const [moneyMore, setMoneyMore] = useState(false);
   const [personName, setPersonName] = useState('');
   const [personCadence, setPersonCadence] = useState<'weekly' | 'monthly'>('weekly');
 
@@ -593,11 +650,21 @@ export function Onboarding() {
   // Live money math
   const incomeNum = parseDec(draft.income) ?? 0;
   const incomeCents = Math.max(0, Math.round(incomeNum * 100));
-  const fixedBillsCents = draft.bills.reduce((s, b) => s + Math.max(0, Math.round((parseDec(b.amount) ?? 0) * 100)), 0);
-  const subsCents = draft.subs.reduce((s, x) => s + Math.max(0, Math.round((parseDec(x.amount) ?? 0) * 100)), 0);
+  // Run again: what is already saved counts too, the same way saving merges it
+  // (a bill or subscription with the same name is kept once; a budget typed here replaces the saved one).
+  const savedBills = isRerun ? data.fixedBills.filter((x) => x.amountCents > 0) : [];
+  const savedSubs = isRerun
+    ? [...new Map(data.transactions.filter((x) => x.recurring === 'monthly').map((x) => [x.title.trim().toLowerCase(), Math.abs(x.amountCents)])).entries()]
+    : [];
+  const savedBudgets = isRerun ? data.budgets.filter((x) => !draft.budgets.some((b) => sameName(b.category, x.category))) : [];
+  const fixedBillsCents = savedBills.reduce((s, b) => s + b.amountCents, 0)
+    + draft.bills.filter((b) => !savedBills.some((x) => sameName(x.name, b.name))).reduce((s, b) => s + Math.max(0, Math.round((parseDec(b.amount) ?? 0) * 100)), 0);
+  const subsCents = savedSubs.reduce((s, [, c]) => s + c, 0)
+    + draft.subs.filter((x) => !savedSubs.some(([name]) => sameName(name, x.name))).reduce((s, x) => s + Math.max(0, Math.round((parseDec(x.amount) ?? 0) * 100)), 0);
   const committedCents = fixedBillsCents + subsCents;
   const freeToSpendCents = incomeCents - committedCents;
-  const budgetsCents = draft.budgets.reduce((s, b) => s + Math.max(0, Math.round((parseDec(b.limit) ?? 0) * 100)), 0);
+  const budgetsCents = savedBudgets.reduce((s, b) => s + Math.max(0, b.limitCents), 0)
+    + draft.budgets.reduce((s, b) => s + Math.max(0, Math.round((parseDec(b.limit) ?? 0) * 100)), 0);
   const totalDebtCents = draft.debts.reduce((s, x) => s + Math.max(0, Math.round((parseDec(x.total) ?? 0) * 100)), 0);
   const suggestedHourly = incomeNum > 0 ? (incomeNum / 160).toFixed(1) : null;
   const hourlyNum = parseDec(draft.hourlyValue);
@@ -619,44 +686,50 @@ export function Onboarding() {
     const outdoorGoalMin = Number.isFinite(customOutNum) && customOutNum >= 5 ? customOutNum : draft.outdoorGoal;
     const sunsetClean = parseHHMM(draft.sunset) !== null ? draft.sunset : '22:00';
 
-    const baseline: DayZeroBaseline = {
-      createdAt: t,
-      why: draft.why.trim() || undefined,
-      screenHours: draft.screenHours ?? undefined,
-      outdoorMinutes: draft.outdoorNow ?? undefined,
-      sleepHours: draft.sleepNow ?? undefined,
-      weightKg: currWeightNum !== null && currWeightNum > 0 ? currWeightNum : undefined,
-      startingBalanceCents: cashNum !== null ? Math.round(cashNum * 100) : undefined,
-      fixedBillsCents: draft.bills.length || draft.subs.length ? committedCents : undefined,
-      totalDebtCents: draft.debts.length ? totalDebtCents : undefined,
-    };
-
     const delayMs = reduced ? 0 : 320;
     window.setTimeout(() => {
       update((d) => {
+        // A first run starts from empty lists, so adding is the same as
+        // setting. On a re-run, adding keeps everything already saved.
+        const prevBaseline = d.baseline;
+        d.baseline = {
+          ...prevBaseline,
+          createdAt: prevBaseline?.createdAt ?? t,
+          why: draft.why.trim() || undefined,
+          screenHours: draft.screenHours ?? undefined,
+          outdoorMinutes: draft.outdoorNow ?? undefined,
+          sleepHours: draft.sleepNow ?? undefined,
+          weightKg: prevBaseline?.weightKg ?? (currWeightNum !== null && currWeightNum > 0 ? currWeightNum : undefined),
+          startingBalanceCents: prevBaseline?.startingBalanceCents ?? (cashNum !== null ? Math.round(cashNum * 100) : undefined),
+          fixedBillsCents: prevBaseline?.fixedBillsCents ?? (draft.bills.length || draft.subs.length ? committedCents : undefined),
+          totalDebtCents: prevBaseline?.totalDebtCents ?? (draft.debts.length ? totalDebtCents : undefined),
+        } satisfies DayZeroBaseline;
+
         d.profile.name = draft.name.trim() || 'friend';
         d.profile.currency = draft.currency;
         d.profile.payday = payday;
         d.profile.monthlyIncomeCents = incomeCents;
         d.profile.startingBalanceCents = cashNum !== null ? Math.round(cashNum * 100) : undefined;
-        d.profile.startWeightKg = currWeightNum !== null && currWeightNum > 0 ? currWeightNum : undefined;
+        d.profile.startWeightKg = d.profile.startWeightKg ?? (currWeightNum !== null && currWeightNum > 0 ? currWeightNum : undefined);
         d.profile.goalWeightKg = goalWeightNum !== null && goalWeightNum > 0 ? goalWeightNum : undefined;
         d.profile.heightCm = heightNum !== null && heightNum > 0 ? heightNum : undefined;
 
-        d.fixedBills = draft.bills.map((b) => {
+        for (const b of draft.bills) {
+          if (!b.name.trim() || d.fixedBills.some((x) => sameName(x.name, b.name))) continue;
           const dayNum = parseInt(b.day, 10);
           const dayOfMonth = Number.isFinite(dayNum) && dayNum >= 1 && dayNum <= 28 ? dayNum : undefined;
-          return {
+          d.fixedBills.push({
             id: b.id,
             name: b.name.trim(),
             amountCents: Math.max(0, Math.round((parseDec(b.amount) ?? 0) * 100)),
             dayOfMonth,
-          };
-        });
+          });
+        }
 
         for (const s of draft.subs) {
           const amtCents = Math.max(0, Math.round((parseDec(s.amount) ?? 0) * 100));
-          if (s.name.trim() && amtCents > 0) {
+          const exists = d.transactions.some((x) => x.recurring === 'monthly' && sameName(x.title, s.name));
+          if (s.name.trim() && amtCents > 0 && !exists) {
             d.transactions.push({
               id: uid(),
               date: t,
@@ -669,42 +742,62 @@ export function Onboarding() {
           }
         }
 
-        d.budgets = draft.budgets.map((b) => ({
-          category: b.category.trim(),
-          limitCents: Math.max(0, Math.round((parseDec(b.limit) ?? 0) * 100)),
-        }));
+        for (const b of draft.budgets) {
+          if (!b.category.trim()) continue;
+          const limitCents = Math.max(0, Math.round((parseDec(b.limit) ?? 0) * 100));
+          const existing = d.budgets.find((x) => sameName(x.category, b.category));
+          if (existing) existing.limitCents = limitCents;
+          else d.budgets.push({ category: b.category.trim(), limitCents });
+        }
 
-        d.debts = draft.debts.map((x) => ({
-          id: x.id,
-          name: x.name.trim(),
-          totalCents: Math.max(0, Math.round((parseDec(x.total) ?? 0) * 100)),
-          paidCents: 0,
-        }));
+        for (const x of draft.debts) {
+          if (!x.name.trim() || d.debts.some((y) => sameName(y.name, x.name))) continue;
+          d.debts.push({
+            id: x.id,
+            name: x.name.trim(),
+            totalCents: Math.max(0, Math.round((parseDec(x.total) ?? 0) * 100)),
+            paidCents: 0,
+          });
+        }
 
+        // Log a weight only when it is new or changed, so a re-run doesn't add a copy.
         if (currWeightNum !== null && currWeightNum > 0) {
-          d.weighIns = [{ id: uid(), date: t, kg: currWeightNum, note: 'Day 0 baseline' }];
+          const latest = [...d.weighIns].sort((a, b) => a.date.localeCompare(b.date)).pop();
+          if (!latest || Math.abs(latest.kg - currWeightNum) >= 0.05) {
+            const todays = d.weighIns.find((w) => w.date === t);
+            if (todays) todays.kg = currWeightNum;
+            else d.weighIns.push({ id: uid(), date: t, kg: currWeightNum, note: latest ? undefined : 'Day 0 baseline' });
+          }
         }
 
-        if (draft.screenHours !== null) {
-          d.screenLogs = [{ date: t, hours: draft.screenHours }];
+        if (draft.screenHours !== null && d.screenLogs.length === 0) {
+          d.screenLogs.push({ date: t, hours: draft.screenHours });
         }
 
-        d.habits = draft.habits.map((h) => ({
-          id: h.id,
-          name: h.name,
-          kind: h.kind,
-          icon: h.icon,
-          targetPerWeek: h.target,
-          color: h.color,
-          keystone: h.keystone || undefined,
-        }));
+        const newKeystone = draft.habits.some((h) => h.keystone);
+        for (const h of draft.habits) {
+          if (d.habits.some((x) => sameName(x.name, h.name))) continue;
+          if (h.keystone) for (const x of d.habits) x.keystone = undefined;
+          d.habits.push({
+            id: h.id,
+            name: h.name,
+            kind: h.kind,
+            icon: h.icon,
+            targetPerWeek: h.target,
+            color: h.color,
+            keystone: (newKeystone && h.keystone) || undefined,
+          });
+        }
 
-        d.people = draft.people.map((p) => ({
-          id: p.id,
-          name: p.name,
-          contact: p.contact,
-          cadence: p.cadence,
-        }));
+        for (const p of draft.people) {
+          if (d.people.some((x) => sameName(x.name, p.name))) continue;
+          d.people.push({
+            id: p.id,
+            name: p.name,
+            contact: p.contact,
+            cadence: p.cadence,
+          });
+        }
 
         const winOpt = draft.firstWin ? FIRST_WIN_OPTIONS.find((w) => w.id === draft.firstWin) : undefined;
         if (winOpt) {
@@ -717,8 +810,6 @@ export function Onboarding() {
           });
         }
 
-        d.baseline = baseline;
-
         d.settings.locationLat = draft.locationLat;
         d.settings.locationLon = draft.locationLon;
         d.settings.notificationsEnabled = draft.notificationsSet;
@@ -729,6 +820,7 @@ export function Onboarding() {
         d.settings.sunsetTime = sunsetClean;
         d.settings.guardEnabled = draft.guardEnabled;
         d.settings.softCurtainEnabled = draft.softCurtainEnabled;
+        if (draft.dailyOuting !== null) d.settings.dailyOutingGoal = draft.dailyOuting;
         d.settings.onboarded = true;
         d.settings.tourSeen = true;
       });
@@ -736,7 +828,10 @@ export function Onboarding() {
     }, delayMs);
   };
 
-  const meta = CHAPTER_META[draft.step] ?? CHAPTER_META[1];
+  const baseMeta = CHAPTER_META[draft.step] ?? CHAPTER_META[1];
+  const meta = isRerun && draft.step === SUMMARY_STEP
+    ? { ...baseMeta, eyebrow: 'Setup again', title: 'Check and save', subtitle: 'Anything you added is put next to what you already have. Nothing is removed.' }
+    : baseMeta;
 
   const addBill = (presetName?: string) => {
     const n = (presetName ?? billName).trim();
@@ -825,7 +920,7 @@ export function Onboarding() {
     setPersonName('');
   };
 
-  const progressPct = (draft.step / 10) * 100;
+  const progressPct = (draft.step / SUMMARY_STEP) * 100;
 
   return (
     <AnimatePresence mode="wait">
@@ -1160,10 +1255,11 @@ export function Onboarding() {
             />
           </div>
           <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }}>
-            {Array.from({ length: 10 }).map((_, i) => {
+            {Array.from({ length: SUMMARY_STEP }).map((_, i) => {
               const idx = i + 1;
               const active = draft.step === idx;
-              const done = draft.step > idx;
+              // On a re-run every screen already has answers, so any can be opened.
+              const done = draft.step > idx || isRerun;
               return (
                 <Tip key={idx} label={`${idx}. ${CHAPTER_META[idx].title}`}>
                   <button
@@ -1185,6 +1281,15 @@ export function Onboarding() {
               );
             })}
           </div>
+          {draft.step < SUMMARY_STEP && (
+            <button
+              type="button"
+              onClick={() => goTo(SUMMARY_STEP)}
+              style={{ position: 'absolute', right: 0, bottom: -2, fontSize: 11.5, color: 'var(--text-muted)', padding: '4px 0 4px 8px' }}
+            >
+              Skip to the end
+            </button>
+          )}
         </div>
 
         {/* Animated Chapter Icon Medallion & Heading */}
@@ -1233,7 +1338,7 @@ export function Onboarding() {
             if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
               if (dx > 0) {
                 goStep(-1);
-              } else if (draft.step < 10) {
+              } else if (draft.step < SUMMARY_STEP) {
                 goStep(1);
               }
             }
@@ -1258,108 +1363,8 @@ export function Onboarding() {
             exit="exit"
             style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
           >
-            {/* 1. Look & Feel + Live Mini-App Preview */}
-            {draft.step === 1 && (() => {
-              const compact = data.settings.layoutDensity === 'compact';
-              const activePalette = PALETTES.find((p) => p.id === data.settings.accentPalette) ?? PALETTES[0];
-              const themeLabel = data.settings.theme === 'system' ? 'System' : data.settings.theme === 'light' ? 'Light' : 'Dark';
-              const densityLabel = compact ? 'Compact' : 'Comfortable';
-              return (
-              <>
-                <div
-                  style={{
-                    background: 'var(--surface-tint)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--r-md)',
-                    padding: compact ? 8 : 11,
-                    height: 112,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    transition: 'padding 180ms ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: compact ? 6 : 8, fontSize: 10.5, color: 'var(--text-muted)' }}>
-                    <span style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>{activePalette.label}</span>
-                    <span>{themeLabel} · {densityLabel}</span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: compact ? 6 : 10 }}>
-                    <div
-                      className="card"
-                      style={{
-                        borderRadius: 'var(--r-sm)',
-                        padding: compact ? 8 : 11,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: compact ? 8 : 10,
-                      }}
-                    >
-                      <Ring value={0.75} size={34} stroke={4}>
-                        <span className="num" style={{ fontSize: 10, fontWeight: 600 }}>3/4</span>
-                      </Ring>
-                      <div style={{ minWidth: 0 }}>
-                        <p style={{ fontSize: 11.5, fontWeight: 500, lineHeight: 1.2 }}>Today</p>
-                        <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>Habits</p>
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        borderRadius: 'var(--r-sm)',
-                        padding: compact ? 8 : 11,
-                        background: 'var(--hero-grad)',
-                        color: '#fff',
-                        position: 'relative',
-                        overflow: 'hidden',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <div
-                        aria-hidden
-                        style={{
-                          position: 'absolute', top: -18, right: -16, width: 58, height: 58, borderRadius: '50%',
-                          background: 'radial-gradient(circle, var(--hero-glow), transparent 70%)',
-                          opacity: 0.6, pointerEvents: 'none',
-                        }}
-                      />
-                      <p style={{ fontSize: 9.5, color: 'var(--text-on-dark-secondary)', letterSpacing: '0.06em', textTransform: 'uppercase', position: 'relative' }}>Safe to spend</p>
-                      <p className="num voice" style={{ fontSize: 15, fontWeight: 500, color: '#fff', marginTop: 2, position: 'relative' }}>42 / day</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Theme</span>
-                  <Segmented
-                    value={data.settings.theme}
-                    onChange={(v) => { hapticTick(); update((d) => { d.settings.theme = v; }); }}
-                    options={[
-                      { value: 'system', label: 'System' },
-                      { value: 'light', label: 'Light' },
-                      { value: 'dark', label: 'Dark' },
-                    ]}
-                  />
-                </div>
-
-<div style={{ height: 1, background: 'var(--line)' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Card density</span>
-                  <Segmented
-                    value={data.settings.layoutDensity}
-                    onChange={(v) => { hapticTick(); update((d) => { d.settings.layoutDensity = v; }); }}
-                    options={[
-                      { value: 'comfortable', label: 'Comfortable' },
-                      { value: 'compact', label: 'Compact' },
-                    ]}
-                  />
-                </div>
-              </>
-              );
-            })()}
-
-            {/* 2. You & Environment */}
-            {draft.step === 2 && (
+            {/* 1. About you: name, currency, theme, permissions */}
+            {draft.step === 1 && (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: compactScreen ? '1fr' : '2fr 1fr', gap: 10 }}>
                   <Field label="Your name">
@@ -1373,6 +1378,18 @@ export function Onboarding() {
                       options={['EUR', 'RON', 'USD', 'GBP', 'CAD', 'AUD'].map((c) => ({ value: c, label: c }))}
                     />
                   </Field>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Light or dark</span>
+                  <Segmented
+                    value={data.settings.theme}
+                    onChange={(v) => { hapticTick(); update((d) => { d.settings.theme = v; }); }}
+                    options={[
+                      { value: 'system', label: 'Like my phone' },
+                      { value: 'light', label: 'Light' },
+                      { value: 'dark', label: 'Dark' },
+                    ]}
+                  />
                 </div>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
@@ -1396,8 +1413,8 @@ export function Onboarding() {
               </>
             )}
 
-            {/* 3. Day 0 Honesty Check */}
-            {draft.step === 3 && (
+            {/* 2. Where you are today */}
+            {draft.step === 2 && (
               <>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -1552,7 +1569,95 @@ export function Onboarding() {
               </>
             )}
 
-            {/* 4. Money 1/3 */}
+            {/* 3. Getting outside and digital sunset */}
+            {draft.step === 3 && (
+              <>
+                <div>
+                  <p className="eyebrow" style={{ marginBottom: 8 }}>Daily outside goal</p>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {[15, 20, 30, 45, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => { set('outdoorGoal', m); set('outdoorCustom', ''); }}
+                        className="press"
+                        style={{
+                          padding: '8px 14px', borderRadius: 12, fontSize: 13, fontWeight: 500,
+                          background: !draft.outdoorCustom && draft.outdoorGoal === m ? 'var(--accent)' : 'var(--surface-tint)',
+                          color: !draft.outdoorCustom && draft.outdoorGoal === m ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                    <div style={{ width: 92 }}>
+                      <DecInput integer placeholder="Custom" value={draft.outdoorCustom} onChange={(v) => set('outdoorCustom', v)} />
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
+                  <p style={{ fontSize: 13, fontWeight: 500 }}>One small outing a day?</p>
+                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, marginBottom: 10, lineHeight: 1.45 }}>
+                    A short trip out, picked from your saved places or ideas that work anywhere. You can change it later in Life.
+                  </p>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {([[true, 'Yes, one a day'], [false, 'Not now']] as const).map(([val, label]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => { hapticTap(); set('dailyOuting', draft.dailyOuting === val ? null : val); }}
+                        className="press"
+                        aria-pressed={draft.dailyOuting === val}
+                        style={{
+                          flex: 1, padding: '10px 0', borderRadius: 12, fontSize: 13, fontWeight: 500,
+                          background: draft.dailyOuting === val ? 'var(--accent)' : 'var(--surface-solid)',
+                          color: draft.dailyOuting === val ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="eyebrow" style={{ marginBottom: 8 }}>Digital sunset</p>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {['21:00', '22:00', '23:00', '00:00'].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => set('sunset', t)}
+                        className="press"
+                        style={{
+                          padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 13, fontWeight: 500,
+                          background: draft.sunset === t ? 'var(--accent)' : 'var(--surface-tint)',
+                          color: draft.sunset === t ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                    <TextInput type="time" value={draft.sunset} onChange={(e) => { if (parseHHMM(e.target.value) !== null) set('sunset', e.target.value); }} style={{ width: 112 }} />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Evening wind-down guard</span>
+                  <Toggle checked={draft.guardEnabled} onChange={(v) => set('guardEnabled', v)} label="Wind-down guard" />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Tip label="After your sunset time, Money and Plans tuck away on Today until morning (you can always peek).">
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', cursor: 'help' }}>Evening soft curtain</span>
+                  </Tip>
+                  <Toggle checked={draft.softCurtainEnabled} onChange={(v) => set('softCurtainEnabled', v)} label="Soft curtain" />
+                </div>
+
+              </>
+            )}
+
+            {/* 4. Money basics, with the rest folded away */}
             {draft.step === 4 && (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: compactScreen ? '1fr' : '2fr 1fr', gap: 10 }}>
@@ -1563,64 +1668,9 @@ export function Onboarding() {
                     <DecInput integer placeholder="e.g. 12" value={draft.payday} onChange={(v) => set('payday', v)} enterKeyHint="next" />
                   </Field>
                 </div>
-                <Field label={`What is 1 hour of your time worth? (${draft.currency})`}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ flex: 1 }}>
-                      <DecInput placeholder="Optional" value={draft.hourlyValue} onChange={(v) => set('hourlyValue', v)} />
-                    </div>
-                    <Tip label="Every expense shows how many hours of your life it costs — makes impulse buys feel real.">
-                      <span style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--surface-tint)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, cursor: 'help', flexShrink: 0 }}>?</span>
-                    </Tip>
-                  </div>
-                  {suggestedHourly && draft.hourlyValue !== suggestedHourly && (
-                    <button
-                      type="button"
-                      onClick={() => set('hourlyValue', suggestedHourly)}
-                      className="press"
-                      style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 500, marginTop: 6 }}
-                    >
-                      Use {suggestedHourly} {draft.currency}/h (income ÷ 160h)
-                    </button>
-                  )}
-                </Field>
-                <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
-                  You can skip any money step and fill it in later in Money / Settings.
-                </p>
-              </>
-            )}
-
-            {/* 5. Money 2/3 */}
-            {draft.step === 5 && (
-              <>
                 <Field label={`Current cash & bank balance (${draft.currency}, optional)`}>
                   <DecInput placeholder="Leave blank for now" value={draft.cashOnHand} onChange={(v) => set('cashOnHand', v)} />
                 </Field>
-                <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
-                  <p style={{ fontSize: 13, fontWeight: 500, marginBottom: 8 }}>Debts to track quietly (leave empty if debt-free)</p>
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                    <TextInput placeholder="Name (e.g. Credit card)" value={debtName} onChange={(e) => setDebtName(e.target.value)} style={{ flex: 2 }} />
-                    <DecInput placeholder={draft.currency} value={debtAmt} onChange={setDebtAmt} />
-                    <Button variant="ghost" onClick={addDebt}><Icon name="Plus" size={14} /></Button>
-                  </div>
-                  {draft.debts.length === 0 ? (
-                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>No debts added — debt-free or skipping for now.</p>
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {draft.debts.map((x) => (
-                        <Chip key={x.id}>
-                          {x.name} · {x.total} {draft.currency}{' '}
-                          <button type="button" onClick={() => set('debts', draft.debts.filter((y) => y.id !== x.id))} aria-label={`Remove ${x.name}`}>×</button>
-                        </Chip>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* 6. Money 3/3 + Live Recharts Split Bar */}
-            {draft.step === 6 && (
-              <>
                 {(incomeCents > 0 || committedCents > 0 || budgetsCents > 0) && (
                   <div style={{ background: 'var(--hero-grad)', color: '#fff', borderRadius: 'var(--r-md)', padding: '12px 14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
@@ -1685,7 +1735,23 @@ export function Onboarding() {
                     </div>
                   )}
                 </div>
-
+                <button
+                  type="button"
+                  onClick={() => { hapticTap(); setMoneyMore((v) => !v); }}
+                  className="press"
+                  aria-expanded={moneyMore}
+                  style={{ display: 'flex', textAlign: 'left', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 14px', borderRadius: 'var(--r-md)', background: 'var(--surface-tint)', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}
+                >
+                  <span>
+                    More money details
+                    <span style={{ display: 'block', fontSize: 11.5, fontWeight: 400, color: 'var(--text-muted)', marginTop: 2 }}>
+                      Subscriptions, budgets, debts, value of your time
+                    </span>
+                  </span>
+                  <Icon name="ChevronRight" size={15} style={{ transform: moneyMore ? 'rotate(90deg)' : undefined, transition: 'transform 180ms ease' }} />
+                </button>
+                {moneyMore && (
+                  <>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                     <p style={{ fontSize: 13, fontWeight: 500 }}>Recurring subscriptions (optional)</p>
@@ -1768,11 +1834,56 @@ export function Onboarding() {
                     </div>
                   )}
                 </div>
+                <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
+                  <p style={{ fontSize: 13, fontWeight: 500, marginBottom: 8 }}>Debts to track quietly (leave empty if debt-free)</p>
+                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                    <TextInput placeholder="Name (e.g. Credit card)" value={debtName} onChange={(e) => setDebtName(e.target.value)} style={{ flex: 2 }} />
+                    <DecInput placeholder={draft.currency} value={debtAmt} onChange={setDebtAmt} />
+                    <Button variant="ghost" onClick={addDebt}><Icon name="Plus" size={14} /></Button>
+                  </div>
+                  {draft.debts.length === 0 ? (
+                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>No debts added — debt-free or skipping for now.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {draft.debts.map((x) => (
+                        <Chip key={x.id}>
+                          {x.name} · {x.total} {draft.currency}{' '}
+                          <button type="button" onClick={() => set('debts', draft.debts.filter((y) => y.id !== x.id))} aria-label={`Remove ${x.name}`}>×</button>
+                        </Chip>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <Field label={`What is 1 hour of your time worth? (${draft.currency})`}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ flex: 1 }}>
+                      <DecInput placeholder="Optional" value={draft.hourlyValue} onChange={(v) => set('hourlyValue', v)} />
+                    </div>
+                    <Tip label="Every expense shows how many hours of your life it costs — makes impulse buys feel real.">
+                      <span style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--surface-tint)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, cursor: 'help', flexShrink: 0 }}>?</span>
+                    </Tip>
+                  </div>
+                  {suggestedHourly && draft.hourlyValue !== suggestedHourly && (
+                    <button
+                      type="button"
+                      onClick={() => set('hourlyValue', suggestedHourly)}
+                      className="press"
+                      style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 500, marginTop: 6 }}
+                    >
+                      Use {suggestedHourly} {draft.currency}/h (income ÷ 160h)
+                    </button>
+                  )}
+                </Field>
+                  </>
+                )}
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
+                  All of this can be changed later in Money.
+                </p>
               </>
             )}
 
-            {/* 7. Body & Health Baseline */}
-            {draft.step === 7 && (() => {
+            {/* 5. Body & sleep */}
+            {draft.step === 5 && (() => {
               const currW = parseDec(draft.currentWeight);
               const goalW = parseDec(draft.goalWeight);
               const hCm = parseDec(draft.heightCm);
@@ -1870,71 +1981,8 @@ export function Onboarding() {
               );
             })()}
 
-            {/* 8. Daily Rhythms & Guardrails */}
-            {draft.step === 8 && (
-              <>
-                <div>
-                  <p className="eyebrow" style={{ marginBottom: 8 }}>Daily outside goal</p>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {[15, 20, 30, 45, 60].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => { set('outdoorGoal', m); set('outdoorCustom', ''); }}
-                        className="press"
-                        style={{
-                          padding: '8px 14px', borderRadius: 12, fontSize: 13, fontWeight: 500,
-                          background: !draft.outdoorCustom && draft.outdoorGoal === m ? 'var(--accent)' : 'var(--surface-tint)',
-                          color: !draft.outdoorCustom && draft.outdoorGoal === m ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                        }}
-                      >
-                        {m}m
-                      </button>
-                    ))}
-                    <div style={{ width: 92 }}>
-                      <DecInput integer placeholder="Custom" value={draft.outdoorCustom} onChange={(v) => set('outdoorCustom', v)} />
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="eyebrow" style={{ marginBottom: 8 }}>Digital sunset</p>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {['21:00', '22:00', '23:00', '00:00'].map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => set('sunset', t)}
-                        className="press"
-                        style={{
-                          padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 13, fontWeight: 500,
-                          background: draft.sunset === t ? 'var(--accent)' : 'var(--surface-tint)',
-                          color: draft.sunset === t ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                        }}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                    <TextInput type="time" value={draft.sunset} onChange={(e) => { if (parseHHMM(e.target.value) !== null) set('sunset', e.target.value); }} style={{ width: 112 }} />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Evening wind-down guard</span>
-                  <Toggle checked={draft.guardEnabled} onChange={(v) => set('guardEnabled', v)} label="Wind-down guard" />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Tip label="After your sunset time, Money and Plans tuck away on Today until morning (you can always peek).">
-                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', cursor: 'help' }}>Evening soft curtain</span>
-                  </Tip>
-                  <Toggle checked={draft.softCurtainEnabled} onChange={(v) => set('softCurtainEnabled', v)} label="Soft curtain" />
-                </div>
-
-              </>
-            )}
-
-            {/* 9. Starter Habits & People */}
-            {draft.step === 9 && (
+            {/* 6. Habits & people */}
+            {draft.step === 6 && (
               <>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -2011,8 +2059,8 @@ export function Onboarding() {
               </>
             )}
 
-            {/* 10. Day 0 Summary */}
-            {draft.step === 10 && (
+            {/* 7. Summary */}
+            {draft.step === SUMMARY_STEP && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {draft.why.trim() && (
                   <div style={{ background: 'var(--sand-soft)', borderRadius: 'var(--r-md)', padding: '12px 14px', fontStyle: 'italic', color: 'var(--sand)', fontSize: 13.5 }}>
@@ -2043,7 +2091,7 @@ export function Onboarding() {
                     </p>
                   </div>
                   <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-sm)', padding: 11 }}>
-                    <p className="eyebrow">Day 0 weight</p>
+                    <p className="eyebrow">{isRerun ? 'Weight' : 'Day 0 weight'}</p>
                     <p className="num" style={{ fontSize: 14, fontWeight: 500, marginTop: 2 }}>
                       {draft.currentWeight.trim() ? `${draft.currentWeight.trim()} kg` : 'Not set'}
                     </p>
@@ -2051,19 +2099,22 @@ export function Onboarding() {
                   <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-sm)', padding: 11 }}>
                     <p className="eyebrow">Outside / Sunset</p>
                     <p className="num" style={{ fontSize: 14, fontWeight: 500, marginTop: 2 }}>
-                      {draft.outdoorCustom || draft.outdoorGoal}m · {draft.sunset}
+                      {draft.outdoorCustom || draft.outdoorGoal}m · {draft.sunset}{draft.dailyOuting ? ' · daily outing' : ''}
                     </p>
                   </div>
                   <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-sm)', padding: 11 }}>
                     <p className="eyebrow">Habits</p>
                     <p style={{ fontSize: 14, fontWeight: 500, marginTop: 2 }}>
-                      {draft.habits.length ? `${draft.habits.length} selected` : 'None yet'}
+                      {(() => {
+                        const n = draft.habits.length + (isRerun ? data.habits.length : 0);
+                        return n ? `${n} ${isRerun ? 'in all' : 'selected'}` : 'None yet';
+                      })()}
                     </p>
                   </div>
                   <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-sm)', padding: 11 }}>
                     <p className="eyebrow">Debts / Bills</p>
                     <p className="num" style={{ fontSize: 14, fontWeight: 500, marginTop: 2 }}>
-                      {draft.debts.length ? money(totalDebtCents, draft.currency) : 'Debt-free'} · {draft.bills.length} bills{draft.subs.length > 0 ? ` · ${draft.subs.length} subs` : ''}
+                      {draft.debts.length ? money(totalDebtCents, draft.currency) : isRerun && data.debts.length ? `${data.debts.length} debts` : 'Debt-free'} · {draft.bills.length + (isRerun ? data.fixedBills.length : 0)} bills{draft.subs.length > 0 ? ` · ${draft.subs.length} subs` : ''}
                     </p>
                   </div>
                 </div>
@@ -2103,11 +2154,24 @@ export function Onboarding() {
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexShrink: 0, paddingTop: 16, marginTop: 10, borderTop: '1px solid var(--line)' }}>
-          <Button variant="ghost" onClick={() => goStep(-1)} style={{ flex: 1, justifyContent: 'center', minHeight: compactScreen ? 44 : undefined }}>
-            Back
+          <Button
+            variant="ghost"
+            onClick={() => { if (isRerun && draft.step <= 1) cancelRerun(); else goStep(-1); }}
+            style={{ flex: 1, justifyContent: 'center', minHeight: compactScreen ? 44 : undefined }}
+          >
+            {isRerun && draft.step <= 1 ? 'Cancel' : 'Back'}
           </Button>
-          {draft.step === 10 ? (
-            <SealHoldButton reduced={Boolean(reduced)} onComplete={commitFinish} minHeight={compactScreen ? 44 : undefined} />
+          {draft.step === SUMMARY_STEP ? (
+            isRerun ? (
+              <Button
+                onClick={() => { hapticSuccess(); commitFinish(); }}
+                style={{ flex: 2, justifyContent: 'center', minHeight: compactScreen ? 44 : undefined }}
+              >
+                <Icon name="Check" size={15} /> Save
+              </Button>
+            ) : (
+              <SealHoldButton reduced={Boolean(reduced)} onComplete={commitFinish} minHeight={compactScreen ? 44 : undefined} />
+            )
           ) : (() => {
             const hasInput = stepHasInput(draft.step, draft);
             return (
@@ -2116,8 +2180,8 @@ export function Onboarding() {
                 onClick={() => goStep(1)}
                 style={{ flex: 2, justifyContent: 'center', minHeight: compactScreen ? 44 : undefined }}
               >
-                {draft.step === 9
-                  ? (hasInput ? 'Review baseline' : 'Skip to summary')
+                {draft.step === CHAPTERS
+                  ? 'See summary'
                   : (hasInput ? 'Continue' : 'Skip for now')}
                 <Icon name="ChevronRight" size={15} />
               </Button>
