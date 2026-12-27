@@ -4,7 +4,7 @@ import type { AppData, Habit } from '../types';
 import { addDays, parseHHMM, todayISO } from './date';
 import { checkedOn } from './selectors';
 import { DEFAULT_COORDS, solarTimes } from './solar';
-import { schoolDay, schoolLine } from '../features/plans/school';
+import { schoolDay, schoolLine } from '../features/plans/schoolLogic';
 
 export type DayItemKind = 'school' | 'habit' | 'meal' | 'task' | 'golden';
 

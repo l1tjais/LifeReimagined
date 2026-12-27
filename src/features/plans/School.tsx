@@ -16,7 +16,7 @@ import type { SchoolClass } from '../../types';
 import {
   CLASS_COLORS, DAY_NAMES, DAY_SHORT, SCHOOL_DAYS_ORDER, classesForWeekday, clashes, freshColor,
   isSchoolOff, knownSubjects, nextClassDate, nowAndNext, schoolDay,
-} from './school';
+} from './schoolLogic';
 
 const plusMinutes = (hhmm: string, n: number): string => fmtMinute(Math.min(23 * 60 + 55, (parseHHMM(hhmm) ?? 8 * 60) + n));
 const lengthOf = (c: Pick<SchoolClass, 'start' | 'end'>) => (parseHHMM(c.end) ?? 0) - (parseHHMM(c.start) ?? 0);
