@@ -8,6 +8,8 @@ import { uid } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, Icon, Segmented } from '../../ui/bits';
 import { MyDay } from './MyDay';
 import { plansViewRequest } from '../../lib/ui';
+import type { PlansView } from '../../lib/ui';
+import { School } from './School';
 import { Stagger, StaggerItem, springSnappy, springBouncy } from '../../ui/motion';
 import { Field, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { DatePicker } from '../../ui/DatePicker';
@@ -102,7 +104,7 @@ export function Plans() {
   const smallerTask = smallerId ? data.tasks.find((t) => t.id === smallerId) ?? null : null;
   const [weekOpen, setWeekOpen] = useState(false);
 
-  const [view, setView] = useState<'list' | 'myday'>(() => {
+  const [view, setView] = useState<PlansView>(() => {
     const v = plansViewRequest.pending ?? 'myday';
     plansViewRequest.pending = null;
     return v;
@@ -117,7 +119,7 @@ export function Plans() {
   useEffect(() => {
     const onView = (e: Event) => {
       const v = (e as CustomEvent<string>).detail;
-      if (v === 'myday' || v === 'list') { setView(v); plansViewRequest.pending = null; }
+      if (v === 'myday' || v === 'list' || v === 'school') { setView(v); plansViewRequest.pending = null; }
     };
     window.addEventListener('lr:plans-view', onView);
     return () => window.removeEventListener('lr:plans-view', onView);
@@ -163,17 +165,19 @@ export function Plans() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">Plans</p>
-              <h1 className="lr-page-title">{view === 'myday' ? 'My day' : 'To-do list'}</h1>
+              <h1 className="lr-page-title">{view === 'myday' ? 'My day' : view === 'school' ? 'School' : 'To-do list'}</h1>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Segmented
                 value={view}
                 onChange={setView}
-                options={[{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }]}
+                options={[{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }, { value: 'school', label: 'School' }]}
               />
-              <Button variant="ghost" onClick={() => setWeekOpen(true)}>
-                <Icon name="CalendarCheck" size={15} /> Plan week
-              </Button>
+              {view !== 'school' && (
+                <Button variant="ghost" onClick={() => setWeekOpen(true)}>
+                  <Icon name="CalendarCheck" size={15} /> Plan week
+                </Button>
+              )}
               {view === 'list' && (
                 <Button variant="ghost" onClick={() => openAdd()}>
                   <Icon name="Plus" size={15} /> Add task
@@ -183,11 +187,17 @@ export function Plans() {
           </div>
         </StaggerItem>
 
-        <WeekPromptCard onOpen={() => setWeekOpen(true)} />
+        {view !== 'school' && <WeekPromptCard onOpen={() => setWeekOpen(true)} />}
+
+        {view === 'school' && (
+          <StaggerItem>
+            <School />
+          </StaggerItem>
+        )}
 
         {view === 'myday' && (
           <StaggerItem>
-            <MyDay onAddTask={() => openAdd()} onSmaller={smaller} />
+            <MyDay onAddTask={() => openAdd()} onSmaller={smaller} onOpenSchool={() => setView('school')} />
           </StaggerItem>
         )}
 

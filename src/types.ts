@@ -72,6 +72,18 @@ export interface ShoppingItem {
   addedFrom?: string; // recipeId
 }
 
+/** One class in the weekly school timetable. It repeats every week on its day. */
+export interface SchoolClass {
+  id: string;
+  day: number; // 0 = Sunday … 6 = Saturday
+  start: string; // HH:mm
+  end: string; // HH:mm
+  subject: string;
+  room?: string;
+  teacher?: string;
+  color: string; // token key: 'accent' | 'sand' | 'good' | 'warn' | 'bad'
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -372,6 +384,7 @@ export interface AppData {
   books: Book[]; // physical reading tracker
   fixedBills: FixedBill[]; // exact recurring monthly commitments
   wants: WantItem[]; // "wait a day before buying" list
+  schoolClasses: SchoolClass[]; // the weekly school timetable (Plans → School)
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
   settings: {
     theme: 'system' | 'light' | 'dark';
@@ -417,6 +430,8 @@ export interface AppData {
     billHeadsUpDays?: number; // remind this many days before a bill (0 = off; unset = 2)
     outingPotCents?: number; // money set aside each month for going out (0/unset = no pot)
     weekPlannedFor?: string; // Monday (YYYY-MM-DD) of the last week planned with "Plan the week"
+    /** Days without school: a break until a date, and single days off. */
+    schoolOff?: { until?: string; days?: string[] };
     phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Life, +, Health, Money (new) or Today, Health, +, Money, Plans
   };
 }

@@ -76,3 +76,83 @@
 @media (prefers-reduced-motion: reduce) {
   .lr-tl-row.is-held .lr-tl-card { transform: none; }
 }
+
+/* School block in My day: the day's classes as small chips */
+.lr-tl-classes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.lr-tl-class {
+  font-size: 11.5px; font-weight: 550; padding: 3px 8px; border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--cc) 12%, transparent); color: var(--text-secondary); white-space: nowrap;
+}
+.lr-tl-class.is-on { background: var(--cc); color: #fff; }
+.lr-tl-class.is-past { opacity: 0.5; text-decoration: line-through; }
+
+/* Plans → School: the weekly timetable */
+.lr-school { display: flex; flex-direction: column; gap: 14px; }
+.lr-hero.lr-school-hero { padding: 18px 20px; border-radius: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 0; }
+.lr-school-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.lr-school-hero .lr-pill { background: rgba(255,255,255,0.14); color: #fff; }
+.lr-school-hero .lr-pill:hover { background: rgba(255,255,255,0.22); }
+
+.lr-school-empty { padding: 30px 22px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.lr-school-empty-icon { width: 54px; height: 54px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+
+.lr-school-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lr-school-total { font-size: 12.5px; color: var(--text-muted); }
+.lr-school-days { display: none; gap: 6px; width: 100%; }
+.lr-school-day {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 0; border-radius: 14px; background: var(--surface-tint); font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.lr-school-day-n { font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.lr-school-day.is-today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.lr-school-day.is-picked { background: var(--accent); color: var(--accent-contrast); }
+.lr-school-day.is-picked .lr-school-day-n { color: inherit; opacity: 0.8; }
+
+.lr-school-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: start; }
+.lr-school-col { padding: 14px 12px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lr-school-col.is-today { box-shadow: var(--shadow-card), inset 0 0 0 2px var(--accent); }
+.lr-school-col-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; padding: 0 4px; }
+.lr-school-off { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sand); }
+.lr-school-list { display: flex; flex-direction: column; gap: 6px; }
+.lr-school-add { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px; border-radius: 12px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.lr-school-add:hover { background: var(--surface-tint); }
+.lr-school-weekend { align-self: center; font-size: 12.5px; font-weight: 600; color: var(--text-muted); padding: 6px 10px; }
+
+.lr-class {
+  display: flex; align-items: stretch; gap: 10px; width: 100%; text-align: left;
+  padding: 9px 10px; border-radius: 14px; background: var(--surface-tint);
+  transition: background var(--dur-fast) var(--ease);
+}
+.lr-class:hover { background: var(--surface-tint-strong); }
+.lr-class.is-now { background: color-mix(in oklab, var(--c) 14%, var(--surface-solid)); box-shadow: inset 0 0 0 1.5px var(--c); }
+.lr-class-time { display: flex; flex-direction: column; font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 40px; }
+.lr-class-end { font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.lr-class-bar { width: 4px; border-radius: 4px; background: var(--c); flex-shrink: 0; }
+.lr-class-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.lr-class-subject { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-class-sub { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-class-now { align-self: center; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c); }
+
+.lr-school-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lr-school-chip {
+  padding: 6px 12px; border-radius: var(--r-pill); font-size: 13px; font-weight: 550;
+  background: var(--surface-tint); color: var(--text);
+}
+.lr-school-chip[style*='--c']::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 1px; }
+.lr-school-chip.is-on[style*='--c']::before { background: currentColor; }
+.lr-school-chip.is-on { background: var(--accent); color: var(--accent-contrast); }
+.lr-school-swatch { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }
+.lr-school-swatch.is-on { border-color: var(--surface-solid); box-shadow: 0 0 0 2px var(--text); }
+.lr-school-note { font-size: 12.5px; color: var(--text-muted); margin: -4px 0 12px; }
+.lr-school-note.is-warn { color: var(--bad); }
+
+/* Phone and narrow windows: one day at a time, picked from the row of days. */
+@media (max-width: 899px) {
+  .lr-school-days { display: flex; }
+  .lr-school-total { width: 100%; text-align: center; }
+  .lr-school-week { grid-template-columns: 1fr; }
+  .lr-school-col { display: none; }
+  .lr-school-col.is-picked { display: flex; }
+  .lr-school-col.is-today { box-shadow: var(--shadow-card); }
+}

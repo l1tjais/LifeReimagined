@@ -97,7 +97,7 @@ export function ideasForWeek(d: AppData): ForYouIdea[] {
 export interface FreeGap { start: number; end: number; idea: FreeIdea }
 export interface FreeIdea { icon: IconName; title: string; line: string }
 
-const HOLD: Record<string, number> = { habit: 20, meal: 45, task: 45, golden: 0 };
+const HOLD: Record<string, number> = { school: 0, habit: 20, meal: 45, task: 45, golden: 0 };
 
 /** When the day ends for planning: your bedtime habit, else an hour after the digital sunset. */
 function dayEndMinute(d: AppData, today: string): number {
@@ -116,8 +116,8 @@ export function freeGaps(d: AppData, now = new Date()): FreeGap[] {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const end = dayEndMinute(d, today);
   const busy = buildDay(d, now)
-    .filter((i) => i.minute !== null && !i.done && HOLD[i.kind] > 0)
-    .map((i) => [i.minute!, i.minute! + HOLD[i.kind]] as const)
+    .filter((i) => i.minute !== null && !i.done && (HOLD[i.kind] > 0 || i.end !== undefined))
+    .map((i) => [i.minute!, i.end ?? i.minute! + HOLD[i.kind]] as const)
     .sort((a, b) => a[0] - b[0]);
 
   const gaps: { start: number; end: number }[] = [];
