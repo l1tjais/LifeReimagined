@@ -18,7 +18,7 @@ import { feelsStuck, fmtLength, freeGaps, snapMinute } from './planLogic';
 import type { FreeGap } from './planLogic';
 import { MoveOnCard } from './MoveOn';
 import type { SchoolClass, Task } from '../../types';
-import { schoolDay } from './school';
+import { schoolDay } from './schoolLogic';
 
 const KIND_LABEL: Record<DayItem['kind'], string> = { school: 'School', habit: 'Habit', meal: 'Meal', task: 'Plan', golden: 'Golden hour' };
 
