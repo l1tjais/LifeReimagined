@@ -256,6 +256,7 @@ export const seedData = (): AppData => {
       { id: 'm2', date: addDays(t, -3), text: 'Saw a heron by the river on my walk.' },
     ],
     outings: [],
+    schoolClasses: [],
     seals: [],
     bins: [
       { id: 'b1', name: 'Summer trip', targetCents: 60000, savedCents: 18000 },
@@ -302,6 +303,7 @@ export const initialCleanData = (): AppData => ({
   water: [],
   memories: [],
   outings: [],
+  schoolClasses: [],
   seals: [],
   bins: [],
   debts: [],
@@ -368,6 +370,7 @@ export const blankData = (current: AppData): AppData => ({
   water: [],
   memories: [],
   outings: [],
+  schoolClasses: [],
   seals: [],
   bins: [],
   debts: [],

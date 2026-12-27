@@ -68,6 +68,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     books: Array.isArray(d.books) ? d.books : [],
     fixedBills: Array.isArray(d.fixedBills) ? d.fixedBills : [],
     wants: Array.isArray(d.wants) ? d.wants : [],
+    schoolClasses: Array.isArray(d.schoolClasses) ? d.schoolClasses : [],
     baseline: d.baseline && typeof d.baseline === 'object' && !Array.isArray(d.baseline) ? d.baseline : undefined,
   };
 }

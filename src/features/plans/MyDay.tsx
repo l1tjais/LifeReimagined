@@ -17,9 +17,10 @@ import { useUI } from '../../lib/ui';
 import { feelsStuck, fmtLength, freeGaps, snapMinute } from './planLogic';
 import type { FreeGap } from './planLogic';
 import { MoveOnCard } from './MoveOn';
-import type { Task } from '../../types';
+import type { SchoolClass, Task } from '../../types';
+import { schoolDay } from './school';
 
-const KIND_LABEL: Record<DayItem['kind'], string> = { habit: 'Habit', meal: 'Meal', task: 'Plan', golden: 'Golden hour' };
+const KIND_LABEL: Record<DayItem['kind'], string> = { school: 'School', habit: 'Habit', meal: 'Meal', task: 'Plan', golden: 'Golden hour' };
 
 function useMinuteClock() {
   const [now, setNow] = useState(() => new Date());
@@ -101,9 +102,10 @@ function useHoldToMove(enabled: boolean, base: number, onDrop: (minute: number) 
   return { ref, handlers, dragging: dy !== null, dy: dy ?? 0, preview, swallowClick: () => st.current.justDropped };
 }
 
-function Row({ i, idx, isNext, toggle, open, step, stuck, onSmaller, onRetime, base }: {
+function Row({ i, idx, isNext, toggle, open, step, stuck, onSmaller, onRetime, base, classes, nowMin }: {
   i: DayItem; idx: number; isNext: boolean; toggle: (i: DayItem) => void; open: (i: DayItem) => void;
   step?: string; stuck?: boolean; onSmaller?: () => void; onRetime?: (i: DayItem, minute: number) => void; base: number;
+  classes?: SchoolClass[]; nowMin?: number;
 }) {
   const checkable = i.kind === 'habit' || i.kind === 'task';
   const movable = i.kind === 'task' && !i.done && !!onRetime;
@@ -124,6 +126,19 @@ function Row({ i, idx, isNext, toggle, open, step, stuck, onSmaller, onRetime, b
           <span className="lr-tl-tag">{hold.dragging ? `Move to ${fmtMinute(shownMin ?? 0)}` : KIND_LABEL[i.kind]}</span>
           <span className="lr-tl-title">{i.title}</span>
           {step ? <span className="lr-tl-sub"><Icon name="Shoe" size={11} /> First: {step}</span> : i.sub && <span className="lr-tl-sub">{i.sub === 'Carried over' ? 'From before' : i.sub}</span>}
+          {classes && classes.length > 0 && !i.done && (
+            <span className="lr-tl-classes">
+              {classes.map((c) => {
+                const on = nowMin !== undefined && c.start <= fmtMinute(nowMin) && fmtMinute(nowMin) < c.end;
+                const past = nowMin !== undefined && c.end <= fmtMinute(nowMin);
+                return (
+                  <span key={c.id} className={`lr-tl-class${on ? ' is-on' : ''}${past ? ' is-past' : ''}`} style={{ ['--cc' as string]: colorVar(c.color) }}>
+                    {c.start} {c.subject}
+                  </span>
+                );
+              })}
+            </span>
+          )}
         </button>
         {stuck && onSmaller && (
           <button type="button" onClick={onSmaller} className="lr-tl-smaller press" aria-label={`Make ${i.title} smaller`}>
@@ -179,7 +194,7 @@ function FreeRow({ g, idx, onAdd }: { g: FreeGap; idx: number; onAdd: (g: FreeGa
   );
 }
 
-export function MyDay({ onAddTask, onSmaller }: { onAddTask: () => void; onSmaller?: (t: Task) => void }) {
+export function MyDay({ onAddTask, onSmaller, onOpenSchool }: { onAddTask: () => void; onSmaller?: (t: Task) => void; onOpenSchool?: () => void }) {
   const { data, update } = useStore();
   const toast = useToast();
   const ui = useUI();
@@ -197,7 +212,7 @@ export function MyDay({ onAddTask, onSmaller }: { onAddTask: () => void; onSmall
   const after = timed.slice(splitAt);
   const nextUp = after.find((i) => !i.done);
 
-  const countable = items.filter((i) => i.kind !== 'golden');
+  const countable = items.filter((i) => i.kind !== 'golden' && i.kind !== 'school');
   const doneCount = countable.filter((i) => i.done).length;
   const upcoming = tasksUpcoming(data).slice(0, 4);
   const gaps = useMemo(() => freeGaps(data, now), [data, now]);
@@ -227,9 +242,12 @@ export function MyDay({ onAddTask, onSmaller }: { onAddTask: () => void; onSmall
     ...gaps.map((g) => ({ kind: 'free' as const, g })),
   ].sort((a, b) => (a.kind === 'item' ? a.i.minute ?? 0 : a.g.start) - (b.kind === 'item' ? b.i.minute ?? 0 : b.g.start) || (a.kind === 'free' ? -1 : 1));
 
+  const school = useMemo(() => schoolDay(data, t), [data, t]);
   const rowProps = (i: DayItem) => {
     const k = taskOf(i);
     return {
+      classes: i.kind === 'school' ? school?.classes : undefined,
+      nowMin,
       step: k?.firstStep,
       stuck: k ? feelsStuck(k, t) : false,
       onSmaller: k && onSmaller ? () => onSmaller(k) : undefined,
@@ -265,6 +283,7 @@ export function MyDay({ onAddTask, onSmaller }: { onAddTask: () => void; onSmall
 
   const open = (i: DayItem) => {
     hapticTap();
+    if (i.kind === 'school' && onOpenSchool) { onOpenSchool(); return; }
     ui.navigate(i.kind === 'meal' ? 'meals' : i.kind === 'golden' ? 'life' : i.kind === 'habit' ? 'health' : 'plans');
   };
 

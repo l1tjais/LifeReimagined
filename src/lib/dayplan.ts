@@ -1,17 +1,20 @@
-// Builds one ordered list of "what's in my day": habits, meals, tasks and
-// the sun. Shared by the Today dashboard ("Later today") and Plans → My day.
+// Builds one ordered list of "what's in my day": school, habits, meals, tasks
+// and the sun. Shared by the Today dashboard ("Later today") and Plans → My day.
 import type { AppData, Habit } from '../types';
 import { addDays, parseHHMM, todayISO } from './date';
 import { checkedOn } from './selectors';
 import { DEFAULT_COORDS, solarTimes } from './solar';
+import { schoolDay, schoolLine } from '../features/plans/school';
 
-export type DayItemKind = 'habit' | 'meal' | 'task' | 'golden';
+export type DayItemKind = 'school' | 'habit' | 'meal' | 'task' | 'golden';
 
 export interface DayItem {
   id: string;
   kind: DayItemKind;
   /** Minutes since midnight, or null for "any time today". */
   minute: number | null;
+  /** When it ends, for things that take a known stretch of time (school). */
+  end?: number;
   /** True when the time comes from your own history rather than a guess. */
   learned?: boolean;
   title: string;
@@ -146,6 +149,23 @@ export function buildDay(d: AppData, now = new Date()): DayItem[] {
       color: 'accent',
       icon: 'CalendarCheck',
       taskId: k.id,
+    });
+  }
+
+  // School is one block, first class to last; Plans → School and My day show the classes inside it.
+  const school = schoolDay(d, t);
+  if (school) {
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    items.push({
+      id: 'school',
+      kind: 'school',
+      minute: school.start,
+      end: school.end,
+      title: `School until ${fmtMinute(school.end)}`,
+      sub: schoolLine(d, now),
+      done: nowMin >= school.end,
+      color: 'accent',
+      icon: 'School',
     });
   }
 

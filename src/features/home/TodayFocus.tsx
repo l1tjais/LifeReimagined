@@ -15,6 +15,7 @@ import { Icon, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { springControl, springSoft } from '../../ui/motion';
 import { hapticTap } from '../../lib/native';
+import { requestPlansView } from '../../lib/ui';
 import { useToast } from '../../ui/Toast';
 import { placeSettings, resumeAutoPlace, setPlaceManually } from '../../lib/place';
 import type { ContextMode } from '../../types';
@@ -200,8 +201,8 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const items = useMemo(() => buildDay(data, now), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const doneCount = items.filter((i) => i.done && i.kind !== 'golden').length;
-  const total = items.filter((i) => i.kind !== 'golden').length;
+  const doneCount = items.filter((i) => i.done && i.kind !== 'golden' && i.kind !== 'school').length;
+  const total = items.filter((i) => i.kind !== 'golden' && i.kind !== 'school').length;
   const shown = nextUpItems(skipTitle ? items.filter((i) => i.done || i.title !== skipTitle) : items, nowMin, data.settings.contextMode, limit);
   const reduced = useReducedMotion();
   // A ticked item fills its check and crosses out first, then slides away.
@@ -260,7 +261,7 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
                   <button
                     type="button"
                     className="lr-later-main"
-                    onClick={() => { hapticTap(); onTab(i.kind === 'meal' ? 'meals' : i.kind === 'golden' ? 'life' : i.kind === 'task' ? 'plans' : 'health'); }}
+                    onClick={() => { hapticTap(); if (i.kind === 'school') requestPlansView('school'); onTab(i.kind === 'meal' ? 'meals' : i.kind === 'golden' ? 'life' : i.kind === 'task' || i.kind === 'school' ? 'plans' : 'health'); }}
                   >
                     <span className="lr-later-title">{i.title}</span>
                     {i.sub && <span className="lr-later-sub">{i.sub}</span>}
@@ -549,7 +550,7 @@ export function pickFocus(opts: {
 
 /** Orders "Next up" for where you are: plans first at work, errands first when out. */
 export function nextUpItems(items: DayItem[], nowMin: number, mode: string, limit = 3): DayItem[] {
-  const open = items.filter((i) => !i.done && (i.minute === null || i.minute >= nowMin - 90 || i.kind === 'habit' || i.kind === 'task'));
+  const open = items.filter((i) => !i.done && (i.minute === null || i.minute >= nowMin - 90 || i.kind === 'habit' || i.kind === 'task' || i.kind === 'school'));
   const weight = (i: DayItem): number => {
     let w = i.minute === null ? 24 * 60 : Math.max(nowMin - 90, i.minute);
     // A habit you usually do hours earlier has slipped: keep it, but behind what's coming.
