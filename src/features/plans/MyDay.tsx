@@ -14,13 +14,15 @@ import { Icon, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { hapticSuccess, hapticTap, hapticTick } from '../../lib/native';
 import { useUI } from '../../lib/ui';
-import { feelsStuck, fmtLength, freeGaps, snapMinute } from './planLogic';
+import { feelsStuck, freeGaps, snapMinute } from './planLogic';
 import type { FreeGap } from './planLogic';
 import { MoveOnCard } from './MoveOn';
 import type { SchoolClass, Task } from '../../types';
 import { schoolDay } from './schoolLogic';
 
-const KIND_LABEL: Record<DayItem['kind'], string> = { school: 'School', habit: 'Habit', meal: 'Meal', task: 'Plan', golden: 'Golden hour' };
+// How far ahead the timeline shows before the rest folds into "more later".
+const AHEAD_MIN = 4 * 60;
+const MIN_SHOWN = 4;
 
 function useMinuteClock() {
   const [now, setNow] = useState(() => new Date());
@@ -123,7 +125,7 @@ function Row({ i, idx, isNext, toggle, open, step, stuck, onSmaller, onRetime, b
       <span className="lr-tl-node" />
       <div className="lr-tl-card" ref={hold.ref} {...hold.handlers}>
         <button type="button" onClick={() => { if (!hold.swallowClick()) open(i); }} className="lr-tl-main">
-          <span className="lr-tl-tag">{hold.dragging ? `Move to ${fmtMinute(shownMin ?? 0)}` : KIND_LABEL[i.kind]}</span>
+          {hold.dragging && <span className="lr-tl-tag">Move to {fmtMinute(shownMin ?? 0)}</span>}
           <span className="lr-tl-title">{i.title}</span>
           {step ? <span className="lr-tl-sub"><Icon name="Shoe" size={11} /> First: {step}</span> : i.sub && <span className="lr-tl-sub">{i.sub === 'Carried over' ? 'From before' : i.sub}</span>}
           {classes && classes.length > 0 && !i.done && (
@@ -180,9 +182,8 @@ function FreeRow({ g, idx, onAdd }: { g: FreeGap; idx: number; onAdd: (g: FreeGa
       <div className="lr-tl-card lr-tl-free">
         <span className="lr-tl-free-icon"><Icon name={g.idea.icon} size={16} /></span>
         <div className="lr-tl-main">
-          <span className="lr-tl-tag">Free · {fmtLength(g.end - g.start)}</span>
-          <span className="lr-tl-title">{g.idea.title}?</span>
-          <span className="lr-tl-sub">{g.idea.line}</span>
+          <span className="lr-tl-title">Free until {fmtMinute(g.end)}</span>
+          <span className="lr-tl-sub">{g.idea.title}?</span>
         </div>
         {added ? (
           <span className="lr-tl-go" style={{ color: 'var(--text-muted)' }}>Added</span>
@@ -199,6 +200,8 @@ export function MyDay({ onAddTask, onSmaller, onOpenSchool }: { onAddTask: () =>
   const toast = useToast();
   const ui = useUI();
   const now = useMinuteClock();
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [showLater, setShowLater] = useState(false);
   const t = todayISO();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const items = useMemo(() => buildDay(data, now), [data, now]);
@@ -241,6 +244,23 @@ export function MyDay({ onAddTask, onSmaller, onOpenSchool }: { onAddTask: () =>
     ...after.map((i) => ({ kind: 'item' as const, i })),
     ...gaps.map((g) => ({ kind: 'free' as const, g })),
   ].sort((a, b) => (a.kind === 'item' ? a.i.minute ?? 0 : a.g.start) - (b.kind === 'item' ? b.i.minute ?? 0 : b.g.start) || (a.kind === 'free' ? -1 : 1));
+
+  // Earlier today: what's done, or already past and can't be ticked, folds into one line.
+  // Anything you can still tick stays in view.
+  const isCheckable = (i: DayItem) => i.kind === 'habit' || i.kind === 'task';
+  const earlierFolded = before.filter((i) => i.done || !isCheckable(i));
+  const earlierOpen = before.filter((i) => !(i.done || !isCheckable(i)));
+  const earlierDone = earlierFolded.filter((i) => i.done).length;
+  const earlierLabel = earlierDone === earlierFolded.length
+    ? `${earlierDone} done earlier`
+    : `${earlierFolded.length} earlier${earlierDone ? ` · ${earlierDone} done` : ''}`;
+
+  // Later: the next few hours show, the rest is one tap.
+  const startOf = (e: Entry) => (e.kind === 'item' ? e.i.minute ?? 0 : e.g.start);
+  const cut = Math.max(MIN_SHOWN, afterEntries.filter((e) => startOf(e) < nowMin + AHEAD_MIN).length);
+  const laterShown = showLater ? afterEntries : afterEntries.slice(0, cut);
+  const laterHidden = afterEntries.length - cut;
+  const laterWord = afterEntries.slice(cut).every((e) => startOf(e) >= 17 * 60) ? 'tonight' : 'later';
 
   const school = useMemo(() => schoolDay(data, t), [data, t]);
   const rowProps = (i: DayItem) => {
@@ -307,15 +327,28 @@ export function MyDay({ onAddTask, onSmaller, onOpenSchool }: { onAddTask: () =>
         )}
 
         <div className="lr-tl">
-          {before.map((i, idx) => <Row key={i.id} i={i} idx={idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} {...rowProps(i)} />)}
+          {earlierFolded.length > 0 && (
+            <button type="button" className="lr-tl-fold press" aria-expanded={showEarlier} onClick={() => { hapticTap(); setShowEarlier((v) => !v); }}>
+              {earlierDone > 0 && <Icon name="Check" size={15} style={{ color: 'var(--good)' }} />}
+              {earlierLabel}
+              <Icon name={showEarlier ? 'ChevronUp' : 'ChevronDown'} size={14} />
+            </button>
+          )}
+          {(showEarlier ? before : earlierOpen).map((i, idx) => <Row key={i.id} i={i} idx={idx} isNext={nextUp?.id === i.id} toggle={toggle} open={open} {...rowProps(i)} />)}
           <div className="lr-tl-now"><span>Now · {fmtMinute(nowMin)}</span></div>
-          {afterEntries.map((e, idx) => e.kind === 'item'
-            ? <Row key={e.i.id} i={e.i} idx={before.length + idx} isNext={nextUp?.id === e.i.id} toggle={toggle} open={open} {...rowProps(e.i)} />
-            : <FreeRow key={`free-${e.g.start}`} g={e.g} idx={before.length + idx} onAdd={addFree} />)}
+          {laterShown.map((e, idx) => e.kind === 'item'
+            ? <Row key={e.i.id} i={e.i} idx={idx} isNext={nextUp?.id === e.i.id} toggle={toggle} open={open} {...rowProps(e.i)} />
+            : <FreeRow key={`free-${e.g.start}`} g={e.g} idx={idx} onAdd={addFree} />)}
           {afterEntries.length === 0 && (
             <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '6px 0 6px 2px' }}>Nothing else timed for today.</p>
           )}
         </div>
+        {laterHidden > 0 && (
+          <button type="button" className="lr-tl-more press" aria-expanded={showLater} onClick={() => { hapticTap(); setShowLater((v) => !v); }}>
+            {showLater ? 'Show less' : `${laterHidden} more ${laterWord}`}
+            <Icon name={showLater ? 'ChevronUp' : 'ChevronDown'} size={14} />
+          </button>
+        )}
 
         {anytime.length > 0 && (
           <>

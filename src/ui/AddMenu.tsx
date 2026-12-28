@@ -15,7 +15,8 @@ const ITEMS: { id: AddTarget; label: string; icon: Parameters<typeof Icon>[0]['n
   { id: 'habit', label: 'Habit', icon: 'Heart' },
 ];
 
-export function AddMenu({ open, onPick, onClose, centered = false }: { open: boolean; onPick: (t: AddTarget) => void; onClose: () => void; centered?: boolean }) {
+export function AddMenu({ open, onPick, onClose, centered = false, shown = () => true }: { open: boolean; onPick: (t: AddTarget) => void; onClose: () => void; centered?: boolean; shown?: (t: AddTarget) => boolean }) {
+  const items = ITEMS.filter((it) => shown(it.id));
   // On the phone the + sits in the middle of the tab bar, so the menu grows up out of it.
   const reduced = useReducedMotion();
   useEffect(() => { if (open) playSound('open'); }, [open]);
@@ -44,12 +45,17 @@ export function AddMenu({ open, onPick, onClose, centered = false }: { open: boo
               transformOrigin: centered ? 'bottom center' : 'bottom right',
             }}
           >
-            {ITEMS.map((it, i) => (
+            {items.length === 0 && (
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '10px 12px', maxWidth: 220, lineHeight: 1.45 }}>
+                Nothing to add here right now. Turn things back on in Settings, under What you use.
+              </p>
+            )}
+            {items.map((it, i) => (
               <motion.button
                 key={it.id}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ ...springSnappy, delay: 0.025 * (ITEMS.length - 1 - i) }}
+                transition={{ ...springSnappy, delay: 0.025 * (items.length - 1 - i) }}
                 onClick={() => onPick(it.id)}
                 className="press"
                 style={{

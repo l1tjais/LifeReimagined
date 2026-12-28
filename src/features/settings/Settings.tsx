@@ -16,10 +16,14 @@ import { APP_VERSION, GITHUB_RELEASES_URL } from '../../lib/version';
 import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, hasInAppApkInstaller } from '../../lib/updater';
 import type { UpdateCheckResult } from '../../lib/updater';
 import { requestNotificationPermission, sendTestNotification } from '../../lib/notifications';
+import { AboutYou, aboutSummary } from '../about/AboutYou';
 import { AutomationsCard } from '../automations/Automations';
 import { PlaceSettingsCard } from './PlaceSettings';
 import { PauseSettingsCard } from '../pause/PauseSettings';
+import { FeatureSettingsCard, featuresSummary } from './FeatureSettings';
 import { parseHHMM, todayISO } from '../../lib/date';
+import { MAIN_COLORS, RING_SETS } from '../../lib/palettes';
+import type { LookSettings } from '../../types';
 
 function DraftNumberInput({
   value, allowDecimal = false, allowEmpty = false, min, max, fallback, placeholder, onCommit,
@@ -237,7 +241,13 @@ export function Settings() {
           <h1 className="lr-page-title">Settings</h1>
         </StaggerItem>
 
-        <Fold id="set-look" icon="Sun" title="Look and layout" summary="Light or dark, motion, card size">
+        <Fold id="set-features" icon="Sliders" title="What you use" summary={featuresSummary(data.settings.features)}>
+          <StaggerItem>
+            <FeatureSettingsCard />
+          </StaggerItem>
+        </Fold>
+
+        <Fold id="set-look" icon="Sun" title="Look and layout" summary="Light or dark, colors, motion, card size">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>Appearance</p>
@@ -253,6 +263,8 @@ export function Settings() {
                 ]}
               />
             </div>
+            <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
+            <LookPicker />
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
@@ -366,6 +378,11 @@ export function Settings() {
         {/* ---- Where you are (automatic place) ---- */}
         <Fold id="set-place" icon="MapPin" title="Where you are" summary="Home, Work, Commute and Out">
         <PlaceSettingsCard />
+        </Fold>
+
+        {/* ---- What the app knows about you (the same as Life → About you) ---- */}
+        <Fold id="set-about" icon="Sparkles" title="About you" summary={aboutSummary(data)}>
+        <AboutYou />
         </Fold>
 
         <Fold id="set-profile" icon="User" title="Profile" summary="Name, currency, payday, income">
@@ -1025,3 +1042,110 @@ function SafetyCopies() {
   );
 }
 
+
+/** "Make it yours": small tweaks to the Calm look. Nothing here moves or hides anything. */
+function LookPicker() {
+  const { data, update } = useStore();
+  const look = data.settings.look ?? {};
+  const set = (patch: Partial<LookSettings>) => update((d) => { d.settings.look = { ...(d.settings.look ?? {}), ...patch }; });
+  const main = look.main ?? 'navy';
+  const rings = look.rings ?? 'bright';
+  const row = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' as const, gap: 10 };
+  const label = { fontSize: 13.5, color: 'var(--text-secondary)' };
+  const hint = { fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 };
+  const gap = <div style={{ height: 12 }} />;
+  return (
+    <div>
+      <p style={label}>Main color</p>
+      <p style={hint}>The "Do this now" tile, buttons and links.</p>
+      <div role="radiogroup" aria-label="Main color" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 8, marginTop: 10 }}>
+        {MAIN_COLORS.map((c) => {
+          const on = c.id === main;
+          return (
+            <button
+              key={c.id}
+              role="radio"
+              aria-checked={on}
+              onClick={() => set({ main: c.id })}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: 6,
+                borderRadius: 14, cursor: 'pointer', background: 'var(--surface-tint)',
+                border: on ? '2px solid var(--text)' : '2px solid transparent',
+                font: 'inherit', color: 'var(--text)',
+              }}
+            >
+              <span style={{ position: 'relative', height: 40, borderRadius: 10, background: c.tile, display: 'block' }}>
+                <span style={{ position: 'absolute', right: 7, bottom: 7, width: 14, height: 14, borderRadius: 999, background: c.accent, boxShadow: '0 0 0 2px rgba(255,255,255,0.85)' }} />
+              </span>
+              <span style={{ fontSize: 12, fontWeight: on ? 600 : 500 }}>{c.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {gap}
+      <div style={row}>
+        <span style={label}>Rings</span>
+        <div role="radiogroup" aria-label="Rings" style={{ display: 'flex', gap: 6 }}>
+          {RING_SETS.map((r) => {
+            const on = r.id === rings;
+            return (
+              <button
+                key={r.id}
+                role="radio"
+                aria-checked={on}
+                onClick={() => set({ rings: r.id })}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999, cursor: 'pointer',
+                  background: on ? 'var(--surface-tint-strong)' : 'var(--surface-tint)',
+                  border: on ? '1.5px solid var(--text)' : '1.5px solid transparent', font: 'inherit', color: 'var(--text)', fontSize: 12.5,
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                  {r.colors.map((col, i) => (
+                    <circle key={i} cx="9" cy="9" r={7.5 - i * 2.6} fill="none" stroke={col} strokeWidth="2" />
+                  ))}
+                </svg>
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {gap}
+      <div style={row}>
+        <span style={label}>Light background</span>
+        <Segmented
+          value={look.canvas ?? 'cool'}
+          onChange={(v) => set({ canvas: v })}
+          options={[{ value: 'cool', label: 'Cool grey' }, { value: 'warm', label: 'Warm stone' }]}
+        />
+      </div>
+      {gap}
+      <div style={row}>
+        <span style={label}>Dark mode</span>
+        <Segmented
+          value={look.dark ?? 'blue'}
+          onChange={(v) => set({ dark: v })}
+          options={[{ value: 'blue', label: 'Deep blue' }, { value: 'black', label: 'True black' }]}
+        />
+      </div>
+      {gap}
+      <div style={row}>
+        <div>
+          <span style={label}>After digital sunset</span>
+          <p style={hint}>
+            From {data.settings.sunsetTime || '22:00'} until 5 am.{' '}
+            {(look.evening ?? 'off') === 'grey'
+              ? 'The app goes dark and its colors fade, so it pulls at you less.'
+              : (look.evening ?? 'off') === 'dark' ? 'The app switches to dark.' : 'The app looks the same all day.'}
+          </p>
+        </div>
+        <Segmented
+          value={look.evening ?? 'off'}
+          onChange={(v) => set({ evening: v })}
+          options={[{ value: 'off', label: 'No change' }, { value: 'dark', label: 'Dark' }, { value: 'grey', label: 'Dark and grey' }]}
+        />
+      </div>
+    </div>
+  );
+}

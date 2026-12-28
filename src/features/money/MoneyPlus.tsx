@@ -19,6 +19,7 @@ import { springSnappy, springSoft } from '../../ui/motion';
 import { Field, NumberInput, Sheet, TextInput } from '../../ui/Sheet';
 import { LifeValueHint, QUICK_PRESETS } from './MoneyEngine';
 import type { AppData, FixedBill, Transaction, WantItem } from '../../types';
+import { featureOn } from '../../lib/features';
 
 // ==================== Small shared bits ====================
 
@@ -594,7 +595,11 @@ export async function syncMoneyNotifications(data: AppData): Promise<void> {
   const cur = data.profile.currency;
   const days = headsUpDays(data);
   const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
+  // Nothing from a part you switched off in Settings > What you use.
+  const billsOn = featureOn(data, 'money.bills');
+  const wantsOn = featureOn(data, 'money.beforeBuy');
   data.fixedBills.slice(0, 900).forEach((b, i) => {
+    if (!billsOn) return;
     const h = billHeadsUpTime(b, days);
     if (!h) return;
     notifications.push({
@@ -606,6 +611,7 @@ export async function syncMoneyNotifications(data: AppData): Promise<void> {
   });
   const now = Date.now();
   data.wants.filter((w) => !w.decided).slice(0, 900).forEach((w, i) => {
+    if (!wantsOn) return;
     const at = readyAt(w);
     if (at <= now) return;
     notifications.push({

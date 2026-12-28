@@ -35,8 +35,10 @@ import { daypart } from './lib/date';
 import { usePlaceAuto } from './lib/place';
 import { installTapSounds, setSoundsEnabled } from './lib/sound';
 import { useScreenTimeAuto } from './lib/screenTimeAuto';
-import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, migratePalette } from './lib/palettes';
-import type { AccentPalette } from './types';
+import { addOn } from './lib/features';
+import type { AreaId } from './lib/features';
+import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, isEveningNow, migratePalette } from './lib/palettes';
+import type { AccentPalette, LookSettings } from './types';
 
 function useTheme(
   theme: 'system' | 'light' | 'dark',
@@ -45,7 +47,14 @@ function useTheme(
   layoutDensity: 'comfortable' | 'compact',
   contentWidth: 'centered' | 'full',
   reducedMotion: boolean,
+  look: LookSettings | undefined,
+  sunsetTime: string,
 ) {
+  const main = look?.main ?? 'navy';
+  const rings = look?.rings ?? 'bright';
+  const canvas = look?.canvas ?? 'cool';
+  const darkStyle = look?.dark ?? 'blue';
+  const evening = look?.evening ?? 'off';
   useEffect(() => {
     const root = document.documentElement;
 
@@ -53,7 +62,9 @@ function useTheme(
       theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
     const apply = () => {
-      const dark = isDark();
+      // "Evening": from digital sunset until 5 am the app can go dark, and grey too.
+      const eveningOn = evening !== 'off' && isEveningNow(sunsetTime);
+      const dark = isDark() || eveningOn;
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
       const palette = migratePalette(accentPalette);
       root.setAttribute('data-palette', palette);
@@ -64,6 +75,11 @@ function useTheme(
       }
 
       // Layout & motion controls from Settings
+      root.setAttribute('data-main', main);
+      root.setAttribute('data-rings', rings);
+      root.setAttribute('data-canvas', canvas);
+      root.setAttribute('data-dark', darkStyle);
+      root.setAttribute('data-evening', eveningOn && evening === 'grey' ? 'grey' : 'off');
       root.setAttribute('data-density', layoutDensity);
       root.setAttribute('data-width', contentWidth);
       root.setAttribute('data-reduced-motion', String(reducedMotion));
@@ -71,7 +87,7 @@ function useTheme(
       // Dawn to dusk follows the clock: warm mornings, clear days, deep blue evenings.
       const dp = daypart();
       root.setAttribute('data-daypart', dp);
-      const bgHex = canvasColor(palette, dark, dp);
+      const bgHex = canvasColor(palette, dark, dp, { canvas, dark: darkStyle });
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
         meta.setAttribute('content', bgHex);
@@ -97,7 +113,7 @@ function useTheme(
       document.removeEventListener('visibilitychange', onVis);
       mq?.removeEventListener('change', apply);
     };
-  }, [theme, accentPalette, customAccent, layoutDensity, contentWidth, reducedMotion]);
+  }, [theme, accentPalette, customAccent, layoutDensity, contentWidth, reducedMotion, main, rings, canvas, darkStyle, evening, sunsetTime]);
 }
 
 function FloatingAdd({ onClick, open = false }: { onClick: () => void; open?: boolean }) {
@@ -185,6 +201,8 @@ export default function App() {
     data.settings.layoutDensity,
     data.settings.contentWidth,
     data.settings.reducedMotion,
+    data.settings.look,
+    data.settings.sunsetTime,
   );
 
   const soundsOn = data.settings.sounds !== false;
@@ -225,6 +243,15 @@ function Main() {
   useEffect(() => {
     setVisitedTabs((prev) => (prev.includes(tab) ? prev : [...prev, tab]));
   }, [tab]);
+
+  // Tabs you switched off in Settings > What you use. Today and Settings always stay.
+  const offList = data.settings.features;
+  const tabShown = useCallback(
+    (t: TabId) => t === 'home' || t === 'settings' || offList?.[t as AreaId] !== false,
+    [offList],
+  );
+  // A screen you just switched off sends you back to Today.
+  useEffect(() => { if (!tabShown(tab)) setTab('home'); }, [tab, tabShown]);
 
   // Quiet automations: rollover, shopping digest, win celebrations.
   useAutomations();
@@ -372,11 +399,11 @@ function Main() {
   }, [openPalette]);
 
   const panels = useMemo(
-    () => visitedTabs.map((id) => ({
+    () => visitedTabs.filter(tabShown).map((id) => ({
       id,
       node: <TabSlot active={id === tab}>{renderTab(id)}</TabSlot>,
     })),
-    [visitedTabs, tab, renderTab],
+    [visitedTabs, tab, renderTab, tabShown],
   );
 
   return (
@@ -385,7 +412,7 @@ function Main() {
       <ToastHost>
         <StorageWatcher />
         <div className="app-canvas" />
-        <Shell tab={tab} onTab={setTab} name={data.profile.name} bar={data.settings.phoneBar} panels={panels} fab={isDesktop ? undefined : <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />} />
+        <Shell tab={tab} onTab={setTab} name={data.profile.name} bar={data.settings.phoneBar} shown={tabShown} panels={panels} fab={isDesktop ? undefined : <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />} />
 
         {/* Desktop floating add */}
         {isDesktop && (
@@ -393,12 +420,14 @@ function Main() {
             <FloatingAdd open={addOpen} onClick={() => setAddOpen((v) => !v)} />
           </div>
         )}
-        <AddMenu open={addOpen} onPick={handlePick} onClose={() => setAddOpen(false)} centered={!isDesktop} />
+        <AddMenu open={addOpen} onPick={handlePick} onClose={() => setAddOpen(false)} centered={!isDesktop} shown={(t) => addOn(data, t)} />
         <Palette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
           onNavigate={setTab}
           onQuickAdd={handlePick}
+          shownTab={tabShown}
+          shownAdd={(t) => addOn(data, t)}
         />
         {data.settings.onboarded && data.settings.guardEnabled && !daySealedToday(data.seals) && <WindDownGuard sunset={data.settings.sunsetTime} />}
         {data.settings.onboarded && <EnoughScreen />}

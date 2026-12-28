@@ -7,6 +7,7 @@ import type { IconName } from '../../ui/bits';
 import { addDays, isPastSunset, todayISO } from '../../lib/date';
 import { buildDay } from '../../lib/dayplan';
 import { lightLeft, outsideMinutesToday, peopleToReach, placeIcon, placesToGo } from '../pause/logic';
+import { featureOn } from '../../lib/features';
 
 // ---------- One small outing a day ----------
 
@@ -81,6 +82,10 @@ const ANYWHERE_THINGS: { title: string; body: string; icon: IconName }[] = [
 export function boredThings(data: AppData, now = new Date()): BoredThing[] {
   const out: BoredThing[] = [];
   const { daylight, sunsetMin } = lightLeft(data, now);
+  // Things you said lift you come first; they're yours, so they beat any general idea.
+  for (const lift of (data.about?.lifts ?? []).slice(0, 3)) {
+    out.push({ key: `lift-${lift}`, kind: 'anywhere', icon: 'Heart', title: lift, body: 'You said this lifts you when you feel flat.', cta: "I'll do it" });
+  }
   const dark = !daylight || isPastSunset(data.settings.sunsetTime, now);
   const outMin = outsideMinutesToday(data);
   const outLine = outMin === 0 ? "You haven't been outside yet today." : `${outMin} min outside so far today.`;
@@ -93,6 +98,9 @@ export function boredThings(data: AppData, now = new Date()): BoredThing[] {
     }
     for (const p of placesToGo(data).slice(0, 2)) {
       out.push({ key: `place-${p.id}`, kind: 'place', icon: placeIcon(p.kind), title: `Go to ${p.name}`, body: `${p.line}.${light}`, cta: "I'll go", placeId: p.id });
+    }
+    for (const like of (data.about?.outside ?? []).slice(0, 2)) {
+      out.push({ key: `out-${like}`, kind: 'walk', icon: 'Sun', title: like, body: `Something you said you like doing outside. ${outLine}${light}`, cta: "I'll go" });
     }
     out.push({ key: 'walk', kind: 'walk', icon: 'Walk', title: 'Step outside for ten minutes', body: `Around the block and back. ${outLine}`, cta: "I'll go" });
   }
@@ -145,6 +153,7 @@ export const daysSinceISO = (iso: string | undefined, today = todayISO()): numbe
 
 /** The person most overdue for a call, message or meetup, if anyone is. */
 export function personToMiss(data: AppData, skipIds: string[] = [], today = todayISO()): { person: Person; days: number } | null {
+  if (!featureOn(data, 'life.people')) return null; // switched off in Settings > What you use
   const due = data.people
     .filter((p) => !skipIds.includes(p.id))
     .map((p) => {

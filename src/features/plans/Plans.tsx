@@ -7,7 +7,9 @@ import { prettyDate, todayISO } from '../../lib/date';
 import { uid } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, Icon, Segmented } from '../../ui/bits';
 import { MyDay } from './MyDay';
-import { plansViewRequest } from '../../lib/ui';
+import { plansViewRequest, useUI } from '../../lib/ui';
+import { featureCheck } from '../../lib/features';
+import { ChooseWhatShows } from '../../ui/Fold';
 import type { PlansView } from '../../lib/ui';
 import { School } from './School';
 import { Stagger, StaggerItem, springSnappy, springBouncy } from '../../ui/motion';
@@ -104,11 +106,18 @@ export function Plans() {
   const smallerTask = smallerId ? data.tasks.find((t) => t.id === smallerId) ?? null : null;
   const [weekOpen, setWeekOpen] = useState(false);
 
-  const [view, setView] = useState<PlansView>(() => {
+  const [pickedView, setView] = useState<PlansView>(() => {
     const v = plansViewRequest.pending ?? 'myday';
     plansViewRequest.pending = null;
     return v;
   });
+  // Parts you switched off in Settings > What you use stay hidden; their data stays.
+  const on = featureCheck(data);
+  const { navigate } = useUI();
+  const viewOn = (v: PlansView) => v === 'list' || (v === 'myday' ? on('plans.myDay') : on('plans.school'));
+  const view: PlansView = viewOn(pickedView) ? pickedView : 'list';
+  const viewOptions = ([{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }, { value: 'school', label: 'School' }] as { value: PlansView; label: string }[])
+    .filter((o) => viewOn(o.value));
 
   // Starts on today's date each time, even if the app stayed open past midnight.
   const openAdd = () => { setDate(todayISO()); setOpen(true); };
@@ -168,12 +177,14 @@ export function Plans() {
               <h1 className="lr-page-title">{view === 'myday' ? 'My day' : view === 'school' ? 'School' : 'To-do list'}</h1>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Segmented
-                value={view}
-                onChange={setView}
-                options={[{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }, { value: 'school', label: 'School' }]}
-              />
-              {view !== 'school' && (
+              {viewOptions.length > 1 && (
+                <Segmented
+                  value={view}
+                  onChange={setView}
+                  options={viewOptions}
+                />
+              )}
+              {view !== 'school' && on('plans.weekPlan') && (
                 <Button variant="ghost" onClick={() => setWeekOpen(true)}>
                   <Icon name="CalendarCheck" size={15} /> Plan week
                 </Button>
@@ -187,7 +198,7 @@ export function Plans() {
           </div>
         </StaggerItem>
 
-        {view !== 'school' && <WeekPromptCard onOpen={() => setWeekOpen(true)} />}
+        {view !== 'school' && on('plans.weekPlan') && <WeekPromptCard onOpen={() => setWeekOpen(true)} />}
 
         {view === 'school' && (
           <StaggerItem>
@@ -262,6 +273,7 @@ export function Plans() {
           </StaggerItem>
         )}
         </>)}
+        <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 
       <FirstStepSheet task={smallerTask} onClose={() => setSmallerId(null)} />

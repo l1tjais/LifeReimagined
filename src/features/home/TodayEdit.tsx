@@ -11,7 +11,7 @@ import type { Preset } from './todayWidgets';
 // Edit mode for Today: each card gets a small bar to drag it, move it up or
 // down, or take it off. Taking a card off only hides it; whatever it tracks
 // stays, and it can be put back from the list underneath.
-export function TodayEditor({ list, mine, onChange, onSaveMine, onReset, onDone, render }: {
+export function TodayEditor({ list, mine, onChange, onSaveMine, onReset, onDone, render, available = () => true }: {
   list: TodayWidgetId[];
   mine: TodayWidgetId[] | null;
   onSaveMine: (list: TodayWidgetId[]) => void;
@@ -19,6 +19,8 @@ export function TodayEditor({ list, mine, onChange, onSaveMine, onReset, onDone,
   onReset: () => void;
   onDone: () => void;
   render: (id: TodayWidgetId) => ReactNode;
+  /** Cards for parts of the app you switched off aren't offered (Settings > What you use). */
+  available?: (id: TodayWidgetId) => boolean;
 }) {
   const reduced = !!useReducedMotion();
   const [draft, setDraft] = useState(list);
@@ -42,8 +44,9 @@ export function TodayEditor({ list, mine, onChange, onSaveMine, onReset, onDone,
   const remove = (id: TodayWidgetId) => { hapticTap(); commit(draft.filter((x) => x !== id)); };
   const add = (id: TodayWidgetId) => { hapticSuccess(); commit([...draft, id]); };
 
-  const off = TODAY_WIDGETS.filter((w) => !draft.includes(w.id));
-  const layouts: Preset[] = [...PRESETS, ...(mine && mine.length ? [{ id: 'mine', name: 'Mine', desc: 'The one you saved', icon: 'User' as const, list: mine }] : [])];
+  const off = TODAY_WIDGETS.filter((w) => !draft.includes(w.id) && available(w.id));
+  const layouts: Preset[] = [...PRESETS, ...(mine && mine.length ? [{ id: 'mine', name: 'Mine', desc: 'The one you saved', icon: 'User' as const, list: mine }] : [])]
+    .map((p) => ({ ...p, list: p.list.filter(available) }));
   const onMine = !!mine && sameList(draft, mine);
 
   // Bring the edit bar into view when editing starts from a card further down.
