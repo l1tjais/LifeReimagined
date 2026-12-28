@@ -9,7 +9,8 @@ import { prettyDate, todayISO } from '../../lib/date';
 import { money, uid } from '../../lib/format';
 import { Button, Card, EmptyState, Icon, Toggle, colorVar } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
-import { ChooseWhatShows, FoldList } from '../../ui/Fold';
+import { ChooseWhatShows, FoldLabel, FoldList } from '../../ui/Fold';
+import { EarningCard } from './Earning';
 import type { FoldListItem } from '../../ui/Fold';
 import { SwipeToDelete } from '../../ui/SwipeToDelete';
 import { featureCheck } from '../../lib/features';
@@ -164,7 +165,7 @@ export function Money() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">{new Date().toLocaleDateString(undefined, { month: 'long' })}</p>
-              <h1 className="lr-page-title">Money</h1>
+              <h1 className="lr-page-title">Income</h1>
             </div>
           </div>
         </StaggerItem>
@@ -248,13 +249,15 @@ export function Money() {
           </Card>
         </StaggerItem>
 
-        {/* Everything else: one quiet list, each row shows how it's going */}
-        <StaggerItem>
-          <FoldList id="money" items={([
-            {
-              id: 'bills', part: 'money.bills', title: 'Bills', status: billStatus,
-              children: <div className="lr-fold-stack"><BillsCard /><SubscriptionRadar /></div>,
-            },
+        {/* What comes in: this month's income, payday, and adding money that came in */}
+        {on('money.earning') && (<>
+          <FoldLabel>Earning</FoldLabel>
+          <StaggerItem><EarningCard /></StaggerItem>
+        </>)}
+
+        {/* Everything else in three quiet groups: what you spend, what's coming up, what you're saving */}
+        {(() => {
+          const items = ([
             {
               id: 'budgets', part: 'money.budgets', title: 'Budgets', status: budgetStatus,
               children: (
@@ -266,8 +269,21 @@ export function Money() {
               ),
             },
             {
-              id: 'saving', part: 'money.saving', title: 'Saving', status: savingStatus,
-              children: <div className="lr-fold-stack"><OutingPotCard /><BinsCard /><SnowballCard /></div>,
+              id: 'bankNotes', part: 'money.bankNotes', title: 'From bank notifications',
+              status: data.settings.bankNotes?.enabled ? 'on' : 'off',
+              children: <BankNotesCard />,
+            },
+          ] as (FoldListItem & { part: Parameters<typeof on>[0] })[]).filter((it) => on(it.part));
+          return items.length ? (<>
+            <FoldLabel>Spending</FoldLabel>
+            <StaggerItem><FoldList id="money-spending" items={items} /></StaggerItem>
+          </>) : null;
+        })()}
+        {(() => {
+          const items = ([
+            {
+              id: 'bills', part: 'money.bills', title: 'Bills', status: billStatus,
+              children: <div className="lr-fold-stack"><BillsCard /><SubscriptionRadar /></div>,
             },
             {
               id: 'waiting', part: 'money.beforeBuy', title: 'Waiting a day', status: waitingCount ? `${waitingCount} thing${waitingCount === 1 ? '' : 's'}` : 'nothing yet',
@@ -279,18 +295,29 @@ export function Money() {
                 </div>
               ),
             },
+          ] as (FoldListItem & { part: Parameters<typeof on>[0] })[]).filter((it) => on(it.part));
+          return items.length ? (<>
+            <FoldLabel>Coming up</FoldLabel>
+            <StaggerItem><FoldList id="money-coming" items={items} /></StaggerItem>
+          </>) : null;
+        })()}
+        {(() => {
+          const items = ([
+            {
+              id: 'saving', part: 'money.saving', title: 'Saving', status: savingStatus,
+              children: <div className="lr-fold-stack"><OutingPotCard /><BinsCard /><SnowballCard /></div>,
+            },
             {
               id: 'checkin', part: 'money.checkin', title: 'Monthly check-in',
               status: checkinFor(data) ? 'done this month' : 'five minutes',
               children: <CheckinCard onStart={() => setCheckinOpen(true)} />,
             },
-            {
-              id: 'bankNotes', part: 'money.bankNotes', title: 'From bank notifications',
-              status: data.settings.bankNotes?.enabled ? 'on' : 'off',
-              children: <BankNotesCard />,
-            },
-          ] as (FoldListItem & { part: Parameters<typeof on>[0] })[]).filter((it) => on(it.part))} />
-        </StaggerItem>
+          ] as (FoldListItem & { part: Parameters<typeof on>[0] })[]).filter((it) => on(it.part));
+          return items.length ? (<>
+            <FoldLabel>Saving</FoldLabel>
+            <StaggerItem><FoldList id="money-saving" items={items} /></StaggerItem>
+          </>) : null;
+        })()}
         <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 

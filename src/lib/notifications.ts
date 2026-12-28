@@ -172,7 +172,7 @@ export async function syncNotifications(data: AppData): Promise<void> {
   // The next two Sundays at 18:00, skipping a week you've already reviewed.
   const toSunday = (7 - now.getDay()) % 7;
   REVIEW_IDS.forEach((id, i) => {
-    if (!featureOn(data, 'life.review')) return;
+    if (!featureOn(data, 'plans.week')) return;
     const at = atLocal(now, toSunday + i * 7, REVIEW_HOUR);
     if (at.getTime() <= now.getTime()) return;
     if (data.reviews.some((r) => r.weekOf === reviewWeekOf(at))) return;
@@ -321,7 +321,7 @@ export function useNotifications() {
       }
 
       // Sunday review reminder (Sunday 18:00+)
-      if (now.getDay() === 0 && now.getHours() >= 18 && featureOn(d, 'life.review')) {
+      if (now.getDay() === 0 && now.getHours() >= 18 && featureOn(d, 'plans.week')) {
         const weekOf = reviewWeekOf(now);
         const reviewed = d.reviews.some((r) => r.weekOf === weekOf);
         if (!reviewed && claimWebNotify('review', weekOf)) {

@@ -18,7 +18,7 @@ import {
   IconGripVertical, IconMinus, IconLayoutGrid,
   IconCamera, IconPhone, IconMoodSmile, IconSchool, IconStairsUp, IconSeedling,
   IconUmbrella, IconTrophy,
-  IconBarcode, IconDice5, IconBike,
+  IconBarcode, IconDice5, IconBike, IconFocus2, IconBrain, IconCoins,
 } from '@tabler/icons-react';
 
 export const iconMap = {
@@ -91,6 +91,9 @@ export const iconMap = {
   Barcode: IconBarcode,
   Dice: IconDice5,
   Bike: IconBike,
+  Target: IconFocus2,
+  Brain: IconBrain,
+  Coins: IconCoins,
 } as const;
 
 export type IconName = keyof typeof iconMap;

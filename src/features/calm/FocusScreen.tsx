@@ -201,14 +201,17 @@ function FocusScreenInner({ minutes, left, running, done, onPauseToggle, onFinis
   );
 }
 
-/** Drawn once on the Life screen; fades in and out. */
+/** Drawn once on the Mind screen; fades in and out. */
 export function FocusScreen(props: FocusScreenProps & { open: boolean }) {
   const { open, ...rest } = props;
-  // Drawn on the page itself, above the tab bar and buttons, not inside the moving Life screen.
+  // Drawn on the page itself, above the tab bar and buttons, not inside the moving Mind screen.
   return createPortal(<AnimatePresence>{open && <FocusScreenInner key="focus" {...rest} />}</AnimatePresence>, document.body);
 }
 
-// A block started from Today opens the focus screen once Life shows.
+// A block started from Today opens the focus screen once Mind shows (or right away, if it's open).
 let openNext = false;
-export const requestFocusScreen = () => { openNext = true; };
+export const requestFocusScreen = () => {
+  openNext = true;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('lr:focus-screen'));
+};
 export const takeFocusScreenRequest = (): boolean => { const v = openNext; openNext = false; return v; };

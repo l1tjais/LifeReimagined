@@ -128,9 +128,9 @@ const CHAPTER_META: Record<number, { icon: IconName; tone: string; soft: string;
   1: { icon: 'Home', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '1 of 6 · You', title: 'About you', subtitle: 'Your name, your money and how the app looks.' },
   2: { icon: 'Activity', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '2 of 6 · Right now', title: 'Where you are today', subtitle: 'An honest starting point, and what helps you. Skip anything you are not sure about.' },
   3: { icon: 'Walk', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '3 of 6 · Outside', title: 'Getting outside', subtitle: 'How much time out you want, and when the screens go off.' },
-  4: { icon: 'Wallet', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '4 of 6 · Money', title: 'Money basics', subtitle: 'Income and fixed bills. The rest can wait for the Money screen.' },
-  5: { icon: 'Scale', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '5 of 6 · Health', title: 'Body & sleep', subtitle: 'Only what you type is saved.' },
-  6: { icon: 'Heart', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '6 of 6 · Life', title: 'Habits & people', subtitle: 'Start small. Star one habit as your keystone.' },
+  4: { icon: 'Wallet', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '4 of 6 · Income', title: 'Money basics', subtitle: 'Income and fixed bills. The rest can wait for the Money screen.' },
+  5: { icon: 'Scale', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '5 of 6 · Body', title: 'Body & sleep', subtitle: 'Only what you type is saved.' },
+  6: { icon: 'Heart', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '6 of 6 · Out and people', title: 'Habits & people', subtitle: 'Start small. Star one habit as your keystone.' },
   7: { icon: 'Sun', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: 'All set', title: 'Ready to begin Day 1', subtitle: 'Your honest starting point. Nothing invented.' },
 };
 
@@ -1586,7 +1586,7 @@ export function Onboarding() {
                 <div className="lr-q-setup" style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 14 }}>
                   <p style={{ fontSize: 14, fontWeight: 600 }}>So the app knows you a little</p>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.45 }}>
-                    Tap what fits. You can change it any time in Life, under About you.
+                    Tap what fits. You can change it any time in Settings, under About you.
                   </p>
                   {QUESTIONS.map((q) => (
                     <QuestionChips
@@ -1631,7 +1631,7 @@ export function Onboarding() {
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
                   <p style={{ fontSize: 13, fontWeight: 500 }}>One small outing a day?</p>
                   <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, marginBottom: 10, lineHeight: 1.45 }}>
-                    A short trip out, picked from your saved places or ideas that work anywhere. You can change it later in Life.
+                    A short trip out, picked from your saved places or ideas that work anywhere. You can change it later in Out and people.
                   </p>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {([[true, 'Yes, one a day'], [false, 'Not now']] as const).map(([val, label]) => (

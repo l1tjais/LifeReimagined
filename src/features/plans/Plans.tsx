@@ -10,7 +10,7 @@ import { MyDay } from './MyDay';
 import { AllDone } from '../home/TodaySky';
 import { plansViewRequest, useUI } from '../../lib/ui';
 import { featureCheck } from '../../lib/features';
-import { ChooseWhatShows } from '../../ui/Fold';
+import { ChooseWhatShows, Fold } from '../../ui/Fold';
 import type { PlansView } from '../../lib/ui';
 import { School } from './School';
 import { Stagger, StaggerItem, springSnappy, springBouncy } from '../../ui/motion';
@@ -22,7 +22,10 @@ import { addDays } from '../../lib/date';
 import { FirstStepSheet } from './FirstStep';
 import { MoveOnCard } from './MoveOn';
 import { WeekPlanSheet, WeekPromptCard } from './WeekPlan';
-import { feelsStuck, moveTask } from './planLogic';
+import { feelsStuck, moveTask, weekToPlan } from './planLogic';
+import { SundayReview } from './WeekReview';
+import { ChapterCard, chapterSummary } from '../chapters/Chapters';
+import { CHAPTER_FOLD } from '../chapters/chapterLogic';
 
 const AREA_META: Record<Task['area'], { label: string; icon: Parameters<typeof Icon>[0]['name']; color: string }> = {
   health: { label: 'Health', icon: 'Heart', color: 'var(--good)' },
@@ -151,9 +154,9 @@ export function Plans() {
   // Parts you switched off in Settings > What you use stay hidden; their data stays.
   const on = featureCheck(data);
   const { navigate } = useUI();
-  const viewOn = (v: PlansView) => v === 'list' || (v === 'myday' ? on('plans.myDay') : on('plans.school'));
+  const viewOn = (v: PlansView) => v === 'list' || (v === 'myday' ? on('plans.myDay') : v === 'school' ? on('plans.school') : on('plans.week') || on('plans.chapters'));
   const view: PlansView = viewOn(pickedView) ? pickedView : 'list';
-  const viewOptions = ([{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }, { value: 'school', label: 'School' }] as { value: PlansView; label: string }[])
+  const viewOptions = ([{ value: 'list', label: 'List' }, { value: 'myday', label: 'My day' }, { value: 'school', label: 'School' }, { value: 'week', label: 'Week' }] as { value: PlansView; label: string }[])
     .filter((o) => viewOn(o.value));
 
   // Starts on today's date each time, even if the app stayed open past midnight.
@@ -165,7 +168,7 @@ export function Plans() {
   useEffect(() => {
     const onView = (e: Event) => {
       const v = (e as CustomEvent<string>).detail;
-      if (v === 'myday' || v === 'list' || v === 'school') { setView(v); plansViewRequest.pending = null; }
+      if (v === 'myday' || v === 'list' || v === 'school' || v === 'week') { setView(v); plansViewRequest.pending = null; }
     };
     window.addEventListener('lr:plans-view', onView);
     return () => window.removeEventListener('lr:plans-view', onView);
@@ -218,7 +221,7 @@ export function Plans() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">Plans</p>
-              <h1 className="lr-page-title">{view === 'myday' ? 'My day' : view === 'school' ? 'School' : 'To-do list'}</h1>
+              <h1 className="lr-page-title">{view === 'myday' ? 'My day' : view === 'school' ? 'School' : view === 'week' ? 'Your week' : 'To-do list'}</h1>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {viewOptions.length > 1 && (
@@ -227,11 +230,6 @@ export function Plans() {
                   onChange={setView}
                   options={viewOptions}
                 />
-              )}
-              {view !== 'school' && on('plans.weekPlan') && (
-                <Button variant="ghost" onClick={() => setWeekOpen(true)}>
-                  <Icon name="CalendarCheck" size={15} /> Plan week
-                </Button>
               )}
               {view === 'list' && (
                 <Button variant="ghost" onClick={() => openAdd()}>
@@ -242,7 +240,30 @@ export function Plans() {
           </div>
         </StaggerItem>
 
-        {view !== 'school' && on('plans.weekPlan') && <WeekPromptCard onOpen={() => setWeekOpen(true)} />}
+        {(view === 'list' || view === 'myday') && on('plans.week') && <WeekPromptCard onOpen={() => setView('week')} />}
+
+        {/* Your week: close last week, plan the next, and the three-month chapter it all leans toward */}
+        {view === 'week' && (<>
+          {on('plans.week') && (
+            <StaggerItem>
+              <Card style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <p style={{ fontSize: 15, fontWeight: 500 }}>Plan the next week</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.5 }}>
+                    {data.settings.weekPlannedFor === weekToPlan() ? 'Done for this week. Open it again to change anything.' : 'Five minutes: see what’s on, give waiting things a day, pick one thing for you.'}
+                  </p>
+                </div>
+                <Button onClick={() => setWeekOpen(true)}><Icon name="CalendarCheck" size={15} /> Plan the week</Button>
+              </Card>
+            </StaggerItem>
+          )}
+          {on('plans.chapters') && (
+            <Fold id={CHAPTER_FOLD} icon="Compass" tone="var(--accent)" title="Chapter" summary={chapterSummary(data)}>
+              <ChapterCard />
+            </Fold>
+          )}
+          {on('plans.week') && <SundayReview />}
+        </>)}
 
         {view === 'school' && (
           <StaggerItem>

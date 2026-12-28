@@ -15,7 +15,8 @@ import './dice.css';
 const SHUFFLE_MS = 70;
 const ROLL_STEPS = [7, 10, 13]; // each die lands a little after the one before
 
-export function AdventureDice({ onGo }: { onGo: (title: string) => void }) {
+/** `withCard={false}` hides the card: the dice then open from "I'm bored" through `openSignal`. */
+export function AdventureDice({ onGo, withCard = true, openSignal = 0 }: { onGo: (title: string) => void; withCard?: boolean; openSignal?: number }) {
   const { data, update } = useStore();
   const reduced = useReducedMotionConfig();
   const [open, setOpen] = useState(false);
@@ -65,6 +66,14 @@ export function AdventureDice({ onGo }: { onGo: (title: string) => void }) {
     timers.current.push(setTimeout(() => tumble(all, first, ['where', 'what', 'how']), 260));
   };
 
+  // Asked to open from outside (the "I'm bored" sheet): wait for that sheet to slide away first.
+  useEffect(() => {
+    if (!openSignal) return;
+    const t = setTimeout(openIt, 280);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSignal]);
+
   const rollAgain = () => {
     if (!faces || !roll) return;
     hapticTap();
@@ -90,7 +99,7 @@ export function AdventureDice({ onGo }: { onGo: (title: string) => void }) {
 
   return (
     <>
-      <motion.button
+      {withCard && <motion.button
         type="button"
         onClick={openIt}
         whileTap={{ scale: 0.97 }}
@@ -103,7 +112,7 @@ export function AdventureDice({ onGo }: { onGo: (title: string) => void }) {
           <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Roll for a random outing</span>
         </span>
         <Icon name="ChevronRight" size={18} style={{ color: 'var(--text-muted)' }} />
-      </motion.button>
+      </motion.button>}
 
       <Sheet open={open} onClose={() => { clearTimers(); setOpen(false); }} title="Adventure dice">
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>

@@ -417,7 +417,7 @@ function PeopleSettingsCard() {
           <p style={{ fontSize: 14, fontWeight: 500 }}>A gentle nudge when someone&apos;s due</p>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.45 }}>
             One reminder at a time, at most every {NUDGE_GAP_DAYS} days, never in a phone-free morning or bedtime.
-            {notificationsOff && ' Reminders are off in Settings, so this shows here in Life only.'}
+            {notificationsOff && ' Reminders are off in Settings, so this shows here in Out and people only.'}
           </p>
         </div>
         <Toggle checked={nudgesOn(data)} onChange={(v) => { hapticTap(); setPeople({ nudges: v }); }} label="Gentle nudges" />

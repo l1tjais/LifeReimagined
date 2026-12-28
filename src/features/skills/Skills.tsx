@@ -272,7 +272,7 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
     const steps = draft.map((s) => s.trim()).filter(Boolean);
     update((d) => { d.skills.push(newSkill(n, parseInt(minutes, 10) || 10, steps, why.trim(), pathId)); });
     hapticSuccess();
-    toast(`${n} added. First step is ready on Life.`);
+    toast(`${n} added. First step is ready on Out and people.`);
     close();
   };
 
@@ -372,7 +372,7 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
             <div>
               <p style={{ fontSize: 14, fontWeight: 500 }}>Set aside for now</p>
-              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Kept as it is, but not offered on Life or in "I'm bored".</p>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Kept as it is, but not offered on Out and people or in "I'm bored".</p>
             </div>
             <Toggle checked={!!live.resting} label="Set aside for now" onChange={(v) => patch((k) => { if (v) k.resting = true; else delete k.resting; })} />
           </div>

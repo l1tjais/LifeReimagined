@@ -11,8 +11,7 @@ import {
   checkedOn, daysLeftInMonth, daysSinceStart, doneCountToday, energyToday, habitsToday,
   habitStreak, latestWeight, monthlySafeSummary, upcomingBills,
 } from '../../lib/selectors';
-import { requestReview } from '../../lib/deeplink';
-import { startFocusPreset } from '../life/Life';
+import { startFocusPreset } from '../focus/FocusTimer';
 import type { AppData, Habit, TodayWidgetId } from '../../types';
 import { cleanList, todayLayout, wideCells } from './todayWidgets';
 import { featureCheck, featureOn, ringOn, widgetOn } from '../../lib/features';
@@ -241,7 +240,7 @@ export function Dashboard({
   const rough = roughToday(data, t);
   const roughOnly = !!rough && !rough.showAll;
   const lowDay = !rough ? roughSignal(data, now) : null;
-  const winToday = lowDay && featureOn(data, 'life.wins') ? winsToShow(data, 1)[0] : undefined;
+  const winToday = lowDay && featureOn(data, 'focus.wins') ? winsToShow(data, 1)[0] : undefined;
   // Whatever the big tile shows is left out of Next up and the big-thing ideas, so it shows once.
   const [heroTitle, setHeroTitle] = useState<string | null>(null);
   const skipTitle = layout.includes('focus') ? heroTitle : null;
@@ -265,8 +264,8 @@ export function Dashboard({
   const picked = pickFocus({
     data, now, pastSunset, outMin: outMinToday, outGoal, waterToday, waterGoal, onTab, openMyDay,
     logWalk, addWater: quickAddWater, toggleHabit: toggleHabitById, completeTask,
-    startFocus: (min) => { hapticTap(); startFocusPreset(min); onTab('life'); },
-    openAbout: () => { hapticTap(); openAboutYou(() => onTab('life')); },
+    startFocus: (min) => { hapticTap(); startFocusPreset(min); onTab('focus'); },
+    openAbout: () => { hapticTap(); openAboutYou(() => onTab('settings')); },
     experimentDone: () => {
       hapticSuccess();
       update((d) => { const e = d.about?.experiment; if (e && !e.done.includes(t)) e.done.push(t); });
@@ -280,13 +279,13 @@ export function Dashboard({
         d.about.experiments = [...(d.about.experiments ?? []), finishExperiment(d, e)];
         d.about.experiment = undefined;
       });
-      openAboutYou(() => onTab('life'));
+      openAboutYou(() => onTab('settings'));
     },
     openThenNow: () => {
       hapticTap();
       update((d) => { (d.about ??= {}).thenNowSeen = t.slice(0, 7); });
-      openFold('life-g-back');
-      onTab('life');
+      openFold('mind-back');
+      onTab('focus');
       window.setTimeout(() => document.getElementById('then-now')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500);
     },
     goOut: (title, placeId) => {
@@ -311,7 +310,7 @@ export function Dashboard({
         if (h) { if (change.tiny) h.tiny = change.tiny; if (change.at) h.at = change.at; }
         (d.about ??= {}).snoozed = { ...(d.about?.snoozed ?? {}), [`slip-${habitId}`]: t };
       });
-      toast(change.tiny ? 'Added. Change it any time in Health.' : `Moved to ${change.at}. Change it any time in Health.`, () => {
+      toast(change.tiny ? 'Added. Change it any time in Body.' : `Moved to ${change.at}. Change it any time in Body.`, () => {
         update((d) => {
           const h = d.habits.find((x) => x.id === habitId);
           if (h) { h.tiny = prev.tiny; h.at = prev.at; }
@@ -320,7 +319,7 @@ export function Dashboard({
       });
     },
     say: (msg) => toast(msg),
-    openChapter: (lookBack) => { hapticTap(); openChapterCard(() => onTab('life'), lookBack); },
+    openChapter: (lookBack) => { hapticTap(); openChapterCard(() => { requestPlansView('week'); onTab('plans'); }, lookBack); },
     markChapterSeen: () => update((d) => { const c = d.chapters.find((x) => !x.closedOn); if (c) c.clearSeen = true; }),
     doChapterStep: (step) => {
       const ch = currentChapter(data, t);
@@ -346,7 +345,7 @@ export function Dashboard({
         key: 'win-remind', label: 'You did this', icon: 'Trophy' as IconName, score: lowDay === 'forecast' ? 50 : 77,
         title: winToday.text,
         body: `That was ${whenAgo(winToday.date, t)}. Hard days pass, and that was you.`,
-        cta: 'See your wins', onAction: () => openWins(() => onTab('life')),
+        cta: 'See your wins', onAction: () => openWins(() => onTab('focus')),
       }] : []),
       // Once a month: the things you haven't used lately, with an offer to hide them.
       ...(dropReviewDue(data, t) ? [{
@@ -475,7 +474,7 @@ export function Dashboard({
   };
 
   // A chapter goal reached by living since last time: save it and cheer, once.
-  const chapterOn = featureOn(data, 'life.chapters');
+  const chapterOn = featureOn(data, 'plans.chapters');
   const newlyReached = chapterOn && hasNewlyReached(data, t);
   useEffect(() => {
     if (!newlyReached) return;
@@ -497,7 +496,7 @@ export function Dashboard({
 
   // Your chapter sits under the greeting while it runs (it takes the place of your "why").
   const chapterLine = (() => {
-    if (!featureOn(data, 'life.chapters')) return null;
+    if (!featureOn(data, 'plans.chapters')) return null;
     const ended = endedChapter(data, t);
     if (ended) return { title: ended.title, meta: 'time to look back', stars: '', ended: true };
     const c = currentChapter(data, t);
@@ -573,7 +572,7 @@ export function Dashboard({
             <button
               type="button"
               className="press lr-today-chapter"
-              onClick={() => { hapticTap(); openChapterCard(() => onTab('life'), chapterLine.ended); }}
+              onClick={() => { hapticTap(); openChapterCard(() => { requestPlansView('week'); onTab('plans'); }, chapterLine.ended); }}
               title={`${chapterLine.title} · ${chapterLine.meta}`}
             >
               <Icon name="Compass" size={13} style={{ flexShrink: 0 }} />
@@ -623,7 +622,7 @@ export function Dashboard({
             {/* On a wide screen the three things and your wins sit side by side, so the width is used. */}
             <div className={roughOnly && isDesktop ? 'lr-rough-pair' : 'lr-rough-stack'}>
               <RoughDayCard showingAll={!roughOnly} onAllDone={() => setCelebrate((c) => c + 1)} />
-              {roughOnly && <WinsReminderCard onOpenWins={() => openWins(() => onTab('life'))} />}
+              {roughOnly && <WinsReminderCard onOpenWins={() => openWins(() => onTab('focus'))} />}
             </div>
           </StaggerItem>
         )}
@@ -966,7 +965,7 @@ function computeNudges(data: AppData, now: Date, onTab: (t: TabId) => void): Nud
           ? 'Five quiet minutes to look back before the week turns. Wins, slips, one focus.'
           : 'Sunday slipped by. Take five minutes now and close the week properly.',
         actionLabel: 'Open review',
-        onAction: () => { onTab('life'); requestReview(); },
+        onAction: () => { requestPlansView('week'); onTab('plans'); },
         dismissScope: `review-${weekOf}`,
       });
     }

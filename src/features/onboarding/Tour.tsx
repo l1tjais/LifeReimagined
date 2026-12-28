@@ -20,8 +20,8 @@ const TOUR_STEPS: { icon: IconName; title: string; body: string; tip: string }[]
   },
   {
     icon: 'Sun',
-    title: 'The Life Tab',
-    body: 'Your real-world compass: focus timer with Zen mode, live GPS walk timer, golden-hour countdown, places, reading tracker, water pace, and Sunday review.',
+    title: 'Mind, Body, Income',
+    body: 'Mind has your mood, the focus timer, screen time, the pause before apps, what you are learning and looking back. Body has habits, sleep, water and meals. Income has what comes in and what goes out. Out and people has walks, places and friends.',
     tip: 'Everything here is built to pull you away from the screen, not keep you in it.',
   },
   {

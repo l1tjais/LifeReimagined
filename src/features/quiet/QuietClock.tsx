@@ -6,7 +6,6 @@ import { Capacitor } from '@capacitor/core';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Icon } from '../../ui/bits';
 import { springSoft } from '../../ui/motion';
-import { openFold } from '../../ui/Fold';
 import { hapticTap, isAndroidNative, minimizeApp, useAndroidBackButton } from '../../lib/native';
 import type { AppData } from '../../types';
 import { clockText, gentleLine, nightWindow, quietNow, quietSettings } from './quietLogic';
@@ -124,7 +123,6 @@ export function QuietClock({ quiet, onSettings }: { quiet: QuietNow; onSettings:
     hapticTap();
     letMeIn();
     onSettings();
-    openFold('set-quiet');
   };
   useAndroidBackButton(() => { putDown(); return true; }, true);
 

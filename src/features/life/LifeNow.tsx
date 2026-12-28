@@ -27,7 +27,7 @@ function markPlaceVisit(update: Update, placeId?: string) {
 
 // ==================== I'm bored ====================
 
-export function BoredButton({ onGo, onFocus5 }: { onGo: (title: string) => void; onFocus5: () => void }) {
+export function BoredButton({ onGo, onFocus5, onDice }: { onGo: (title: string) => void; onFocus5: () => void; onDice?: () => void }) {
   const { data, update } = useStore();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -80,7 +80,7 @@ export function BoredButton({ onGo, onFocus5 }: { onGo: (title: string) => void;
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>I'm bored</span>
-          <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Three real things you could do right now</span>
+          <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{onDice ? 'Three real things, or roll the adventure dice' : 'Three real things you could do right now'}</span>
         </span>
         <Icon name="ChevronRight" size={18} style={{ color: 'var(--text-muted)' }} />
       </motion.button>
@@ -116,6 +116,11 @@ export function BoredButton({ onGo, onFocus5 }: { onGo: (title: string) => void;
         <Button variant="ghost" onClick={() => { hapticTap(); deal(); }} style={{ width: '100%', justifyContent: 'center', marginTop: 12 }}>
           <Icon name="Refresh" size={15} /> Three others
         </Button>
+        {onDice && (
+          <Button variant="ghost" onClick={() => { hapticTap(); setOpen(false); onDice(); }} style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}>
+            <Icon name="Dice" size={15} /> Roll the adventure dice instead
+          </Button>
+        )}
       </Sheet>
     </>
   );

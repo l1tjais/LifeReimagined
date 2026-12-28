@@ -110,9 +110,9 @@ export function insteadOf(data: AppData, days: string[]): InsteadItem[] {
     const read = sum('read');
     const move = sum('move');
     const deep = sum('deep');
-    if (read > 0 && (on('life.focus') || on('health.reading'))) out.push({ key: 'read', icon: 'Book', text: `Read for ${hoursAndMinutes(read)}` });
-    if (move > 0 && on('life.focus')) out.push({ key: 'move', icon: 'Stretching', text: `Moved for ${hoursAndMinutes(move)}` });
-    if (deep > 0 && on('life.focus')) out.push({ key: 'deep', icon: 'Bolt', text: `${hoursAndMinutes(deep)} of focused work` });
+    if (read > 0 && (on('focus.timer') || on('focus.reading'))) out.push({ key: 'read', icon: 'Book', text: `Read for ${hoursAndMinutes(read)}` });
+    if (move > 0 && on('focus.timer')) out.push({ key: 'move', icon: 'Stretching', text: `Moved for ${hoursAndMinutes(move)}` });
+    if (deep > 0 && on('focus.timer')) out.push({ key: 'deep', icon: 'Bolt', text: `${hoursAndMinutes(deep)} of focused work` });
   }
 
   {
@@ -128,7 +128,7 @@ export function insteadOf(data: AppData, days: string[]): InsteadItem[] {
 
   {
     const finished = data.books.filter((b) => has(b.finishedAt)).map((b) => b.title);
-    if (finished.length && on('health.reading')) out.push({ key: 'book', icon: 'Book', text: `Finished ${andList(finished.map((t) => `“${t}”`))}` });
+    if (finished.length && on('focus.reading')) out.push({ key: 'book', icon: 'Book', text: `Finished ${andList(finished.map((t) => `“${t}”`))}` });
   }
 
   return out;

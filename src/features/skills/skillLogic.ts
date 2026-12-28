@@ -114,7 +114,7 @@ export function skillToPractice(data: AppData, today = todayISO()): Skill | unde
 
 /** For "I'm bored": the next tiny step of a skill you haven't practiced today. */
 export function skillForBored(data: AppData, today = todayISO()): { skill: Skill; step: SkillStep } | null {
-  if (!featureOn(data, 'life.skills')) return null;
+  if (!featureOn(data, 'focus.skills')) return null;
   const k = skillToPractice(data, today);
   if (!k || skillStats(k, today).practicedToday) return null;
   const step = nextStep(k);

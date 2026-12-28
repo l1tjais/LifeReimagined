@@ -22,6 +22,7 @@ import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, has
 import type { UpdateCheckResult } from '../../lib/updater';
 import { requestNotificationPermission, sendTestNotification } from '../../lib/notifications';
 import { AboutYou, aboutSummary } from '../about/AboutYou';
+import { ABOUT_FOLD } from '../about/learn';
 import { AutomationsCard } from '../automations/Automations';
 import { PlaceSettingsCard } from './PlaceSettings';
 import { PauseSettingsCard } from '../pause/PauseSettings';
@@ -29,7 +30,10 @@ import { QuietSettingsCard, quietSummary } from '../quiet/QuietSettings';
 import { AppIconSetting } from '../calm/AppIcon';
 import { FeatureSettingsCard, featuresSummary } from './FeatureSettings';
 import { BodyNudgeSettingsCard, bodyNudgesSummary } from '../health/BodyNudgeSettings';
-import { parseHHMM, todayISO } from '../../lib/date';
+import { EnergyGoalCard } from '../health/EnergyGoal';
+import { EveningsCard, eveningsSummary } from '../focus/Evenings';
+import { featureOn } from '../../lib/features';
+import { todayISO } from '../../lib/date';
 import { MAIN_COLORS, RING_SETS } from '../../lib/palettes';
 import type { LookSettings } from '../../types';
 
@@ -356,15 +360,15 @@ export function Settings() {
                 <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Bottom bar on the phone</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   {(data.settings.phoneBar ?? 'life') === 'life'
-                    ? 'Today, Life, Health, Money. Plans opens from Today, Meals sits in Health.'
-                    : 'Today, Health, Money, Plans. Life and Meals sit in Health.'}
+                    ? 'Today, Plans, Out, Mind, Body, Income. Meals sits beside Body.'
+                    : 'Today, Body, Income, Plans. Meals, Out and Mind sit beside Body.'}
                 </p>
               </div>
               <Segmented
                 value={data.settings.phoneBar ?? 'life'}
                 onChange={(v) => update((d) => { d.settings.phoneBar = v; })}
                 options={[
-                  { value: 'life', label: 'With Life' },
+                  { value: 'life', label: 'All six' },
                   { value: 'classic', label: 'With Plans' },
                 ]}
               />
@@ -397,33 +401,30 @@ export function Settings() {
         </StaggerItem>
         </Fold>
 
-        {/* ---- The pause before games and apps (Android) ---- */}
-        {isAndroidNative() && (
-          <StaggerItem>
-            <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))} />
-          </StaggerItem>
+        {/* ---- If Focus or Body is switched off, their settings show here instead ---- */}
+        {!featureOn(data, 'focus') && (<>
+          {isAndroidNative() && (
+            <StaggerItem>
+              <PauseSettingsCard onTry={() => window.dispatchEvent(new Event('lr:try-pause'))} />
+            </StaggerItem>
+          )}
+          <Fold id="set-quiet" icon="Clock" title="Phone-free mornings and bedtimes" summary={quietSummary(data)}>
+            <QuietSettingsCard />
+          </Fold>
+          <Fold id="set-evenings" icon="MoonStars" title="Evenings" summary={eveningsSummary(data)}>
+            <EveningsCard />
+          </Fold>
+        </>)}
+        {!featureOn(data, 'focus') && (
+          <Fold id="set-energy" icon="Bolt" title="Energy goal" summary="Your daily energy check-in level">
+            <EnergyGoalCard />
+          </Fold>
         )}
-
-        {/* ---- Daily energy quest ---- */}
-        <Fold id="set-energy" icon="Bolt" title="Energy goal" summary="Your daily energy check-in level">
-        <StaggerItem>
-          <Card style={{ padding: 20 }}>
-            <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Daily energy quest</p>
-            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
-              The energy graph, gamified gently: one check-in a day, a streak for showing up.
-              Your goal is the level a "good day" means for you.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Goal level (1–5)</span>
-              <Segmented
-                value={String(data.settings.energyGoal)}
-                onChange={(v) => update((d) => { d.settings.energyGoal = Math.max(1, Math.min(5, parseInt(v, 10) || 4)); })}
-                options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))}
-              />
-            </div>
-          </Card>
-        </StaggerItem>
-        </Fold>
+        {!featureOn(data, 'health') && (<>
+          <Fold id="set-body" icon="Stretching" title="Body nudges" summary={bodyNudgesSummary(data)}>
+            <BodyNudgeSettingsCard />
+          </Fold>
+        </>)}
 
         {/* ---- Quiet automations ---- */}
         <Fold id="set-auto" icon="Wand" title="Quiet automations" summary="Small things the app does by itself">
@@ -435,8 +436,8 @@ export function Settings() {
         <PlaceSettingsCard />
         </Fold>
 
-        {/* ---- What the app knows about you (the same as Life → About you) ---- */}
-        <Fold id="set-about" icon="Sparkles" title="About you" summary={aboutSummary(data)}>
+        {/* ---- What the app knows about you ---- */}
+        <Fold id={ABOUT_FOLD} icon="Sparkles" title="About you" summary={aboutSummary(data)}>
         <AboutYou />
         </Fold>
 
@@ -484,39 +485,14 @@ export function Settings() {
         </StaggerItem>
         </Fold>
 
-        {/* ---- Phone-free mornings and bedtimes ---- */}
-        <Fold id="set-quiet" icon="Clock" title="Phone-free mornings and bedtimes" summary={quietSummary(data)}>
-        <StaggerItem>
-          <QuietSettingsCard />
-        </StaggerItem>
-        </Fold>
-
-        <Fold id="set-body" icon="Stretching" title="Body nudges" summary={bodyNudgesSummary(data)}>
-        <StaggerItem>
-          <BodyNudgeSettingsCard />
-        </StaggerItem>
-        </Fold>
-
-        <Fold id="set-rhythms" icon="MoonStars" title="Life rhythms" summary="Digital sunset, outdoor goal, reminders">
+        <Fold id="set-rhythms" icon="Walk" title="Goals and reminders" summary="Outdoor goal, gentle notifications">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
-            <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Life rhythms</p>
+            <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Goals and reminders</p>
             <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
-              The quiet guardrails: when the tech day ends, and how much time outside you're aiming for.
+              How much time outside you're aiming for, and the quiet reminders. Your digital sunset is on Mind.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-              <Field label="Digital sunset">
-                <TextInput
-                  type="time"
-                  value={data.settings.sunsetTime}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    if (parseHHMM(next) !== null) {
-                      update((d) => { d.settings.sunsetTime = next; });
-                    }
-                  }}
-                />
-              </Field>
               <Field label="Outdoor goal (minutes per day)">
                 <DraftNumberInput
                   value={data.settings.outdoorGoalMin}
@@ -538,34 +514,6 @@ export function Settings() {
                 checked={data.settings.outsideNotify}
                 onChange={(v) => update((d) => { d.settings.outsideNotify = v; })}
                 label="Outside reminder"
-              />
-            </div>
-            <div style={{ height: 1, background: 'var(--line)', margin: '14px 0' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-              <div>
-                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Evening wind-down guard</p>
-                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
-                  After your digital sunset, shows a gentle full-screen pause once per evening asking what you came for.
-                </p>
-              </div>
-              <Toggle
-                checked={data.settings.guardEnabled}
-                onChange={(v) => update((d) => { d.settings.guardEnabled = v; })}
-                label="Evening wind-down guard"
-              />
-            </div>
-            <div style={{ height: 1, background: 'var(--line)', margin: '14px 0' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-              <div>
-                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Evening soft curtain</p>
-                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
-                  After sunset, tucks Money and Plans away on the Today screen so you can wind down peacefully.
-                </p>
-              </div>
-              <Toggle
-                checked={data.settings.softCurtainEnabled}
-                onChange={(v) => update((d) => { d.settings.softCurtainEnabled = v; })}
-                label="Evening soft curtain"
               />
             </div>
             <div style={{ height: 1, background: 'var(--line)', margin: '14px 0' }} />

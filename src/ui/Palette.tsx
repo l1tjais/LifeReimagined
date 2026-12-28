@@ -32,11 +32,12 @@ export function Palette({
 
   const actions: Action[] = useMemo(() => [
     { id: 'nav-today', label: 'Go to Today', icon: 'Home', group: 'Navigate', run: () => onNavigate('home') },
-    { id: 'nav-health', label: 'Go to Health', icon: 'Heart', group: 'Navigate', run: () => onNavigate('health') },
-    { id: 'nav-money', label: 'Go to Money', icon: 'Wallet', group: 'Navigate', run: () => onNavigate('money') },
+    { id: 'nav-focus', label: 'Go to Mind', icon: 'Brain', group: 'Navigate', run: () => onNavigate('focus') },
+    { id: 'nav-health', label: 'Go to Body', icon: 'Heart', group: 'Navigate', run: () => onNavigate('health') },
+    { id: 'nav-money', label: 'Go to Income', icon: 'Wallet', group: 'Navigate', run: () => onNavigate('money') },
     { id: 'nav-meals', label: 'Go to Meals', icon: 'ChefHat', group: 'Navigate', run: () => onNavigate('meals') },
     { id: 'nav-plans', label: 'Go to Plans', icon: 'CalendarCheck', group: 'Navigate', run: () => onNavigate('plans') },
-    { id: 'nav-life', label: 'Go to Life', icon: 'Sun', group: 'Navigate', run: () => onNavigate('life') },
+    { id: 'nav-life', label: 'Go to Out and people', icon: 'Sun', group: 'Navigate', run: () => onNavigate('life') },
     { id: 'nav-settings', label: 'Go to Settings', icon: 'Settings', group: 'Navigate', run: () => onNavigate('settings') },
     { id: 'add-task', label: 'Add task', icon: 'CalendarCheck', group: 'Quick add', run: () => onQuickAdd('task') },
     { id: 'add-expense', label: 'Add expense', icon: 'Wallet', group: 'Quick add', run: () => onQuickAdd('expense') },
