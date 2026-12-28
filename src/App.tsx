@@ -50,11 +50,11 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { addOn } from './lib/features';
 import type { AreaId } from './lib/features';
-import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, isEveningNow, migratePalette } from './lib/palettes';
+import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, isEveningNow, isNightNow, migratePalette } from './lib/palettes';
 import type { AccentPalette, LookSettings } from './types';
 
 function useTheme(
-  theme: 'system' | 'light' | 'dark',
+  theme: 'system' | 'sun' | 'light' | 'dark',
   accentPalette: AccentPalette,
   customAccent: string | undefined,
   layoutDensity: 'comfortable' | 'compact',
@@ -62,17 +62,22 @@ function useTheme(
   reducedMotion: boolean,
   look: LookSettings | undefined,
   sunsetTime: string,
+  lat: number | undefined,
+  lon: number | undefined,
 ) {
   const main = look?.main ?? 'navy';
   const rings = look?.rings ?? 'bright';
   const canvas = look?.canvas ?? 'cool';
   const darkStyle = look?.dark ?? 'blue';
   const evening = look?.evening ?? 'off';
+  const lively = look?.lively !== false;
   useEffect(() => {
     const root = document.documentElement;
 
     const isDark = () =>
-      theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      theme === 'dark' ||
+      (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) ||
+      (theme === 'sun' && isNightNow(lat, lon));
 
     const apply = () => {
       // "Evening": from digital sunset until 5 am the app can go dark, and grey too.
@@ -89,6 +94,7 @@ function useTheme(
 
       // Layout & motion controls from Settings
       root.setAttribute('data-main', main);
+      root.setAttribute('data-lively', lively ? 'on' : 'off');
       root.setAttribute('data-rings', rings);
       root.setAttribute('data-canvas', canvas);
       root.setAttribute('data-dark', darkStyle);
@@ -126,7 +132,7 @@ function useTheme(
       document.removeEventListener('visibilitychange', onVis);
       mq?.removeEventListener('change', apply);
     };
-  }, [theme, accentPalette, customAccent, layoutDensity, contentWidth, reducedMotion, main, rings, canvas, darkStyle, evening, sunsetTime]);
+  }, [theme, accentPalette, customAccent, layoutDensity, contentWidth, reducedMotion, main, rings, canvas, darkStyle, evening, sunsetTime, lively, lat, lon]);
 }
 
 function FloatingAdd({ onClick, open = false }: { onClick: () => void; open?: boolean }) {
@@ -138,6 +144,7 @@ function FloatingAdd({ onClick, open = false }: { onClick: () => void; open?: bo
       whileTap={{ scale: 0.92 }}
       transition={springBouncy}
       aria-label="Add"
+      className="lr-fab"
       style={{
         width: 48, height: 48, borderRadius: 'var(--r-pill)',
         background: 'var(--text)', color: 'var(--bg)',
@@ -216,6 +223,8 @@ export default function App() {
     data.settings.reducedMotion,
     data.settings.look,
     data.settings.sunsetTime,
+    data.settings.locationLat,
+    data.settings.locationLon,
   );
 
   const soundsOn = data.settings.sounds !== false;
@@ -399,7 +408,7 @@ function Main() {
 
   const handlePick = (t: AddTarget) => {
     setAddOpen(false);
-    const map: Record<AddTarget, TabId> = { expense: 'money', task: 'plans', weigh: 'health', meal: 'meals', habit: 'health', energy: 'home' };
+    const map: Record<AddTarget, TabId> = { expense: 'money', task: 'plans', weigh: 'health', food: 'health', meal: 'meals', habit: 'health', energy: 'home' };
     setTab(map[t]);
     // small delay so the page mounts, then trigger its add — screens read this via a custom event
     setTimeout(() => window.dispatchEvent(new CustomEvent('lr:add', { detail: t })), 50);

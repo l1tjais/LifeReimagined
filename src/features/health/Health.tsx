@@ -3,7 +3,7 @@ import { nowHHMM } from '../../lib/dayplan';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import { useStore } from '../../lib/store';
-import { habitStreak, habitsToday, checkedOn, weightSeries } from '../../lib/selectors';
+import { habitStreak, habitsToday, checkedOn } from '../../lib/selectors';
 import { lastNDays, todayISO, weekdayShort } from '../../lib/date';
 import { kg } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, Icon, Ring, Toggle, colorSoftVar, colorVar } from '../../ui/bits';
@@ -21,6 +21,8 @@ import { uid } from '../../lib/format';
 import { LightCard, SleepCard } from './HealthExtras';
 import { BodyNudgeSettingsCard, bodyNudgesSummary } from './BodyNudgeSettings';
 import { WeightChart } from './WeightChart';
+import { FoodToday } from '../food/FoodToday';
+import { latestTrend } from '../food/foodLogic';
 import { MovingCard, movingSummary } from './PhoneHealth';
 import { WaterCard } from '../life/PlacesWaterJar';
 import type { Habit, WeighIn } from '../../types';
@@ -65,8 +67,8 @@ export function Health() {
   const week = lastNDays(7);
   const weekScrub = useScrub({ count: week.length });
   const scrubbedDay = weekScrub.active !== null ? week[weekScrub.active] : null;
-  const series = weightSeries(data, 90);
-  const latest = series.length ? series[series.length - 1].kg : null;
+  // The trend, not the day's scale number: it doesn't jump with water and salt.
+  const latest = latestTrend(data);
 
   // "Rough day": for today, every habit with a tiny version shows that instead,
   // and ticking it counts the same for the week and the streak.
@@ -229,6 +231,12 @@ export function Health() {
             )}
           </div>
         </StaggerItem>
+
+        {on('health.food') && (
+          <StaggerItem>
+            <FoodToday />
+          </StaggerItem>
+        )}
 
         {on('health.habits') && (<>
         {/* Today's habits ring with the week underneath, in one card */}
@@ -461,7 +469,7 @@ export function Health() {
         </Fold>
         )}
         {on('health.weight') && (
-        <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)}${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
+        <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)} trend${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
           <WeightChart />
           {data.profile.goalWeightKg && latest !== null && (
             <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, padding: '0 20px' }}>

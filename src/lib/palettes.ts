@@ -1,4 +1,5 @@
 import type { AccentPalette, LookSettings } from '../types';
+import { DEFAULT_COORDS, solarTimes } from './solar';
 import { parseHHMM } from './date';
 
 export interface PaletteMeta {
@@ -110,6 +111,14 @@ export function isEveningNow(sunset: string | undefined, now: Date = new Date())
   return s < morning ? m >= s && m < morning : m >= s || m < morning;
 }
 
+/** "By the sun": dark from sunset until sunrise where you are (Bucharest if no place is saved). */
+export function isNightNow(lat: number | undefined, lon: number | undefined, now: Date = new Date()): boolean {
+  const s = solarTimes(now, lat ?? DEFAULT_COORDS.lat, lon ?? DEFAULT_COORDS.lon);
+  const m = now.getHours() * 60 + now.getMinutes();
+  if (!s) return now.getHours() >= 20 || now.getHours() < 7;
+  return m < s.sunriseMin || m >= s.sunsetMin;
+}
+
 /** Drop unknown values so an odd save never breaks the look. */
 export function cleanLook(v: unknown): LookSettings | undefined {
   if (!v || typeof v !== 'object') return undefined;
@@ -123,6 +132,7 @@ export function cleanLook(v: unknown): LookSettings | undefined {
     evening: pick(o.evening, ['off', 'dark', 'grey'] as const),
     sky: typeof o.sky === 'boolean' ? o.sky : undefined,
     dayLine: typeof o.dayLine === 'boolean' ? o.dayLine : undefined,
+    lively: typeof o.lively === 'boolean' ? o.lively : undefined,
   };
   return out;
 }

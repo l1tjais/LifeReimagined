@@ -7,6 +7,7 @@ import { deletePhoto, getPhotos, isPhotoRef, photoKeyFromRef, savePhoto, toPhoto
 import { Card, Chip, Icon } from '../../ui/bits';
 import { springSnappy } from '../../ui/motion';
 import { useScrub } from '../../ui/Scrub';
+import { trendSeries } from '../food/foodLogic';
 
 /**
  * Weight journey v2: an interactive line chart with hover crosshair, a range
@@ -44,17 +45,19 @@ export function WeightChart() {
 
   const W = 560; const H = 190; const PADL = 34; const PADR = 14; const PADT = 14; const PADB = 26;
 
+  // Each weigh-in with its trend: the trend leads, the day's scale number sits softly behind it.
   const series = useMemo(() => {
-    const all = [...data.weighIns].sort((a, b) => a.date.localeCompare(b.date));
+    const all = trendSeries(data.weighIns);
     if (range === 'all') return all;
     const days = range === '30' ? 30 : 90;
     const from = new Date(); from.setDate(from.getDate() - days);
     return all.filter((w) => w.date >= isoOf(from));
   }, [data.weighIns, range]);
 
-  const pts = series.map((w) => w.kg);
-  const min = Math.min(...pts, data.profile.goalWeightKg ?? Infinity);
-  const max = Math.max(...pts);
+  const pts = series.map((w) => w.trend);
+  const raw = series.map((w) => w.kg);
+  const min = Math.min(...raw, ...pts, data.profile.goalWeightKg ?? Infinity);
+  const max = Math.max(...raw, ...pts);
   const span = (max - min) || 1;
 
   const xOf = (i: number) => PADL + (i / Math.max(1, series.length - 1)) * (W - PADL - PADR);
@@ -62,10 +65,10 @@ export function WeightChart() {
 
   let line = '';
   series.forEach((w, i) => {
-    const x = xOf(i); const y = yOf(w.kg);
+    const x = xOf(i); const y = yOf(w.trend);
     if (i === 0) line = `M ${x} ${y}`;
     else {
-      const px = xOf(i - 1); const py = yOf(series[i - 1].kg);
+      const px = xOf(i - 1); const py = yOf(series[i - 1].trend);
       const mx = (px + x) / 2;
       line += ` C ${mx} ${py}, ${mx} ${y}, ${x} ${y}`;
     }
@@ -161,7 +164,7 @@ export function WeightChart() {
   return (
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <p style={{ fontSize: 15, fontWeight: 500 }}>Weight journey</p>
+        <p style={{ fontSize: 15, fontWeight: 500 }}>Trend weight</p>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {pts.length > 1 && (
             <Chip tone={pts[pts.length - 1] <= pts[0] ? 'good' : 'warn'}>
@@ -187,7 +190,7 @@ export function WeightChart() {
 
       {series.length < 2 ? (
         <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '24px 0 8px' }}>
-          Log a couple of weigh-ins and the journey draws itself.
+          Log a couple of weigh-ins and the trend draws itself.
         </p>
       ) : (
         <div style={{ marginTop: 16, position: 'relative' }}>
@@ -210,6 +213,10 @@ export function WeightChart() {
             <text x={4} y={yOf(max) + 4} fontSize={10} fill="var(--text-muted)">{max.toFixed(1)}</text>
             <text x={4} y={yOf(min) + 4} fontSize={10} fill="var(--text-muted)">{min.toFixed(1)}</text>
 
+            {/* the day's scale numbers, soft dots behind the trend */}
+            {series.map((w, i) => (
+              <circle key={`raw${w.id}`} cx={xOf(i)} cy={yOf(w.kg)} r={2.6} fill="var(--text-muted)" opacity={0.35} />
+            ))}
             <motion.path d={area} fill="var(--accent)" opacity={0.10} initial={{ opacity: 0 }} animate={{ opacity: 0.1 }} />
             <motion.path
               d={line}
@@ -222,12 +229,13 @@ export function WeightChart() {
             {hover !== null && series[hover] && (
               <>
                 <line x1={xOf(hover)} y1={PADT} x2={xOf(hover)} y2={H - PADB} stroke="var(--line-strong)" strokeWidth={1} />
-                <circle cx={xOf(hover)} cy={yOf(series[hover].kg)} r={5} fill="var(--accent)" stroke="var(--surface-solid)" strokeWidth={2} />
+                <circle cx={xOf(hover)} cy={yOf(series[hover].kg)} r={3.5} fill="var(--text-muted)" />
+                <circle cx={xOf(hover)} cy={yOf(series[hover].trend)} r={5} fill="var(--accent)" stroke="var(--surface-solid)" strokeWidth={2} />
               </>
             )}
             {/* photos on the line: small suns */}
             {series.map((w, i) => w.photo && (
-              <circle key={w.id} cx={xOf(i)} cy={yOf(w.kg)} r={4} fill="var(--sand)" stroke="var(--surface-solid)" strokeWidth={1.5} />
+              <circle key={w.id} cx={xOf(i)} cy={yOf(w.trend)} r={4} fill="var(--sand)" stroke="var(--surface-solid)" strokeWidth={1.5} />
             ))}
             {/* date axis (first & last) */}
             {series.length > 1 && (
@@ -256,7 +264,8 @@ export function WeightChart() {
                   whiteSpace: 'nowrap', boxShadow: 'var(--shadow-lift)',
                 }}
               >
-                <p className="num" style={{ fontSize: 14, fontWeight: 500 }}>{hovered.kg.toFixed(1)} kg</p>
+                <p className="num" style={{ fontSize: 14, fontWeight: 500 }}>{hovered.trend.toFixed(1)} kg trend</p>
+                <p className="num" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Scale said {hovered.kg.toFixed(1)}</p>
                 <p style={{ fontSize: 11, color: 'var(--text-muted)' }}>{prettyDate(hovered.date)}</p>
                 {resolvePhoto(hovered.photo) && (
                   <img src={resolvePhoto(hovered.photo)} alt="Progress" style={{ width: 64, borderRadius: 8, marginTop: 6, display: 'block' }} />
@@ -264,6 +273,9 @@ export function WeightChart() {
               </motion.div>
             )}
           </AnimatePresence>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.45 }}>
+            The line is your trend. The grey dots are what the scale said each day: water and salt move them, the trend barely.
+          </p>
         </div>
       )}
 
