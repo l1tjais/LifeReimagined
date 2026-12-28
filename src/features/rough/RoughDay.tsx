@@ -12,7 +12,7 @@ import { springSoft } from '../../ui/motion';
 import { useToast } from '../../ui/Toast';
 import { openFold } from '../../ui/Fold';
 import type { AppData, RoughThing } from '../../types';
-import { firstThree, roughToday, swapThing, whenAgo, winsToShow } from './roughDay';
+import { firstThree, roughToday, swapThing, whenAgo, winsToShow } from './roughLogic';
 import './rough.css';
 
 const OPEN_EVENT = 'lr:rough-open';

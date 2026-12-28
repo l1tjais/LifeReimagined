@@ -50,7 +50,7 @@ import { useIsDesktop } from '../../app/Shell';
 import type { TabId } from '../../app/Shell';
 import { hapticSuccess, hapticTap, useIsCompact } from '../../lib/native';
 import { RoughDayCard, RoughDaySheet, WinsReminderCard, openRoughDay, openWins } from '../rough/RoughDay';
-import { roughSignal, roughToday, whenAgo, winsToShow } from '../rough/roughDay';
+import { roughSignal, roughToday, whenAgo, winsToShow } from '../rough/roughLogic';
 
 export function Dashboard({
   onTab,
