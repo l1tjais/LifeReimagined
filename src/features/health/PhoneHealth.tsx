@@ -1,9 +1,9 @@
-// Steps and workouts, filled in from the phone's health data (Health Connect).
-// Connecting happens here too: one button, then Android's own permission screen.
-// On Windows the numbers still show (they come over with Wi-Fi sync), but
-// connecting is only possible on the phone.
+// Steps, walking distance, sleep and workouts, filled in from the phone's health
+// data (Health Connect). Connecting happens here too: one button, then Android's
+// own permission screen. On Windows the numbers still show (they come over with
+// Wi-Fi sync), but connecting is only possible on the phone.
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import { isoOf, lastNDays, todayISO, weekdayShort, prettyDate } from '../../lib/date';
@@ -14,11 +14,18 @@ import { ScrubLine, scrubDay, scrubDim, useScrub } from '../../ui/Scrub';
 import { NumberInput } from '../../ui/Sheet';
 import { hapticSuccess, hapticTap } from '../../lib/native';
 import {
-  DEFAULT_STEP_GOAL, askPhoneHealth, isOutdoorWorkout, openHealthConnect, phoneHealthBuiltIn,
-  phoneHealthState, workoutName,
+  DEFAULT_STEP_GOAL, READ_TYPES, askPhoneHealth, isOutdoorWorkout, openHealthConnect,
+  phoneHealthAllowed, phoneHealthBuiltIn, phoneHealthState, syncPhoneHealth, workoutName,
 } from '../../lib/phoneHealth';
-import type { PhoneHealthState } from '../../lib/phoneHealth';
+import type { PhoneHealthState, ReadType } from '../../lib/phoneHealth';
 import { formatDuration } from './HealthExtras';
+
+const PERM_LABELS: Record<ReadType, string> = {
+  steps: 'Steps',
+  distance: 'Distance',
+  sleep: 'Sleep',
+  workouts: 'Workouts',
+};
 
 const ago = (ms: number): string => {
   const min = Math.round((Date.now() - ms) / 60000);
@@ -29,41 +36,72 @@ const ago = (ms: number): string => {
 };
 
 /** The one-line summary on the folded "Steps and workouts" row. */
-export function movingSummary(stepDays: { date: string; steps: number }[], workouts: { date: string }[], connected: boolean): string {
+export function movingSummary(
+  stepDays: { date: string; steps: number; km?: number }[],
+  workouts: { date: string }[],
+  connected: boolean,
+): string {
   const t = todayISO();
-  const steps = stepDays.find((s) => s.date === t)?.steps;
+  const todayEntry = stepDays.find((s) => s.date === t);
+  const steps = todayEntry?.steps;
+  const km = todayEntry?.km;
   const week = lastNDays(7);
   const count = workouts.filter((w) => week.includes(w.date)).length;
-  if (steps === undefined && !count) return connected ? 'Waiting for your phone' : 'Fill in from your phone';
-  const parts = [`${(steps ?? 0).toLocaleString()} steps today`];
+  if (steps === undefined && !km && !count) return connected ? 'Waiting for your phone' : 'Fill in from your phone';
+  const parts: string[] = [];
+  if (steps !== undefined) parts.push(`${steps.toLocaleString()} steps${km ? ` · ${km} km` : ''} today`);
+  else if (km) parts.push(`${km} km today`);
   if (count) parts.push(`${count} workout${count === 1 ? '' : 's'} this week`);
   return parts.join(' · ');
 }
 
 export function MovingCard() {
   const { data, update } = useStore();
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const toast = useToast();
   const ph = data.settings.phoneHealth;
   const connected = !!ph?.on;
   const [state, setState] = useState<PhoneHealthState>(phoneHealthBuiltIn() ? 'ready' : 'notHere');
+  const [allowed, setAllowed] = useState<ReadType[]>([]);
   const [asking, setAsking] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [editGoal, setEditGoal] = useState(false);
   const goal = data.settings.stepGoal || DEFAULT_STEP_GOAL;
   const [goalDraft, setGoalDraft] = useState(String(goal));
 
   useEffect(() => {
     let alive = true;
-    const check = () => { void phoneHealthState().then((s) => { if (alive) setState(s); }); };
+    const check = () => {
+      void phoneHealthState().then((s) => {
+        if (!alive) return;
+        setState(s);
+        if (s !== 'ready') return;
+        void phoneHealthAllowed().then((list) => {
+          if (!alive) return;
+          setAllowed(list);
+          // If the user already granted permissions in Android Health Connect settings, sync automatically.
+          if (list.length > 0 && !dataRef.current.settings.phoneHealth?.on) {
+            update((d) => { d.settings.phoneHealth = { ...(d.settings.phoneHealth ?? {}), on: true }; });
+          } else if (list.length > 0 && dataRef.current.settings.phoneHealth?.on) {
+            window.dispatchEvent(new Event('lr:phone-health-sync'));
+          }
+        });
+      });
+    };
     check();
     // Coming back after installing Health Connect or changing what it may share.
     document.addEventListener('visibilitychange', check);
     return () => { alive = false; document.removeEventListener('visibilitychange', check); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const connect = async () => {
     hapticTap();
     setAsking(true);
     const ok = await askPhoneHealth();
+    const list = await phoneHealthAllowed();
+    setAllowed(list);
     setAsking(false);
     if (!ok) {
       toast('Nothing was shared. You can allow it any time in Health Connect.');
@@ -71,9 +109,33 @@ export function MovingCard() {
     }
     update((d) => { d.settings.phoneHealth = { ...(d.settings.phoneHealth ?? {}), on: true }; });
     hapticSuccess();
-    toast('Connected. Steps, sleep and workouts now fill in by themselves.');
-    // The hook starts reading as soon as it sees "on"; this nudges it in case it already runs.
-    window.setTimeout(() => window.dispatchEvent(new Event('lr:phone-health-sync')), 300);
+    toast('Connected. Steps, distance, sleep and workouts now fill in by themselves.');
+    window.setTimeout(() => window.dispatchEvent(new Event('lr:phone-health-sync')), 250);
+  };
+
+  const syncNow = async () => {
+    hapticTap();
+    setSyncing(true);
+    const res = await syncPhoneHealth(() => dataRef.current, update);
+    setAllowed(res.allowed);
+    setSyncing(false);
+    if (!res.ok) {
+      toast(res.error || 'Could not read Health Connect.');
+      return;
+    }
+    const parts: string[] = [];
+    if (res.stepsToday > 0) parts.push(`${res.stepsToday.toLocaleString()} steps`);
+    if (res.kmToday > 0) parts.push(`${res.kmToday} km`);
+    if (res.lastNightMin) parts.push(`sleep ${formatDuration(res.lastNightMin, true)}`);
+    if (res.workoutsCount > 0) parts.push(`${res.workoutsCount} workout${res.workoutsCount === 1 ? '' : 's'}`);
+    if (parts.length > 0) {
+      toast(`Updated: ${parts.join(' · ')}`);
+    } else {
+      const missing = READ_TYPES.filter((t) => !res.allowed.includes(t)).map((t) => PERM_LABELS[t]);
+      toast(missing.length > 0
+        ? `No recent entries found. Missing access: ${missing.join(', ')}.`
+        : 'Connected, but no recent entries were found in Health Connect yet.');
+    }
   };
 
   const disconnect = () => {
@@ -92,13 +154,20 @@ export function MovingCard() {
   };
 
   const t = todayISO();
-  const today = data.stepDays.find((s) => s.date === t)?.steps ?? 0;
+  const todayEntry = data.stepDays.find((s) => s.date === t);
+  const today = todayEntry?.steps ?? 0;
+  const todayKm = todayEntry?.km;
   const week = lastNDays(7);
-  const weekSteps = week.map((day) => ({ day, steps: data.stepDays.find((s) => s.date === day)?.steps ?? null }));
+  const weekSteps = week.map((day) => {
+    const found = data.stepDays.find((s) => s.date === day);
+    return { day, steps: found ? found.steps : null, km: found?.km };
+  });
   const withData = weekSteps.filter((x) => x.steps !== null);
   const avg = withData.length ? Math.round(withData.reduce((n, x) => n + (x.steps ?? 0), 0) / withData.length) : null;
   const recent = data.workouts.filter((w) => week.includes(w.date)).slice().reverse();
-  const hasAny = data.stepDays.length > 0 || data.workouts.length > 0;
+  const latestNight = data.sleepLogs.slice().sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
+  const hasAny = data.stepDays.length > 0 || data.workouts.length > 0 || latestNight !== null;
+  const missingPerms = READ_TYPES.filter((type) => !allowed.includes(type));
 
   // ---- Not connected yet ----
   if (!connected) {
@@ -106,7 +175,7 @@ export function MovingCard() {
       <Card style={{ padding: 20 }}>
         <p style={{ fontSize: 15, fontWeight: 500, marginBottom: 6 }}>Fill this in from your phone</p>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-          Your steps, last night&apos;s sleep and your workouts, without typing. They come from Health Connect,
+          Your steps, walking distance, last night&apos;s sleep and your workouts, without typing. They come from Health Connect,
           where your phone, watch or fitness app already keeps them. Nothing leaves this phone.
         </p>
         {state === 'ready' && (
@@ -129,7 +198,7 @@ export function MovingCard() {
             Connect it in the app on your Android phone.{hasAny ? ' What your phone already sent shows below.' : ''}
           </p>
         )}
-        {hasAny && <StepsAndWorkouts today={today} goal={goal} avg={avg} weekSteps={weekSteps} recent={recent} />}
+        {hasAny && <StepsAndWorkouts today={today} todayKm={todayKm} goal={goal} avg={avg} weekSteps={weekSteps} recent={recent} latestNight={latestNight} />}
       </Card>
     );
   }
@@ -138,7 +207,13 @@ export function MovingCard() {
   return (
     <Card style={{ padding: 20 }}>
       <StepsAndWorkouts
-        today={today} goal={goal} avg={avg} weekSteps={weekSteps} recent={recent}
+        today={today}
+        todayKm={todayKm}
+        goal={goal}
+        avg={avg}
+        weekSteps={weekSteps}
+        recent={recent}
+        latestNight={latestNight}
         onGoal={() => { setGoalDraft(String(goal)); setEditGoal(true); }}
       />
 
@@ -149,7 +224,31 @@ export function MovingCard() {
         </div>
       )}
 
-      <div style={{ borderTop: '1px solid var(--line)', marginTop: 16, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {state === 'ready' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {READ_TYPES.map((type) => {
+              const on = allowed.includes(type);
+              return (
+                <Chip key={type} tone={on ? 'good' : 'warn'}>
+                  {on ? '✓ ' : ''}{PERM_LABELS[type]}
+                </Chip>
+              );
+            })}
+          </div>
+          {missingPerms.length > 0 && (
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+              Missing access for {missingPerms.map((t) => PERM_LABELS[t]).join(', ')}. Tap{' '}
+              <button type="button" className="press" onClick={() => { void openHealthConnect(); }} style={{ color: 'var(--accent)', fontWeight: 500 }}>
+                Choose what it shares
+              </button>{' '}
+              to turn them on.
+            </p>
+          )}
+        </div>
+      )}
+
+      <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
             <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Outdoor workouts count as time outside</p>
@@ -160,8 +259,8 @@ export function MovingCard() {
         <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
           From Health Connect{ph?.lastSync ? `, updated ${ago(ph.lastSync)}` : ''}.{' '}
           {state === 'ready' && (
-            <button type="button" className="press" onClick={() => { hapticTap(); window.dispatchEvent(new Event('lr:phone-health-sync')); }} style={{ color: 'var(--accent)', fontWeight: 500 }}>
-              Update now
+            <button type="button" className="press" disabled={syncing} onClick={() => { void syncNow(); }} style={{ color: 'var(--accent)', fontWeight: 500 }}>
+              {syncing ? 'Syncing…' : 'Update now'}
             </button>
           )}
           {state === 'ready' && <> · <button type="button" className="press" onClick={() => { void openHealthConnect(); }} style={{ color: 'var(--accent)', fontWeight: 500 }}>
@@ -177,10 +276,14 @@ export function MovingCard() {
   );
 }
 
-function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
-  today: number; goal: number; avg: number | null;
-  weekSteps: { day: string; steps: number | null }[];
+function StepsAndWorkouts({ today, todayKm, goal, avg, weekSteps, recent, latestNight, onGoal }: {
+  today: number;
+  todayKm?: number;
+  goal: number;
+  avg: number | null;
+  weekSteps: { day: string; steps: number | null; km?: number }[];
   recent: { id: string; date: string; start: string; minutes: number; type: string; km?: number }[];
+  latestNight: { date: string; bedTime: string; wakeTime: string; minutes: number; auto?: boolean } | null;
   onGoal?: () => void;
 }) {
   const t = todayISO();
@@ -204,6 +307,7 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
             {reached ? 'Goal reached. Nice walking.' : `${(goal - today).toLocaleString()} to go. A short walk does it.`}
+            {todayKm ? ` · ${todayKm} km walked` : ''}
           </p>
           {onGoal && (
             <button type="button" className="press" onClick={onGoal} style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500, marginTop: 4 }}>
@@ -216,7 +320,7 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
       {/* The week as small bars: slide along them to read each day */}
       <ScrubLine
         style={{ marginTop: 12 }}
-        text={picked ? `${scrubDay(picked.day)}: ${picked.steps !== null ? `${picked.steps.toLocaleString()} steps` : 'no steps from your phone'}${pickedWorkouts.length ? ` · ${pickedWorkouts.map((w) => workoutName(w.type).toLowerCase()).join(', ')}` : ''}` : null}
+        text={picked ? `${scrubDay(picked.day)}: ${picked.steps !== null ? `${picked.steps.toLocaleString()} steps` : 'no steps from your phone'}${picked.km ? ` · ${picked.km} km` : ''}${pickedWorkouts.length ? ` · ${pickedWorkouts.map((w) => workoutName(w.type).toLowerCase()).join(', ')}` : ''}` : null}
         idle={avg !== null ? `About ${avg.toLocaleString()} a day this week` : undefined}
       />
       <div {...scrub.bind} style={{ ...scrub.bind.style, display: 'flex', gap: 5, marginTop: 4 }} aria-label="Steps this week. Slide along to read each day.">
@@ -239,6 +343,25 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
             </div>
           );
         })}
+      </div>
+
+      {/* Compact sleep summary right alongside steps & workouts */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16, padding: '10px 12px', borderRadius: 'var(--r-md)', background: 'var(--surface-tint)' }}>
+        <div style={{ width: 32, height: 32, borderRadius: 'var(--r-sm)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'color-mix(in srgb, #5e5ce6 15%, transparent)', color: '#5e5ce6' }}>
+          <Icon name="Bed" size={16} />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p style={{ fontSize: 13.5, fontWeight: 500 }}>
+            {latestNight
+              ? `${latestNight.date === t ? 'Last night' : weekdayShort(latestNight.date)}: ${formatDuration(latestNight.minutes)}`
+              : 'No sleep data yet'}
+          </p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            {latestNight
+              ? `Bed ${latestNight.bedTime} → up ${latestNight.wakeTime}${latestNight.auto ? ' · from Health Connect' : ''}`
+              : 'Make sure your watch or sleep app writes to Health Connect.'}
+          </p>
+        </div>
       </div>
 
       <p style={{ fontSize: 15, fontWeight: 500, marginTop: 18, marginBottom: 6 }}>Workouts this week</p>

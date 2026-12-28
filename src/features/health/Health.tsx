@@ -18,7 +18,7 @@ import { ChooseWhatShows, Fold, FoldLabel } from '../../ui/Fold';
 import { featureCheck } from '../../lib/features';
 import { useUI } from '../../lib/ui';
 import { uid } from '../../lib/format';
-import { LightCard, SleepCard } from './HealthExtras';
+import { LightCard, SleepCard, formatDuration } from './HealthExtras';
 import { BodyNudgeSettingsCard, bodyNudgesSummary } from './BodyNudgeSettings';
 import { WeightChart } from './WeightChart';
 import { FoodToday } from '../food/FoodToday';
@@ -483,14 +483,22 @@ export function Health() {
           <WaterCard />
         </Fold>
         )}
-        {on('health.sleep') && (
-        <Fold id="health-g-sleep" icon="Bed" tone="#5e5ce6" title="Sleep and morning light" summary="When you slept, and light in the first hour">
-          <div className="lr-fold-stack">
-            <SleepCard />
-            <LightCard />
-          </div>
-        </Fold>
-        )}
+        {on('health.sleep') && (() => {
+          const t = todayISO();
+          const latestSleep = data.sleepLogs.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+          const gotLight = data.lightChecks.some((l) => l.date === t);
+          const sleepSummary = latestSleep
+            ? `${latestSleep.date === t ? formatDuration(latestSleep.minutes) : `${weekdayShort(latestSleep.date)}: ${formatDuration(latestSleep.minutes)}`} · ${gotLight ? 'morning light done' : 'no light yet'}`
+            : (gotLight ? 'Morning light done · no sleep logged' : 'When you slept, and light in the first hour');
+          return (
+            <Fold id="health-g-sleep" icon="Bed" tone="#5e5ce6" title="Sleep and morning light" summary={sleepSummary}>
+              <div className="lr-fold-stack">
+                <SleepCard />
+                <LightCard />
+              </div>
+            </Fold>
+          );
+        })()}
         {/* Stretch and posture nudges: their settings live here now, beside the body they're for */}
         <Fold id="health-nudges" icon="Stretching" tone="var(--good)" title="Body nudges" summary={bodyNudgesSummary(data)}>
           <BodyNudgeSettingsCard />

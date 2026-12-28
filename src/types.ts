@@ -198,6 +198,7 @@ export interface SleepLog {
 export interface StepDay {
   date: string; // YYYY-MM-DD
   steps: number;
+  km?: number; // walking/running distance, when Health Connect shares it
 }
 
 /** A workout from the phone's health data (Health Connect). */

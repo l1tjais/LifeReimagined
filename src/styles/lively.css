@@ -156,3 +156,6 @@
   [data-lively='on'] .lr-navicon.on::before { animation: none; }
 }
 :root[data-reduced-motion='true'][data-lively='on'] .lr-navicon.on::before { animation: none; }
+@media (max-width: 400px) {
+  [data-lively='on'] .lr-navicon.on::before { width: 38px; height: 24px; }
+}

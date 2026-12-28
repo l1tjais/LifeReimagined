@@ -1,5 +1,5 @@
 // Folded sections: the less-used parts of a screen sit as one slim line each,
-// and open in place with a tap. The choice is remembered per section.
+// and open in place with a tap. All open folds tuck back away when you switch screens.
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -7,21 +7,18 @@ import { Icon } from './bits';
 import type { IconName } from './bits';
 import { hapticTap } from '../lib/native';
 
-const KEY = (id: string) => `lr-fold-${id}`;
-const readOpen = (id: string): boolean => {
-  try { return localStorage.getItem(KEY(id)) === '1'; } catch { return false; }
-};
-const saveOpen = (id: string, open: boolean) => {
-  try { if (open) localStorage.setItem(KEY(id), '1'); else localStorage.removeItem(KEY(id)); } catch { /* private mode */ }
-};
-
 // Another screen can ask a fold to open and come into view, even before its screen
 // has been opened for the first time (the fold picks the request up when it appears).
 const OPEN_FOLD_EVENT = 'lr:open-fold';
+const TAB_EVENT = 'lr:tab';
 let pendingOpen: string | null = null;
+let keepOpenId: string | null = null;
+let keepOpenUntil = 0;
+
 export function openFold(id: string) {
   pendingOpen = id;
-  saveOpen(id, true);
+  keepOpenId = id;
+  keepOpenUntil = Date.now() + 600;
   window.dispatchEvent(new CustomEvent(OPEN_FOLD_EVENT, { detail: id }));
 }
 
@@ -33,8 +30,9 @@ export function Fold({ id, icon, title, summary, tone = 'var(--accent)', childre
   tone?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(() => readOpen(id));
+  const [open, setOpen] = useState(() => pendingOpen === id);
   const rootRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const show = () => {
       pendingOpen = null;
@@ -43,14 +41,26 @@ export function Fold({ id, icon, title, summary, tone = 'var(--accent)', childre
       window.setTimeout(() => rootRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
     };
     if (pendingOpen === id) show();
-    const h = (e: Event) => { if ((e as CustomEvent<string>).detail === id) show(); };
-    window.addEventListener(OPEN_FOLD_EVENT, h);
-    return () => window.removeEventListener(OPEN_FOLD_EVENT, h);
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === id) show();
+    };
+    const onTab = () => {
+      if (keepOpenId === id && Date.now() < keepOpenUntil) return;
+      setOpen(false);
+    };
+    window.addEventListener(OPEN_FOLD_EVENT, onOpen);
+    window.addEventListener(TAB_EVENT, onTab);
+    return () => {
+      window.removeEventListener(OPEN_FOLD_EVENT, onOpen);
+      window.removeEventListener(TAB_EVENT, onTab);
+    };
   }, [id]);
+
   const toggle = () => {
     hapticTap();
-    setOpen((v) => { saveOpen(id, !v); return !v; });
+    setOpen((v) => !v);
   };
+
   return (
     <div className="lr-fold" ref={rootRef} style={{ scrollMarginTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
       <AnimatePresence initial={false} mode="wait">
@@ -96,20 +106,24 @@ export function FoldLabel({ children }: { children: ReactNode }) {
 /**
  * Several folded sections as one quiet list: a single card with one row each,
  * showing its status on the right. Tapping a row opens it below the list.
- * One open at a time; the open one is remembered like a Fold.
+ * One open at a time; folds away whenever you switch screens.
  */
 export type FoldListItem = { id: string; title: string; status?: ReactNode; children: ReactNode };
 
-export function FoldList({ id, items }: { id: string; items: FoldListItem[] }) {
-  const key = `list-${id}`;
-  const [openId, setOpenId] = useState<string | null>(() => {
-    try { return localStorage.getItem(KEY(key)); } catch { return null; }
-  });
+export function FoldList({ id: _id, items }: { id: string; items: FoldListItem[] }) {
+  void _id;
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onTab = () => setOpenId(null);
+    window.addEventListener(TAB_EVENT, onTab);
+    return () => window.removeEventListener(TAB_EVENT, onTab);
+  }, []);
+
   const open = items.find((it) => it.id === openId) ?? null;
   const toggle = (next: string | null) => {
     hapticTap();
     setOpenId(next);
-    try { if (next) localStorage.setItem(KEY(key), next); else localStorage.removeItem(KEY(key)); } catch { /* private mode */ }
   };
   if (items.length === 0) return null;
   return (

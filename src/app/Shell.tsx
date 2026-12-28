@@ -307,7 +307,7 @@ export function Shell({
                   width: '100%',
                   padding: isDesktop
                     ? '18px 18px 110px'
-                    : 'calc(14px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom))',
+                    : 'calc(14px + env(safe-area-inset-top)) var(--page-px, 16px) calc(92px + env(safe-area-inset-bottom))',
                 }}
               >
                 {!isDesktop && <GroupSwitch tab={p.id} onTab={handleTab} layout={layout} />}
