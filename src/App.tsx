@@ -16,7 +16,9 @@ import { Money } from './features/money/Money';
 import { Meals } from './features/meals/Meals';
 import { Plans } from './features/plans/Plans';
 import { Life } from './features/life/Life';
+import { Focus } from './features/focus/Focus';
 import { Icon } from './ui/bits';
+import { openFold } from './ui/Fold';
 import { springBouncy } from './ui/motion';
 import { Palette } from './ui/Palette';
 import { LaunchSplash } from './features/onboarding/LaunchSplash';
@@ -313,7 +315,12 @@ function Main() {
   const quiet = useQuietTime(data);
   // The home screen icon follows the season or your chapter, if you picked that (Android).
   useAppIconSync(data);
-  const openSettings = useCallback(() => setTab('settings'), []);
+  // "Change times" on the phone-free clock: its settings live on Focus (or in Settings when Focus is off).
+  const focusShown = tabShown('focus');
+  const openQuietSettings = useCallback(() => {
+    setTab(focusShown ? 'focus' : 'settings');
+    openFold(focusShown ? 'focus-quiet' : 'set-quiet');
+  }, [focusShown]);
 
   // Android hardware Back button post-onboarding: close overlays or return to Today.
   useAndroidBackButton(() => {
@@ -453,6 +460,7 @@ function Main() {
       case 'meals': return <Meals />;
       case 'plans': return <Plans />;
       case 'life': return <Life />;
+      case 'focus': return <Focus />;
       case 'settings': return <Suspense fallback={null}><Settings /></Suspense>;
     }
   }, [openPalette]);
@@ -491,7 +499,7 @@ function Main() {
         {data.settings.onboarded && !quiet && data.settings.guardEnabled && !daySealedToday(data.seals) && <WindDownGuard sunset={data.settings.sunsetTime} />}
         {data.settings.onboarded && !quiet && <EnoughScreen />}
         {data.settings.onboarded && !quiet && !data.settings.tourSeen && <Tour />}
-        <QuietClockHost quiet={pause.trigger ? null : quiet} onSettings={openSettings} />
+        <QuietClockHost quiet={pause.trigger ? null : quiet} onSettings={openQuietSettings} />
         <AnimatePresence>
           {pause.trigger && data.settings.onboarded && (
             <PauseFlow key={pause.trigger.n} trigger={pause.trigger} onClose={pause.close} onGoToday={goHome} />

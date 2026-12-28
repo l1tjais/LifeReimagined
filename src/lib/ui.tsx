@@ -11,7 +11,7 @@ export const useUI = () => useContext(UIContext);
 
 // Lets another screen ask Plans to open on a given view, even before the
 // Plans tab has been opened for the first time.
-export type PlansView = 'list' | 'myday' | 'school';
+export type PlansView = 'list' | 'myday' | 'school' | 'week';
 export const plansViewRequest: { pending: PlansView | null } = { pending: null };
 export function requestPlansView(v: PlansView) {
   plansViewRequest.pending = v;

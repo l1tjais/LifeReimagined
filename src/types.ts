@@ -776,7 +776,7 @@ export interface AppData {
     /** Fill in a scanned book's title and pages by sending only its ISBN to Open Library. Missing means on. */
     bookLookup?: boolean;
     bodyNudges?: BodyNudges; // water at home and stretch after long sitting
-    phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Life, +, Health, Money (new) or Today, Health, +, Money, Plans
+    phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Out, +, Body, Money (new) or Today, Body, +, Money, Plans
   };
 }
 

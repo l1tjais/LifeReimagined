@@ -61,16 +61,16 @@ type Use =
 /** When each part was last used, from what you saved. Parts not listed are never suggested. */
 function lastUse(d: AppData, id: FeatureId, cutoff: string): Use | undefined {
   switch (id) {
-    case 'health.checkin': return { last: latest([...d.energy.map((x) => x.date), ...d.moods.map((x) => x.date), ...d.ratings.map((x) => x.date)]) };
+    case 'focus.checkin': return { last: latest([...d.energy.map((x) => x.date), ...d.moods.map((x) => x.date), ...d.ratings.map((x) => x.date)]) };
     case 'health.weight': return { last: latest(d.weighIns.map((x) => x.date)) };
     case 'health.water': return { last: latest(d.water.map((x) => x.date)) };
     case 'health.sleep':
       if (d.sleepLogs.some((x) => x.auto && x.date >= cutoff)) return 'busy';
       return { last: latest([...d.sleepLogs.map((x) => x.date), ...d.lightChecks.map((x) => x.date)]) };
-    case 'health.screens':
+    case 'focus.screens':
       if (d.screenLogs.some((x) => x.auto && x.date >= cutoff)) return 'busy';
       return { last: latest(d.screenLogs.map((x) => x.date)) };
-    case 'health.reading':
+    case 'focus.reading':
       if (d.books.some((b) => !b.finishedAt)) return 'busy';
       return { last: latest(d.books.flatMap((b) => [b.finishedAt, idDay(b.id)])) };
     case 'money': return { last: latest(d.transactions.flatMap((x) => [x.date, idDay(x.id)])) };
@@ -80,15 +80,14 @@ function lastUse(d: AppData, id: FeatureId, cutoff: string): Use | undefined {
     case 'meals': return { last: latest([...d.mealPlan.map((x) => x.date), ...d.shopping.map((x) => idDay(x.id))]) };
     case 'plans': return { last: latest(d.tasks.map((x) => idDay(x.id))) };
     case 'plans.school': return d.schoolClasses.length ? 'busy' : { last: null };
-    case 'plans.weekPlan': return { last: d.settings.weekPlannedFor ?? null };
+    case 'plans.week': return { last: latest([d.settings.weekPlannedFor, ...d.reviews.map((x) => x.weekOf)]) };
     case 'life.outside': return { last: latest(d.outdoor.filter((x) => !x.workoutId).map((x) => x.date)) };
-    case 'life.focus': return { last: latest(d.focusSessions.map((x) => x.date)) };
-    case 'life.skills': return { last: latest(d.skills.flatMap((s) => [s.createdAt, ...s.practice.map((p) => p.date)])) };
+    case 'focus.timer': return { last: latest(d.focusSessions.map((x) => x.date)) };
+    case 'focus.skills': return { last: latest(d.skills.flatMap((s) => [s.createdAt, ...s.practice.map((p) => p.date)])) };
     case 'life.people': return { last: latest(d.people.flatMap((p) => [p.lastContact, p.lastMet, idDay(p.id)])) };
     case 'life.places': return { last: latest(d.places.flatMap((p) => [p.lastVisit, p.addedOn])) };
-    case 'life.lookingBack': return { last: latest(d.memories.map((x) => x.date)) };
-    case 'life.review': return { last: latest(d.reviews.map((x) => x.weekOf)) };
-    case 'life.chapters':
+    case 'focus.lookingBack': return { last: latest(d.memories.map((x) => x.date)) };
+    case 'plans.chapters':
       if (d.chapters.some((c) => !c.closedOn && c.end >= cutoff)) return 'busy';
       return { last: latest(d.chapters.flatMap((c) => [c.start, c.closedOn])) };
     default: return undefined;

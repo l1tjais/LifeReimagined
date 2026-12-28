@@ -176,7 +176,7 @@ export function RoughDayCard({ onAllDone, showingAll }: { onAllDone?: () => void
 // ---------- Wins, shown on a rough day ----------
 export function WinsReminderCard({ onOpenWins }: { onOpenWins: () => void }) {
   const { data } = useStore();
-  if (!featureOn(data, 'life.wins')) return null;
+  if (!featureOn(data, 'focus.wins')) return null;
   const wins = winsToShow(data, 3);
   return (
     <div className="card lr-wins-remind">
@@ -205,9 +205,9 @@ export function WinsReminderCard({ onOpenWins }: { onOpenWins: () => void }) {
   );
 }
 
-/** Opens Life → Looking back at the big wins. */
+/** Opens Mind → Looking back at the big wins. */
 export function openWins(goLife: () => void) {
-  openFold('life-g-back');
+  openFold('mind-back');
   goLife();
   window.setTimeout(() => document.getElementById('big-wins')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500);
 }

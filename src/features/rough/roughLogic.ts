@@ -60,7 +60,7 @@ export function roughSlots(d: AppData, now = new Date()): Candidate[][] {
   const again = 'It helped last time.';
   const helpedHabit = helped?.kind === 'habit' ? habitsToday(d).find((h) => `"${h.name}"` === helped.label && !checkedOn(d, h.id, t)) : undefined;
   if (helpedHabit && on('health.habits')) step.push({ title: `${helpedHabit.tiny ?? helpedHabit.name}. ${again}`, kind: 'habit', ref: helpedHabit.id });
-  if (helped?.kind === 'focus' && on('life.focus')) step.push({ title: `Ten minutes on one thing, nothing else. ${again}`, kind: 'plain' });
+  if (helped?.kind === 'focus' && on('focus.timer')) step.push({ title: `Ten minutes on one thing, nothing else. ${again}`, kind: 'plain' });
   if (helped?.kind === 'rest') step.push({ title: `A real rest, away from screens. ${again}`, kind: 'plain' });
   if (helped?.kind === 'step') step.push({ title: `One small step on something waiting. ${again}`, kind: 'plain' });
   if (on('health.habits')) {

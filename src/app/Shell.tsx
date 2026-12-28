@@ -5,15 +5,18 @@ import type { IconName } from '../ui/bits';
 import { springSoft } from '../ui/motion';
 import { hapticTap } from '../lib/native';
 
-export type TabId = 'home' | 'health' | 'money' | 'meals' | 'plans' | 'life' | 'settings';
+// The homes. Ids stay as they were so saved choices keep working:
+// 'focus' is Mind, 'health' is Body (with Meals beside it), 'money' is Income and 'life' is Out and people.
+export type TabId = 'home' | 'health' | 'money' | 'meals' | 'plans' | 'life' | 'focus' | 'settings';
 
 export const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Today', icon: 'Home' },
-  { id: 'health', label: 'Health', icon: 'Heart' },
-  { id: 'money', label: 'Money', icon: 'Wallet' },
-  { id: 'meals', label: 'Meals', icon: 'ChefHat' },
   { id: 'plans', label: 'Plans', icon: 'CalendarCheck' },
-  { id: 'life', label: 'Life', icon: 'Sun' },
+  { id: 'life', label: 'Out', icon: 'Sun' },
+  { id: 'focus', label: 'Mind', icon: 'Brain' },
+  { id: 'health', label: 'Body', icon: 'Heart' },
+  { id: 'meals', label: 'Meals', icon: 'ChefHat' },
+  { id: 'money', label: 'Income', icon: 'Wallet' },
 ];
 
 const useMedia = (q: string): boolean => {
@@ -118,9 +121,9 @@ function Sidebar({ tab, onTab, name, shown }: { tab: TabId; onTab: (t: TabId) =>
   );
 }
 
-// Phone: four tabs and the add button. Two layouts, switchable in Settings:
-// "life" (new):    Today, Life, +, Health, Money. Meals sits inside Health, Plans opens from Today.
-// "classic" (old): Today, Health, +, Money, Plans. Life and Meals sit inside Health.
+// Phone: the tabs and the add button. Two layouts, switchable in Settings:
+// "life" (new):    Today, Plans, Out, +, Mind, Body, Income. Meals sits beside Body.
+// "classic" (old): Today, Body, +, Income, Plans. Meals, Out and Mind sit beside Body.
 export type PhoneBar = 'life' | 'classic';
 export type BarLayout = {
   tabs: TabId[];
@@ -128,8 +131,8 @@ export type BarLayout = {
   parents: Partial<Record<TabId, TabId>>; // pages with no tab of their own light up this tab
 };
 const BAR_LAYOUTS: Record<PhoneBar, BarLayout> = {
-  life: { tabs: ['home', 'life', 'health', 'money'], groups: { health: ['health', 'meals'] }, parents: { plans: 'home' } },
-  classic: { tabs: ['home', 'health', 'money', 'plans'], groups: { health: ['health', 'life', 'meals'] }, parents: {} },
+  life: { tabs: ['home', 'plans', 'life', 'focus', 'health', 'money'], groups: { health: ['health', 'meals'] }, parents: {} },
+  classic: { tabs: ['home', 'health', 'money', 'plans'], groups: { health: ['health', 'meals', 'life', 'focus'] }, parents: {} },
 };
 /**
  * The phone bar for the tabs you use. A tab you switched off leaves the bar; the first
@@ -148,8 +151,8 @@ export function phoneBarLayout(bar: PhoneBar | undefined, shown: (t: TabId) => b
     if (members.length > 1) groups[leader] = members;
   }
   const placed = (t: TabId) => tabs.includes(t) || Object.values(groups).some((g) => g?.includes(t));
-  for (const id of ['plans', 'life', 'meals', 'health', 'money'] as TabId[]) {
-    if (tabs.length >= 4) break;
+  for (const id of ['plans', 'life', 'focus', 'meals', 'health', 'money'] as TabId[]) {
+    if (tabs.length >= base.tabs.length) break;
     if (!shown(id)) continue;
     if (placed(id)) {
       // Already in a group: give it its own slot instead, when there is room.
@@ -172,7 +175,7 @@ const groupOf = (L: BarLayout, t: TabId): TabId =>
 function BottomBar({ tab, onTab, addSlot, layout }: { tab: TabId; onTab: (t: TabId) => void; addSlot?: React.ReactNode; layout: BarLayout }) {
   const tabs = layout.tabs.map((id) => TABS.find((t) => t.id === id)!);
   const activeGroup = groupOf(layout, tab);
-  // Coming back to Health opens the part you were last on (Health or Meals).
+  // Coming back to Body opens the part you were last on (Body or Meals).
   const lastInGroup = useRef<Partial<Record<TabId, TabId>>>({});
   if (layout.groups[activeGroup]?.includes(tab)) lastInGroup.current[activeGroup] = tab;
   const go = (id: TabId) => {
@@ -202,7 +205,7 @@ function NavIcon({ t, active, onClick }: { t: { id: TabId; label: string; icon: 
   );
 }
 
-// The small switch at the top of Health / Meals (and Life, in the classic bar) on the phone.
+// The small switch at the top of Body / Meals on the phone.
 function GroupSwitch({ tab, onTab, layout }: { tab: TabId; onTab: (t: TabId) => void; layout: BarLayout }) {
   const group = layout.groups[groupOf(layout, tab)];
   if (!group) return null;

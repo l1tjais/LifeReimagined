@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppData } from '../types';
 import { DEFAULT_DASHBOARD_CARDS, initialCleanData, seedData } from './seed';
 import { migratePalette, cleanLook } from './palettes';
+import { migrateFeatureFlags } from './features';
 
 const KEY = 'lifereimagined-data-v1';
 
@@ -30,6 +31,8 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
       // Old color themes (Horizon, Forest Dawn, Dusk Violet, Warm Ember) move to Midnight; light/dark stays as it was.
       accentPalette: migratePalette(settings.accentPalette),
       look: cleanLook(settings.look),
+      // Screens and parts you switched off keep their choice after the categories were reworked.
+      features: migrateFeatureFlags(settings.features),
       distractionSites: Array.isArray(d.settings?.distractionSites)
         ? d.settings.distractionSites
         : base.settings.distractionSites,

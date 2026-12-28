@@ -18,16 +18,11 @@ import { ChooseWhatShows, Fold, FoldLabel } from '../../ui/Fold';
 import { featureCheck } from '../../lib/features';
 import { useUI } from '../../lib/ui';
 import { uid } from '../../lib/format';
-import { LightCard, SleepCard, ScreenCard, InsightsCard } from './HealthExtras';
-import { YourYear } from '../year/YourYear';
+import { LightCard, SleepCard } from './HealthExtras';
+import { BodyNudgeSettingsCard, bodyNudgesSummary } from './BodyNudgeSettings';
 import { WeightChart } from './WeightChart';
 import { MovingCard, movingSummary } from './PhoneHealth';
-import { EnergyQuestCard } from '../energy/EnergyQuest';
-import { MoodCard } from './Mood';
 import { WaterCard } from '../life/PlacesWaterJar';
-import { ReadingCard } from '../life/ReadingCard';
-import { TimeBackCard } from '../timeback/TimeBackCard';
-import { hoursAndMinutes, timeBack } from '../timeback/timeBack';
 import type { Habit, WeighIn } from '../../types';
 import type { IconName } from '../../ui/bits';
 
@@ -63,12 +58,7 @@ export function Health() {
 
   // Parts you switched off in Settings > What you use stay hidden; their data stays.
   const on = featureCheck(data);
-  // The Screen time fold says how much time came back this week, once there's something to compare.
-  const tbMin = timeBack(data).minutes;
-  const screenSummary = tbMin !== null && tbMin >= 10 ? `${hoursAndMinutes(tbMin)} back this week` : 'One honest number a day';
   const { navigate } = useUI();
-  const anyMore = (['health.moving', 'health.weight', 'health.water', 'health.sleep', 'health.screens', 'health.reading', 'health.patterns'] as const).some(on);
-  const nothingOn = !anyMore && !on('health.habits') && !on('health.checkin');
 
   const habits = habitsToday(data);
   const doneToday = habits.filter((h) => checkedOn(data, h.id, todayISO())).length;
@@ -230,7 +220,7 @@ export function Health() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">Small steps, every day</p>
-              <h1 className="lr-page-title">Health</h1>
+              <h1 className="lr-page-title">Body</h1>
             </div>
             {on('health.weight') && (
               <Button variant="ghost" onClick={() => setWeighOpen(true)}>
@@ -463,16 +453,8 @@ export function Health() {
         </StaggerItem>
         </>)}
 
-        {/* Mood in one tap, with what lifts it */}
-        {on('health.checkin') && (
-          <StaggerItem>
-            <MoodCard />
-          </StaggerItem>
-        )}
-
         {/* The rest folds away: one line each, open the one you need */}
-        {anyMore && <FoldLabel>More</FoldLabel>}
-        {nothingOn && <EmptyState icon="Heart" title="Nothing here right now" body="You switched off every part of Health. Turn on the ones you want under What you use." />}
+        <FoldLabel>More</FoldLabel>
         {on('health.moving') && (
         <Fold id="health-moving" icon="Shoe" tone="var(--accent)" title="Steps and workouts" summary={movingSummary(data.stepDays, data.workouts, !!data.settings.phoneHealth?.on)}>
           <MovingCard />
@@ -501,28 +483,10 @@ export function Health() {
           </div>
         </Fold>
         )}
-        {on('health.screens') && (
-        <Fold id="health-screens" icon="DeviceDesktop" tone="var(--bad)" title="Screen time" summary={screenSummary}>
-          <div className="lr-fold-stack">
-            <TimeBackCard />
-            <ScreenCard />
-          </div>
+        {/* Stretch and posture nudges: their settings live here now, beside the body they're for */}
+        <Fold id="health-nudges" icon="Stretching" tone="var(--good)" title="Body nudges" summary={bodyNudgesSummary(data)}>
+          <BodyNudgeSettingsCard />
         </Fold>
-        )}
-        {on('health.reading') && (
-        <Fold id="health-reading" icon="Book" tone="var(--accent)" title="Reading" summary={data.books.find((b) => !b.finishedAt)?.title ?? 'No book on the go'}>
-          <ReadingCard />
-        </Fold>
-        )}
-        {on('health.patterns') && (
-        <Fold id="health-g-patterns" icon="Bolt" tone="#8b6cf0" title="Patterns" summary="Your energy trail, what drives it, your year in squares">
-          <div className="lr-fold-stack">
-            <EnergyQuestCard />
-            <InsightsCard />
-            <YourYear />
-          </div>
-        </Fold>
-        )}
         <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 

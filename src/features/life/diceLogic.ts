@@ -102,7 +102,7 @@ export function diceFaces(data: AppData, ctx: DiceContext, today = todayISO()): 
 
   const what = [...WHAT];
   const book = data.books.find((b) => !b.finishedAt);
-  if (book && featureOn(data, 'health.reading')) what.push({ key: 'read', icon: 'Book', text: `Read ten pages of ${book.title} on a bench` });
+  if (book && featureOn(data, 'focus.reading')) what.push({ key: 'read', icon: 'Book', text: `Read ten pages of ${book.title} on a bench` });
 
   const how = [...HOW];
   if (ctx.dark) how.splice(how.findIndex((f) => f.key === 'slow'), 1, { key: 'back-by', icon: 'Clock', text: 'Back within the hour' });

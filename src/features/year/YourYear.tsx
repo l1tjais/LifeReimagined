@@ -1,7 +1,7 @@
 // ==================== Your year ====================
 // The whole year as small squares, one per day, colored by time outside, mood,
 // how the day was or screen time. Slide a finger over the squares (or tap one)
-// to read that day. Lives in Health > Patterns.
+// to read that day. Lives in Out and people > Looking back.
 import { motion, useReducedMotion } from 'framer-motion';
 import { useMemo, useState } from 'react';
 import { useStore } from '../../lib/store';

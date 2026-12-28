@@ -458,7 +458,7 @@ function Out({ data, onBack, onPlace, onWalk, onPerson, onLonely }: {
           <Btn kind={places.length ? 'ghost' : 'amber'} small onClick={onWalk}>Go</Btn>
         </div>
       </div>
-      {places.length === 0 && <p className="lrp-small">Save places you like in Life, and they'll show up here.</p>}
+      {places.length === 0 && <p className="lrp-small">Save places you like in Out and people, and they'll show up here.</p>}
       <p className="lrp-label">Or reach out</p>
       {people.length > 0 ? (
         <div className="lrp-card">
@@ -471,7 +471,7 @@ function Out({ data, onBack, onPlace, onWalk, onPerson, onLonely }: {
           ))}
         </div>
       ) : (
-        <p className="lrp-small">Add the people you like in Life, and they'll show up here.</p>
+        <p className="lrp-small">Add the people you like in Out and people, and they'll show up here.</p>
       )}
       <Back onClick={onBack} />
     </>

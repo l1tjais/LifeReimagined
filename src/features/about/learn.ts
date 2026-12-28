@@ -533,9 +533,10 @@ export function spendDay(d: AppData): number | null {
 export const ABOUT_FOLD = 'life-g-about';
 
 /** Opens Life with "About you" unfolded and scrolled into view. */
-export function openAboutYou(navigate: (tab: 'life') => void): void {
+/** About you lives in Settings (it was on Life too). */
+export function openAboutYou(navigate: (tab: 'settings') => void): void {
   openFold(ABOUT_FOLD);
-  navigate('life');
+  navigate('settings');
 }
 
 // ---------- A habit you keep skipping ----------

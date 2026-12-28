@@ -1,46 +1,29 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { PauseLookBackCard } from '../pause/PauseLookBack';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
-import { addDays, todayISO, lastNDays, weekdayShort, greeting, prettyDate, reviewWeekOf } from '../../lib/date';
+import { todayISO, lastNDays, weekdayShort, greeting } from '../../lib/date';
 import { uid } from '../../lib/format';
-import { consumePeopleRequest, consumeReviewRequest, onPeopleRequest, onReviewRequest } from '../../lib/deeplink';
+import { consumePeopleRequest, onPeopleRequest } from '../../lib/deeplink';
 import { People } from '../people/People';
 import { Button, Card, Chip, EmptyState, Icon, Ring } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
 import { ChooseWhatShows, Fold, FoldLabel } from '../../ui/Fold';
 import { featureCheck } from '../../lib/features';
-import { Stagger, StaggerItem, springSnappy, springBouncy, springSoft } from '../../ui/motion';
+import { Stagger, StaggerItem, springSnappy, springSoft } from '../../ui/motion';
 import { ScrubLine, scrubDay, scrubDim, useScrub } from '../../ui/Scrub';
-import { Field, NumberInput, Select, Sheet, TextInput, TextArea } from '../../ui/Sheet';
+import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { Segmented } from '../../ui/bits';
-import { useFocusIgnition } from '../automations/Automations';
 import { DEFAULT_COORDS, formatHHMM, solarTimes } from '../../lib/solar';
-import { MemoryJar } from './PlacesWaterJar';
 import { YourPlaces } from './PlacesMap';
 import { placesSummary } from '../../lib/places';
 import { useUI } from '../../lib/ui';
-import { LifeReport } from './LifeReport';
-import { AboutYou, ThenAndNowCard, aboutSummary } from '../about/AboutYou';
-import { ABOUT_FOLD } from '../about/learn';
-import { ChapterCard, chapterSummary } from '../chapters/Chapters';
-import { CHAPTER_FOLD } from '../chapters/chapterLogic';
 import { BoredButton, OutingCard, OutingSetting, PeopleNudge } from './LifeNow';
-import { cancelFocusEnd, clearWalkOngoing, loadFocus, loadWalk, saveFocus, saveWalk, scheduleFocusEnd, showWalkOngoing } from './timerKeep';
-import { SkillsCard } from '../skills/Skills';
-import { WinsJournal } from '../rough/Wins';
+import { clearWalkOngoing, loadWalk, saveWalk, showWalkOngoing } from './timerKeep';
 import { AdventureDice } from './AdventureDice';
-import { FocusScreen, requestFocusScreen, takeFocusScreenRequest } from '../calm/FocusScreen';
-import { isAndroidNative } from '../../lib/native';
+import { startFocusPreset } from '../focus/FocusTimer';
 
-type LifeView = 'today' | 'people' | 'review';
-
-const PRESETS = [
-  { min: 25, label: 'Pomodoro', note: 'Classic deep-work block.' },
-  { min: 45, label: 'Deep work', note: 'Longer stretch, deeper focus.' },
-  { min: 5, label: 'Breather', note: 'A short mindful pause.' },
-];
+type LifeView = 'today' | 'people';
 
 const KIND_META: Record<string, { icon: Parameters<typeof Icon>[0]['name']; label: string; color: string }> = {
   walk: { icon: 'Walk', label: 'Walk', color: 'var(--accent)' },
@@ -48,68 +31,6 @@ const KIND_META: Record<string, { icon: Parameters<typeof Icon>[0]['name']; labe
   nature: { icon: 'MoonStars', label: 'Nature', color: 'var(--good)' },
   sport: { icon: 'Activity', label: 'Sport', color: 'var(--warn)' },
 };
-
-// ---- Focus timer store (module-level, so a running block survives tab switches) ----
-// The remaining time is always derived from a deadline timestamp, never by
-// counting interval ticks — background tabs throttle timers, deadlines don't.
-type FocusTimer = { min: number; left: number; endAt: number | null; running: boolean; done: boolean };
-// A block from before the app was closed comes back (finished, if its time ran out meanwhile).
-let focusTimer: FocusTimer = loadFocus() ?? { min: 25, left: 25 * 60, endAt: null, running: false, done: false };
-const focusSubs = new Set<() => void>();
-let focusTick: ReturnType<typeof setInterval> | null = null;
-
-const emitFocus = () => { focusSubs.forEach((f) => f()); };
-const focusSet = (patch: Partial<FocusTimer>) => {
-  const before = focusTimer;
-  focusTimer = { ...focusTimer, ...patch };
-  emitFocus();
-  // Save it, so it survives Android closing the app.
-  if ('running' in patch || 'endAt' in patch || 'done' in patch || 'min' in patch) {
-    saveFocus(focusTimer);
-    // The "focus done" alert follows the deadline: set on start or resume, dropped on pause or stop.
-    if (focusTimer.running && focusTimer.endAt !== null) {
-      if (focusTimer.endAt !== before.endAt) void scheduleFocusEnd(focusTimer.endAt, focusTimer.min);
-    } else if (!focusTimer.done) {
-      void cancelFocusEnd();
-    }
-  }
-};
-const stopFocusTick = () => { if (focusTick) { clearInterval(focusTick); focusTick = null; } };
-const startFocusTick = () => { if (!focusTick) focusTick = setInterval(syncFocus, 500); };
-
-export function startFocusPreset(minutes: number): void {
-  stopFocusTick();
-  focusSet({
-    min: minutes,
-    left: minutes * 60,
-    endAt: Date.now() + minutes * 60 * 1000,
-    running: true,
-    done: false,
-  });
-  startFocusTick();
-  if (focusScreenFirst()) requestFocusScreen();
-}
-
-/** On the phone a block starts on the black focus screen; on the PC it stays on the card. */
-const focusScreenFirst = () => isAndroidNative() || (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches);
-
-function syncFocus() {
-  if (!focusTimer.running || focusTimer.endAt === null) return;
-  const left = Math.max(0, Math.ceil((focusTimer.endAt - Date.now()) / 1000));
-  if (left <= 0) {
-    stopFocusTick();
-    focusSet({ left: 0, running: false, endAt: null, done: true });
-  } else if (left !== focusTimer.left) {
-    focusSet({ left });
-  }
-}
-
-const subscribeFocus = (cb: () => void) => { focusSubs.add(cb); return () => { focusSubs.delete(cb); }; };
-const getFocusSnapshot = () => focusTimer;
-function useFocusTimer(): FocusTimer {
-  return useSyncExternalStore(subscribeFocus, getFocusSnapshot);
-}
-if (focusTimer.running) startFocusTick();
 
 // ---- Walk timer store (module-level, optional GPS distance via geolocation) ----
 type WalkTimer = {
@@ -210,32 +131,20 @@ function useWalkTimer(): WalkTimer {
 export function Life() {
   const { data, update } = useStore();
   const toast = useToast();
-  const ignite = useFocusIgnition();
-  const [pickedView, setView] = useState<LifeView>(() => (consumeReviewRequest() ? 'review' : consumePeopleRequest() ? 'people' : 'today'));
+  const [pickedView, setView] = useState<LifeView>(() => (consumePeopleRequest() ? 'people' : 'today'));
   // Parts you switched off in Settings > What you use stay hidden; their data stays.
   const on = featureCheck(data);
-  const viewOn = (v: LifeView) => v === 'today' || (v === 'people' ? on('life.people') : on('life.review'));
+  const viewOn = (v: LifeView) => v === 'today' || on('life.people');
   const view: LifeView = viewOn(pickedView) ? pickedView : 'today';
   const viewOptions = ([
     { value: 'today', label: 'Today' },
     { value: 'people', label: 'People' },
-    { value: 'review', label: 'Sunday review' },
   ] as { value: LifeView; label: string }[]).filter((o) => viewOn(o.value));
 
-  // Open the review view if another screen (e.g. the Dashboard nudge) asks for it
-  useEffect(() => onReviewRequest(() => setView('review')), []);
   useEffect(() => onPeopleRequest(() => setView('people')), []);
 
-  // ---- Focus timer state (lives in the module-level store above) ----
-  const ft = useFocusTimer();
   const wt = useWalkTimer();
-  const focusMin = ft.min;
-  const focusLeft = ft.left;
-  const running = ft.running;
-  const focusDone = ft.done;
-  const paused = !running && !focusDone && focusLeft > 0 && focusLeft < focusMin * 60;
-  // The focus screen opens by itself when a block starts on the phone.
-  const [zen, setZen] = useState(takeFocusScreenRequest);
+  const [diceAsk, setDiceAsk] = useState(0);
 
   // ---- Outdoor logging ----
   const [outdoorOpen, setOutdoorOpen] = useState(false);
@@ -289,73 +198,8 @@ export function Life() {
   const t = todayISO();
   const todayOutdoor = data.outdoor.filter((o) => o.date === t).reduce((s, o) => s + o.minutes, 0);
   const goal = data.settings.outdoorGoalMin;
-  const focusToday = data.focusSessions.filter((f) => f.date === t);
-  const focusMinToday = focusToday.reduce((s, f) => s + f.minutes, 0);
-  const ratingToday = data.ratings.find((r) => r.date === t);
-  const lookingBackSummary = [
-    on('life.lookingBack') ? (ratingToday ? `Today rated ${ratingToday.rating} of 5` : 'Your days') : null,
-    on('life.wins') && data.wins.length ? `${data.wins.length} big win${data.wins.length === 1 ? '' : 's'}` : null,
-    on('life.lookingBack') ? `${data.memories.length} in the memory jar` : null,
-  ].filter(Boolean).join(' · ') || 'Big wins';
   const { navigate } = useUI();
 
-  // Gentle title update so it works even when tabbed away
-  useEffect(() => {
-    if (running) {
-      const m = Math.floor(focusLeft / 60);
-      const s = focusLeft % 60;
-      document.title = `${m}:${String(s).padStart(2, '0')} — LifeReimagined`;
-    } else {
-      document.title = 'LifeReimagined';
-    }
-  }, [running, focusLeft]);
-  // Never leave a frozen countdown in the window title when leaving the tab.
-  useEffect(() => () => { document.title = 'LifeReimagined'; }, []);
-
-  const startFocus = (min: number) => {
-    focusSet({ min, left: min * 60, endAt: Date.now() + min * 60000, running: true, done: false });
-    startFocusTick();
-    if (focusScreenFirst()) setZen(true);
-    else toast(`${min} minutes. Go.`);
-  };
-
-  // Pause / resume without losing the remaining time.
-  const togglePause = () => {
-    if (focusTimer.running) {
-      syncFocus();
-      if (focusTimer.done) return;
-      stopFocusTick();
-      focusSet({ running: false, endAt: null, left: focusTimer.left });
-    } else if (!focusTimer.done && focusTimer.left > 0) {
-      focusSet({ running: true, endAt: Date.now() + focusTimer.left * 1000 });
-      startFocusTick();
-    }
-  };
-
-  const stopFocus = (save: boolean) => {
-    syncFocus();
-    const left = focusTimer.left;
-    const min = focusTimer.min;
-    stopFocusTick();
-    focusSet({ running: false, endAt: null, done: false, left: min * 60 });
-    setZen(false);
-    if (save && min * 60 - left >= 60) {
-      const done = Math.round((min * 60 - left) / 60);
-      update((d) => { d.focusSessions.push({ id: uid(), date: t, minutes: done, kind: 'deep' }); });
-      toast(`${done} min of focus logged`);
-      ignite(); // automation: suggest an energy check-in while it's fresh
-    }
-  };
-
-  // "Log it" on the completion card. The guard makes a double-click log once.
-  const logDone = () => {
-    if (!focusTimer.done) return;
-    const min = focusTimer.min;
-    focusSet({ running: false, endAt: null, done: false, left: min * 60 });
-    update((d) => { d.focusSessions.push({ id: uid(), date: t, minutes: min, kind: 'deep' }); });
-    toast(`${min} min of focus logged`);
-    ignite();
-  };
 
   // "Go now" from the outing or "I'm bored": start the walk timer, unless a walk is already going.
   const goOut = (title: string) => {
@@ -392,12 +236,7 @@ export function Life() {
     });
   };
 
-  const mm = Math.floor(focusLeft / 60);
-  const ss = focusLeft % 60;
-  const progress = 1 - focusLeft / (focusMin * 60);
 
-  // last 14 days rating mosaic
-  const mosaic = lastNDays(14).map((d) => ({ date: d, r: data.ratings.find((x) => x.date === d)?.rating ?? 0 }));
 
   // The week outside, read one day at a time with a finger.
   const outWeek = lastNDays(7).map((d) => ({ date: d, mins: data.outdoor.filter((o) => o.date === d).reduce((n, o) => n + o.minutes, 0) }));
@@ -412,7 +251,7 @@ export function Life() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="eyebrow">{greeting()}, outside is waiting</p>
-              <h1 className="lr-page-title">Life</h1>
+              <h1 className="lr-page-title">Out and people</h1>
             </div>
             {viewOptions.length > 1 && (
               <Segmented
@@ -429,24 +268,18 @@ export function Life() {
             <motion.div key="today" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}
               style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
               {/* Right now: bored, someone you miss, today's outing */}
-              {(on('life.bored') || on('life.dice') || on('life.people') || (on('life.outside') && data.settings.dailyOutingGoal)) && (
+              {(on('life.bored') || on('life.people') || (on('life.outside') && data.settings.dailyOutingGoal)) && (
               <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, alignItems: 'start' }}>
-                {(on('life.bored') || on('life.dice') || on('life.people')) && (
+                {(on('life.bored') || on('life.people')) && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    {on('life.bored') && <BoredButton onGo={goOut} onFocus5={() => startFocus(5)} />}
-                    {on('life.dice') && <AdventureDice onGo={goOut} />}
+                    {/* One button: three real things, with the adventure dice inside it */}
+                    {on('life.bored') && <BoredButton onGo={goOut} onFocus5={() => { startFocusPreset(5); navigate('focus'); }} onDice={() => setDiceAsk((n) => n + 1)} />}
+                    {on('life.bored') && <AdventureDice onGo={goOut} withCard={false} openSignal={diceAsk} />}
                     {on('life.people') && <PeopleNudge />}
                   </div>
                 )}
                 {on('life.outside') && data.settings.dailyOutingGoal && <OutingCard onGo={goOut} />}
               </div>
-              )}
-
-              {/* Skills you're building, one tiny step at a time */}
-              {on('life.skills') && (
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <SkillsCard />
-                </div>
               )}
 
               {/* Outside quota card */}
@@ -529,114 +362,11 @@ export function Life() {
               </StaggerItem>
               )}
 
-              {/* Focus card */}
-              {on('life.focus') && (
-              <StaggerItem>
-                <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
-                  {!running && !focusDone && !paused && (
-                    <>
-                      <Ring value={0} size={120} stroke={8}>
-                        <div>
-                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Ready when</p>
-                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>you are</p>
-                        </div>
-                      </Ring>
-                      <p style={{ fontSize: 15, fontWeight: 500, marginTop: 18 }}>Choose your block</p>
-                      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, marginBottom: 16 }}>
-                        Pick one, commit, then step away from the screen.
-                      </p>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {PRESETS.map((p) => (
-                          <motion.button key={p.min} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} onClick={() => startFocus(p.min)}
-                            className="press"
-                            style={{ background: 'var(--accent-soft)', color: 'var(--accent)', borderRadius: 'var(--r-pill)', padding: '10px 18px', fontSize: 13, fontWeight: 500 }}>
-                            {p.min} min · {p.label}
-                          </motion.button>
-                        ))}
-                      </div>
-                      <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 14 }}>
-                        {focusMinToday > 0 && `${focusMinToday} min focused today · `}
-                        Phone face down. That's the deal.
-                      </p>
-                    </>
-                  )}
-
-                  {paused && (
-                    <>
-                      <Ring value={progress} size={150} stroke={9} color="var(--sand)">
-                        <div>
-                          <p className="num" style={{ fontSize: 34, fontWeight: 500, color: 'var(--text)' }}>
-                            {mm}:{String(ss).padStart(2, '0')}
-                          </p>
-                          <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                            paused
-                          </p>
-                        </div>
-                      </Ring>
-                      <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 18, lineHeight: 1.55 }}>
-                        Your {focusMin} min block is paused — the time you've done is still here.
-                      </p>
-                      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        <Button onClick={togglePause}>Resume</Button>
-                        <Button variant="ghost" onClick={() => stopFocus(true)}>Save & stop</Button>
-                        <Button variant="ghost" onClick={() => stopFocus(false)}>Discard</Button>
-                      </div>
-                    </>
-                  )}
-
-                  {running && (
-                    <>
-                      <Ring value={progress} size={150} stroke={9} color="var(--accent)">
-                        <div>
-                          <p className="num" style={{ fontSize: 34, fontWeight: 500, color: 'var(--text)' }}>
-                            {mm}:{String(ss).padStart(2, '0')}
-                          </p>
-                          <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                            {focusMin} min block
-                          </p>
-                        </div>
-                      </Ring>
-                      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}
-                        style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 18, lineHeight: 1.55 }}>
-                        Eyes off the screen every few minutes.<br />Stand, stretch, look out the window.
-                      </motion.p>
-                      <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-                        <Button variant="ghost" onClick={() => setZen(true)}><Icon name="Moon" size={15} /> Focus screen</Button>
-                        <Button variant="ghost" onClick={() => stopFocus(false)}>Discard</Button>
-                        <Button onClick={() => stopFocus(true)}>Finish early & save</Button>
-                      </div>
-                    </>
-                  )}
-
-                  <AnimatePresence>
-                    {focusDone && (
-                      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={springBouncy} style={{ textAlign: 'center' }}>
-                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...springBouncy, delay: 0.1 }}
-                          style={{ width: 72, height: 72, borderRadius: '50%', background: 'var(--good-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                          <Icon name="Check" size={32} style={{ color: 'var(--good)' }} />
-                        </motion.div>
-                        <p style={{ fontSize: 17, fontWeight: 500 }}>Block complete.</p>
-                        <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.55 }}>
-                          Stand up. Look at something 6 meters away.<br />Drink water. You earned this.
-                        </p>
-                        <Button style={{ marginTop: 18 }} onClick={logDone}>Log it</Button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </Card>
-              </StaggerItem>
-              )}
-
               {/* The rest folds away: one line each */}
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
-                {(on('life.outside') || on('life.places') || on('life.lookingBack') || on('life.wins') || on('life.chapters')) && <FoldLabel>More</FoldLabel>}
-                {!(['life.outside', 'life.focus', 'life.bored', 'life.dice', 'life.skills', 'life.people', 'life.places', 'life.lookingBack', 'life.wins', 'life.chapters'] as const).some(on) && (
-                  <EmptyState icon="Sun" title="Nothing here right now" body="You switched off every part of Life's day view. Turn on the ones you want under What you use." />
-                )}
-                {on('life.chapters') && (
-                <Fold id={CHAPTER_FOLD} icon="Compass" tone="var(--accent)" title="Chapter" summary={chapterSummary(data)}>
-                  <ChapterCard />
-                </Fold>
+                {(on('life.outside') || on('life.places')) && <FoldLabel>More</FoldLabel>}
+                {!(['life.outside', 'life.bored', 'life.people', 'life.places'] as const).some(on) && (
+                  <EmptyState icon="Sun" title="Nothing here right now" body="You switched off every part of Out and people. Turn on the ones you want under What you use." />
                 )}
                 {on('life.outside') && (
                 <Fold id="life-g-out" icon="Walk" tone="var(--good)" title="Going out" summary={[
@@ -724,66 +454,12 @@ export function Life() {
                   <YourPlaces />
                 </Fold>
                 )}
-                {(on('life.lookingBack') || on('life.wins')) && (
-                <Fold id="life-g-back" icon="Sparkles" tone="var(--sand)" title="Looking back" summary={lookingBackSummary}>
-                  <div className="lr-fold-stack">
-                  {on('life.wins') && <WinsJournal />}
-                  {on('life.lookingBack') && <>
-                  <Card style={{ padding: 20 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <p style={{ fontSize: 15, fontWeight: 500 }}>How was today, really?</p>
-                      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                        Rated in Check in on Health. Over weeks, this shows the shape of your life.
-                      </p>
-                    </div>
-                    {ratingToday ? (
-                      <Chip tone="good">Logged: {'★'.repeat(ratingToday.rating)}{'☆'.repeat(5 - ratingToday.rating)}</Chip>
-                    ) : (
-                      <Button variant="ghost" onClick={() => navigate('health')}>Rate it in Check in</Button>
-                    )}
-                  </div>
-                  {mosaic.some((m) => m.r > 0) && (
-                    <div style={{ display: 'flex', gap: 7, marginTop: 18, flexWrap: 'wrap' }}>
-                      {mosaic.map((m) => (
-                        <motion.div key={m.date} whileHover={{ scale: 1.2 }} title={`${m.date}: ${m.r ? m.r + '/5' : 'not logged'}`}
-                          style={{
-                            width: 26, height: 26, borderRadius: 8,
-                            background: m.r === 0 ? 'var(--surface-tint-strong)'
-                              : m.r <= 2 ? 'var(--bad-soft)' : m.r === 3 ? 'var(--warn-soft)' : 'var(--good-soft)',
-                            border: m.r === 0 ? '1px dashed var(--line-strong)' : '1px solid transparent',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 11, color: m.r >= 4 ? 'var(--good)' : m.r === 3 ? 'var(--warn)' : m.r > 0 ? 'var(--bad)' : 'var(--text-muted)',
-                          }}>
-                          {m.r > 0 ? m.r : '·'}
-                        </motion.div>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-                
-                  <ThenAndNowCard />
-
-                  <MemoryJar />
-                  </>}
-                  </div>
-                </Fold>
-                )}
-                <Fold id={ABOUT_FOLD} icon="User" tone="var(--accent)" title="About you" summary={aboutSummary(data)}>
-                  <AboutYou />
-                </Fold>
               </div>
             </motion.div>
           )}
 
           {view === 'people' && <People key="people" />}
 
-          {view === 'review' && (
-            <div key="review" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <PauseLookBackCard />
-              <SundayReview />
-            </div>
-          )}
         </AnimatePresence>
         <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
@@ -802,118 +478,6 @@ export function Life() {
         <Button onClick={logOutdoor} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>Log it</Button>
       </Sheet>
 
-
-      {/* The focus screen: black, one breathing circle, the time left. The block keeps going if you leave it. */}
-      <FocusScreen
-        open={zen && (running || paused || focusDone)}
-        minutes={focusMin}
-        left={focusLeft}
-        running={running}
-        done={focusDone}
-        onPauseToggle={togglePause}
-        onFinish={() => stopFocus(true)}
-        onLog={() => { logDone(); setZen(false); }}
-        onClose={() => setZen(false)}
-      />
     </div>
-  );
-}
-
-// ==================== Sunday Review ====================
-function SundayReview() {
-  const { data, update } = useStore();
-  const toast = useToast();
-
-  // Monday–Sunday window for the review week (including Monday-morning grace window).
-  const weekOf = reviewWeekOf();
-  const existing = data.reviews.find((r) => r.weekOf === weekOf);
-
-  const [wins, setWins] = useState(existing?.wins ?? '');
-  const [slips, setSlips] = useState(existing?.slips ?? '');
-  const [energy, setEnergy] = useState<number>(existing?.energy ?? 3);
-  const [focusNext, setFocusNext] = useState(existing?.focusNext ?? '');
-  const [saved, setSaved] = useState(!!existing);
-
-  const weekStats = (() => {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(weekOf, i));
-    const outMin = data.outdoor.filter((o) => days.includes(o.date)).reduce((s, o) => s + o.minutes, 0);
-    const focusMin = data.focusSessions.filter((f) => days.includes(f.date)).reduce((s, f) => s + f.minutes, 0);
-    const habitsDone = data.checks.filter((c) => days.includes(c.date)).length;
-    const avgRating = (() => {
-      const rs = data.ratings.filter((r) => days.includes(r.date));
-      return rs.length ? (rs.reduce((s, r) => s + r.rating, 0) / rs.length).toFixed(1) : '—';
-    })();
-    return { outMin, focusMin, habitsDone, avgRating };
-  })();
-
-  const save = () => {
-    update((d) => {
-      d.reviews = d.reviews.filter((r) => r.weekOf !== weekOf);
-      d.reviews.push({ id: uid(), weekOf, wins, slips, energy: energy as 1 | 2 | 3 | 4 | 5, outdoorMinutes: weekStats.outMin, focusNext });
-    });
-    setSaved(true);
-    toast('Week reflected. Onward.');
-  };
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}
-      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
-      <Card style={{ padding: 20 }}>
-        <p style={{ fontSize: 15, fontWeight: 500 }}>Your week in numbers</p>
-        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, marginBottom: 16 }}>Week of {prettyDate(weekOf)}</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-          {[
-            { label: 'Outside', value: `${weekStats.outMin} min`, icon: 'Walk' as const },
-            { label: 'Focus', value: `${weekStats.focusMin} min`, icon: 'Clock' as const },
-            { label: 'Habits done', value: String(weekStats.habitsDone), icon: 'Check' as const },
-            { label: 'Avg day rating', value: String(weekStats.avgRating), icon: 'Flame' as const },
-          ].map((s) => (
-            <div key={s.label} style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 14 }}>
-              <Icon name={s.icon} size={16} style={{ color: 'var(--accent)' }} />
-              <p className="num" style={{ fontSize: 20, fontWeight: 500, marginTop: 8 }}>{s.value}</p>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{s.label}</p>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <Card style={{ padding: 20 }}>
-        <p style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>The five quiet questions</p>
-        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16 }}>Five minutes, once a week. This is where change compounds.</p>
-        <Field label="What went well?"><TextArea value={wins} onChange={(e) => { setWins(e.target.value); setSaved(false); }} placeholder="Even small ones count." /></Field>
-        <Field label="What slipped, and why?"><TextArea value={slips} onChange={(e) => { setSlips(e.target.value); setSaved(false); }} placeholder="No judgment — just notice." /></Field>
-        <Field label="Energy this week">
-          <div style={{ display: 'flex', gap: 8 }}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <motion.button key={n} whileTap={{ scale: 0.88 }} onClick={() => { setEnergy(n); setSaved(false); }}
-                style={{
-                  flex: 1, height: 40, borderRadius: 'var(--r-sm)',
-                  background: energy >= n ? 'var(--accent)' : 'var(--surface-tint)',
-                  color: energy >= n ? 'var(--accent-contrast)' : 'var(--text-muted)', fontSize: 13, fontWeight: 500,
-                }}>{n}</motion.button>
-            ))}
-          </div>
-        </Field>
-        <Field label="One focus for next week"><TextInput value={focusNext} onChange={(e) => { setFocusNext(e.target.value); setSaved(false); }} placeholder="One thing, not ten." /></Field>
-        <Button onClick={save} style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}>
-          {saved ? 'Saved — update anyway' : 'Save this week'}
-        </Button>
-      </Card>
-
-      {data.reviews.length > 1 && (
-        <Card style={{ padding: 20 }}>
-          <p style={{ fontSize: 15, fontWeight: 500, marginBottom: 14 }}>Past reflections</p>
-          {[...data.reviews].sort((a, b) => b.weekOf.localeCompare(a.weekOf)).slice(0, 6).map((r) => (
-            <div key={r.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-              <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>Week of {prettyDate(r.weekOf)}</p>
-              {r.focusNext && <p style={{ fontSize: 13, marginTop: 4 }}>🎯 {r.focusNext}</p>}
-              {r.wins && <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{r.wins}</p>}
-            </div>
-          ))}
-        </Card>
-      )}
-
-      <LifeReport />
-    </motion.div>
   );
 }
