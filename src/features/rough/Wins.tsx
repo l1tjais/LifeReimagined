@@ -10,7 +10,7 @@ import { Field, Sheet, TextInput } from '../../ui/Sheet';
 import { springSoft } from '../../ui/motion';
 import { useToast } from '../../ui/Toast';
 import type { Win } from '../../types';
-import { spottedWins, whenAgo } from './roughDay';
+import { spottedWins, whenAgo } from './roughLogic';
 import './rough.css';
 
 // ---------- Big wins (Life → Looking back) ----------
