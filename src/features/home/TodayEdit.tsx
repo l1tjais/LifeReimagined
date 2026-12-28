@@ -134,7 +134,7 @@ export function TodayEditor({ list, mine, onChange, onSaveMine, onReset, onDone,
       <div className="lr-edit-add">
         <p style={{ fontSize: 14, fontWeight: 600 }}>Add a card</p>
         {off.length === 0 ? (
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>Every card is already on Today.</p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>Every card is already on Today.</p>
         ) : (
           <div className="lr-edit-addlist">
             <AnimatePresence initial={false}>
@@ -154,7 +154,7 @@ export function TodayEditor({ list, mine, onChange, onSaveMine, onReset, onDone,
                 >
                   <span className="lr-edit-icon"><Icon name={w.icon} size={17} /></span>
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600 }}>{w.name}</span>
+                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{w.name}</span>
                     <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginTop: 1, lineHeight: 1.4 }}>{w.desc}</span>
                   </span>
                   <span className="lr-edit-plus"><Icon name="Plus" size={16} /></span>

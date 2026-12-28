@@ -1,0 +1,60 @@
+/* Rough day (Today) and big wins (Life → Looking back) */
+.lr-rough { padding: 16px 18px; border-radius: var(--r-lg); display: flex; flex-direction: column; gap: 6px; }
+.lr-rough-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sand); }
+.lr-rough-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.lr-rough-item {
+  display: flex; align-items: center; gap: 12px; text-align: left; min-height: 52px;
+  padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-tint); color: var(--text);
+  font-size: 15px; font-weight: 500; line-height: 1.35;
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+}
+.lr-rough-item[aria-pressed='true'] { background: var(--good-soft); color: var(--text-secondary); }
+.lr-rough-item[aria-pressed='true'] .lr-rough-item-title { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--good) 60%, transparent); }
+.lr-rough-tick {
+  width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+  border: 2px solid var(--sand); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  transition: background var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+}
+.lr-rough-item[aria-pressed='true'] .lr-rough-tick { background: var(--good); border-color: var(--good); }
+.lr-rough-meta { font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-top: 4px; }
+.lr-rough.is-done .lr-rough-label { color: var(--good); }
+.lr-rough-links { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 4px; }
+.lr-rough-links button { font-size: 12px; font-weight: 600; color: var(--accent); padding: 4px 0; }
+
+/* The sheet */
+.lr-rough-sheet { display: flex; flex-direction: column; gap: 12px; }
+.lr-rough-lead { font-size: 15px; line-height: 1.45; }
+.lr-rough-picks { display: flex; flex-direction: column; gap: 8px; }
+.lr-rough-pick { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: var(--r-md); background: var(--surface-tint); min-height: 54px; }
+.lr-rough-num { width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; background: var(--sand-soft); color: var(--sand); }
+.lr-rough-pick-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.35; }
+.lr-rough-swap { width: 40px; height: 40px; border-radius: var(--r-sm); flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); background: var(--surface-solid); }
+.lr-rough-note { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+
+/* Wins on a rough day */
+.lr-wins-remind { padding: 16px 18px; border-radius: var(--r-lg); display: flex; flex-direction: column; gap: 4px; }
+.lr-wins-label { color: var(--accent); }
+.lr-wins-remind-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lr-wins-remind-list li { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; border-left: 3px solid var(--sand-soft); }
+.lr-wins-remind-list span { font-size: 14px; font-weight: 500; line-height: 1.35; }
+.lr-wins-remind-list small { font-size: 12px; color: var(--text-muted); }
+.lr-wins-open { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--accent); padding: 4px 0; margin-top: 2px; }
+
+/* Big wins journal */
+.lr-wins-list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+.lr-wins-row { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 9px 4px; border-bottom: 1px solid var(--line); color: var(--text); overflow: hidden; }
+.lr-wins-row:last-of-type { border-bottom: 0; }
+.lr-wins-text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; }
+.lr-wins-row small, .lr-wins-text small { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.lr-wins-more { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--accent); padding: 6px 4px 0; }
+.lr-wins-spotted { margin-top: 14px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-tint); display: flex; flex-direction: column; gap: 8px; }
+.lr-wins-spotted-head { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.lr-wins-spot { display: flex; align-items: center; gap: 8px; }
+.lr-wins-keep, .lr-wins-no { flex-shrink: 0; font-size: 12px; font-weight: 600; padding: 7px 11px; border-radius: var(--r-pill); }
+.lr-wins-keep { background: var(--accent); color: var(--accent-contrast); }
+.lr-wins-no { color: var(--text-secondary); }
+
+/* Where the cards sit on Today */
+.lr-rough-stack { display: flex; flex-direction: column; gap: 10px; }
+.lr-rough-pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--page-gap, 16px); align-items: start; }

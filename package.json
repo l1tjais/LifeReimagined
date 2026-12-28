@@ -1,7 +1,7 @@
 {
   "name": "lifereimagined",
   "private": true,
-  "version": "0.3.3",
+  "version": "0.3.4",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -26,6 +26,7 @@
     "@radix-ui/react-slider": "^1.7.1",
     "@radix-ui/react-tooltip": "^1.5.1",
     "@tabler/icons-react": "^3.59.0",
+    "@zxing/library": "^0.23.0",
     "canvas-confetti": "^1.9.4",
     "electron-updater": "^6.8.11",
     "framer-motion": "^15.0.3",

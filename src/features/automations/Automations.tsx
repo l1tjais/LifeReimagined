@@ -168,7 +168,7 @@ export function AutomationsCard() {
             />
           </button>
         </div>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: showDetail ? 12 : 0, lineHeight: 1.5 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: showDetail ? 12 : 0, lineHeight: 1.5 }}>
           {on
             ? 'The app does a few small kindnesses on its own. Nothing pops up; everything is undoable.'
             : 'Automations are off — the app only ever responds to you.'}
@@ -178,7 +178,7 @@ export function AutomationsCard() {
             {lines.map((l) => (
               <div key={l.id} style={{ display: 'flex', gap: 11, alignItems: 'flex-start' }}>
                 <span style={{
-                  width: 28, height: 28, borderRadius: 10, flexShrink: 0, marginTop: 1,
+                  width: 28, height: 28, borderRadius: 'var(--r-sm)', flexShrink: 0, marginTop: 1,
                   background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Icon name={l.icon} size={14} style={{ color: 'var(--accent)' }} />
@@ -193,7 +193,7 @@ export function AutomationsCard() {
         )}
         <button
           onClick={() => setShowDetail((v) => !v)}
-          style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, marginTop: showDetail ? 12 : 8 }}
+          style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500, marginTop: showDetail ? 12 : 8 }}
         >
           {showDetail ? 'Show less' : `What it does (${lines.length})`}
         </button>

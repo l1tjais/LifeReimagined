@@ -49,9 +49,9 @@ export function WaterCard() {
         {dayOver && today >= goal && <Chip tone="good">goal met</Chip>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-        <Ring value={goal ? today / goal : 0} size={92} stroke={9} color={today >= goal ? 'var(--good)' : 'var(--accent)'}>
+        <Ring celebrate="water" value={goal ? today / goal : 0} size={92} stroke={9} color={today >= goal ? 'var(--good)' : 'var(--accent)'}>
           <div style={{ textAlign: 'center' }}>
-            <p className="num" style={{ fontSize: 21, fontWeight: 500 }}>{today}/{goal}</p>
+            <p className="num" style={{ fontSize: 20, fontWeight: 500 }}>{today}/{goal}</p>
             <p style={{ fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase' }}>glasses</p>
           </div>
         </Ring>
@@ -76,7 +76,7 @@ export function WaterCard() {
           </div>
         </div>
       </div>
-      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 12 }}>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 12 }}>
         Gentle pace only — no buzzes after sunset. Sleep beats hydration.
       </p>
     </Card>
@@ -120,7 +120,7 @@ export function MemoryJar() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <p style={{ fontSize: 15, fontWeight: 500 }}>Memory jar</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
             One line a day about the real world. {data.memories.length > 0 && `${data.memories.length} in the jar.`}
           </p>
         </div>
@@ -134,7 +134,7 @@ export function MemoryJar() {
         )}
       </div>
 
-      {todayNote && <p style={{ fontSize: 13.5, color: 'var(--text)', marginTop: 10, fontStyle: 'italic' }}>“{todayNote.text}”</p>}
+      {todayNote && <p style={{ fontSize: 14, color: 'var(--text)', marginTop: 10, fontStyle: 'italic' }}>“{todayNote.text}”</p>}
 
       {sorted.length >= 3 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>

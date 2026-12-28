@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { playSound } from './sound';
+import { CUES, playSound, recentlyPressed } from './sound';
+import type { SoundKind } from './sound';
 
 /** Send the app to the background on Android. Does nothing elsewhere. */
 export function minimizeApp(): void {
@@ -30,45 +31,89 @@ export function useIsCompact(): boolean {
 
 // ==================== Haptics (native only, silent fallback) ====================
 // Each one also asks for its matching soft sound (see sound.ts), which can be turned off in Settings.
-export function hapticTap(): void {
-  playSound('tap');
-  if (!Capacitor.isNativePlatform()) return;
+// Each kind of moment has its own feel, and the buzzes land on the same beats as the sound's notes:
+//   tap     one light tick
+//   toggle  two light ticks, one for each note
+//   done    light, light, then a firmer one on the last note of the chime
+//   ring    a firm one, a light one, then a strong one as the bell lands
+//   win     a quick rising roll that ends in one long, full buzz
+
+let vibrationOn = true;
+
+/** Turned on or off from Settings ("Vibration"). */
+export function setVibrationEnabled(on: boolean): void {
+  vibrationOn = on;
+}
+
+type Feel = 'light' | 'medium' | 'heavy' | 'select' | 'long';
+
+function buzz(feel: Feel): void {
   try {
-    void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+    const p =
+      feel === 'select' ? Haptics.selectionChanged()
+      : feel === 'long' ? Haptics.vibrate({ duration: 180 })
+      : Haptics.impact({ style: feel === 'light' ? ImpactStyle.Light : feel === 'medium' ? ImpactStyle.Medium : ImpactStyle.Heavy });
+    void p.catch(() => {});
   } catch {
     // ignore
   }
+}
+
+/** Plays one buzz on each beat of a sound (CUES in sound.ts). */
+function pattern(kind: SoundKind, feels: Feel[]): void {
+  if (!vibrationOn || !Capacitor.isNativePlatform()) return;
+  CUES[kind].forEach((at, i) => {
+    const feel = feels[i];
+    if (!feel) return;
+    if (at <= 0) buzz(feel);
+    else window.setTimeout(() => buzz(feel), at * 1000);
+  });
+}
+
+export function hapticTap(): void {
+  playSound('tap');
+  pattern('tap', ['light']);
 }
 
 export function hapticTick(): void {
   playSound('tick');
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    void Haptics.selectionChanged().catch(() => {});
-  } catch {
-    // ignore
-  }
+  pattern('tick', ['select']);
 }
 
+/** Something finished: the warm chime, a short three-beat buzz, and a small pulse on the button you pressed. */
 export function hapticSuccess(): void {
   playSound('success');
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
-  } catch {
-    // ignore
-  }
+  pattern('success', ['light', 'light', 'medium']);
+  donePulse();
 }
 
-/** A switch turning on or off: a soft two-note step up or down, with a light tap. */
+/** A ring just closed. Plays as the ring fills, not on the tap. */
+export function hapticRing(): void {
+  playSound('ring');
+  pattern('ring', ['medium', 'light', 'heavy']);
+}
+
+/** A big win, like every ring on Today closing. */
+export function hapticWin(): void {
+  playSound('win');
+  pattern('win', ['light', 'light', 'medium', 'medium', 'long']);
+}
+
+/** A switch turning on or off: a soft two-note step up or down, with a light tick on each note. */
 export function hapticToggle(on: boolean): void {
   playSound(on ? 'on' : 'off');
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
-  } catch {
-    // ignore
-  }
+  pattern(on ? 'on' : 'off', ['light', 'light']);
+}
+
+// The pressed button gives a little bounce in time with the chime (see .lr-done-pulse in global.css).
+function donePulse(): void {
+  if (typeof document === 'undefined') return;
+  const el = recentlyPressed();
+  if (!el) return;
+  el.classList.remove('lr-done-pulse');
+  void el.offsetWidth; // restart the animation if it is still playing
+  el.classList.add('lr-done-pulse');
+  window.setTimeout(() => el.classList.remove('lr-done-pulse'), 600);
 }
 
 // ==================== System bars sync ====================

@@ -41,14 +41,14 @@ function Sidebar({ tab, onTab, name, shown }: { tab: TabId; onTab: (t: TabId) =>
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 10px 20px' }}>
         <div style={{
-          width: 34, height: 34, borderRadius: 12,
+          width: 34, height: 34, borderRadius: 'var(--r-sm)',
           background: 'var(--hero-grad)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
           <Icon name="Sun" size={17} style={{ color: 'var(--hero-glow)' }} />
         </div>
         <div>
-          <p style={{ fontSize: 13.5, fontWeight: 500, letterSpacing: '-0.01em' }}>LifeReimagined</p>
+          <p style={{ fontSize: 14, fontWeight: 500, letterSpacing: '-0.01em' }}>LifeReimagined</p>
           <p style={{ fontSize: 11, color: 'var(--text-muted)' }}>{name}</p>
         </div>
       </div>
@@ -64,7 +64,7 @@ function Sidebar({ tab, onTab, name, shown }: { tab: TabId; onTab: (t: TabId) =>
               position: 'relative', display: 'flex', alignItems: 'center', gap: 11,
               padding: '10px 12px', borderRadius: 'var(--r-sm)', marginBottom: 2,
               color: active ? 'var(--text)' : 'var(--text-secondary)',
-              fontSize: 13.5, fontWeight: 500, textAlign: 'left',
+              fontSize: 14, fontWeight: 500, textAlign: 'left',
             }}
           >
             {active && (
@@ -94,7 +94,7 @@ function Sidebar({ tab, onTab, name, shown }: { tab: TabId; onTab: (t: TabId) =>
             position: 'relative', display: 'flex', alignItems: 'center', gap: 11,
             padding: '10px 12px', borderRadius: 'var(--r-sm)', width: '100%',
             color: tab === 'settings' ? 'var(--text)' : 'var(--text-secondary)',
-            fontSize: 13.5, fontWeight: 500,
+            fontSize: 14, fontWeight: 500,
           }}
         >
           {tab === 'settings' && (

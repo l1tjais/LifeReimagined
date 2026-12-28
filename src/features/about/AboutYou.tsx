@@ -316,7 +316,7 @@ function ExperimentCard({ noticed }: { noticed: string[] }) {
           <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>What your experiments showed</p>
           {[...past].reverse().slice(0, 4).map((r) => (
             <div key={r.id + r.start}>
-              <p style={{ fontSize: 13.5, fontWeight: 600 }}>{r.title}</p>
+              <p style={{ fontSize: 14, fontWeight: 600 }}>{r.title}</p>
               <p className="lr-insight-body">{resultLine(r)}</p>
             </div>
           ))}

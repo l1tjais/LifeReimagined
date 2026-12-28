@@ -4,13 +4,13 @@ import {
   ComposedChart,
   Line,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import { useStore } from '../../lib/store';
-import { lastNDays, prettyDate, weekdayShort } from '../../lib/date';
-import { Card, Chip } from '../../ui/bits';
+import { lastNDays, weekdayShort } from '../../lib/date';
+import { Card } from '../../ui/bits';
+import { ScrubLine, scrubDay, useScrub } from '../../ui/Scrub';
 
 interface GlanceDatum {
   date: string;
@@ -23,34 +23,16 @@ interface GlanceDatum {
   screenNorm: number | null;
 }
 
-function GlanceTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: GlanceDatum }>;
-}) {
-  if (!active || !payload?.length) return null;
-  const d = payload[0].payload;
-  return (
-    <div
-      className="card-solid"
-      style={{
-        padding: '7px 11px',
-        borderRadius: 'var(--r-sm)',
-        boxShadow: 'var(--shadow-lift)',
-        fontSize: 11.5,
-      }}
-    >
-      <p style={{ fontWeight: 500, marginBottom: 4 }}>{prettyDate(d.date)}</p>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <Chip tone="good">{d.outdoor}m out</Chip>
-        {d.energy !== null && <Chip tone="accent">E {d.energy.toFixed(1)}</Chip>}
-        {d.screen !== null && <Chip>{d.screen.toFixed(1)}h</Chip>}
-      </div>
-    </div>
-  );
+/** One day of the week, in words, for the line under the chart. */
+function dayInWords(d: GlanceDatum): string {
+  const bits = [d.outdoor ? `${d.outdoor} min outside` : 'no time outside'];
+  if (d.energy !== null) bits.push(`energy ${Math.round(d.energy * 10) / 10}`);
+  if (d.screen !== null) bits.push(`${Math.round(d.screen * 10) / 10}h on screens`);
+  return `${scrubDay(d.date)}: ${bits.join(' · ')}`;
 }
+
+// Chart margins, kept in one place so the finger lines up with the days.
+const SIDE = 8;
 
 /**
  * Compact 7-day multi-metric view powered by Recharts combining
@@ -77,6 +59,9 @@ export function WeekGlanceCard() {
     const any = raw.some((r) => r.outdoor > 0 || r.energy !== null || r.screen !== null);
     return { days: normalized, hasAny: any };
   }, [data.outdoor, data.energy, data.screenLogs, data.settings.outdoorGoalMin]);
+  const scrub = useScrub({ count: days.length });
+  const picked = scrub.active !== null ? days[scrub.active] : null;
+  const outWeek = days.reduce((n, d) => n + d.outdoor, 0);
 
   return (
     <Card style={{ padding: 20 }}>
@@ -100,9 +85,19 @@ export function WeekGlanceCard() {
           Log a walk, energy check-in, or screen hours and your last 7 days will come together here.
         </p>
       ) : (
-        <div style={{ width: '100%', height: 150 }}>
+        <>
+        <div style={{ width: '100%', height: 150, position: 'relative' }}>
+          {/* The day under the finger gets a soft band behind it */}
+          {scrub.active !== null && (
+            <div aria-hidden style={{
+              position: 'absolute', top: 4, bottom: 0, borderRadius: 8, background: 'var(--surface-tint)',
+              left: `calc(${SIDE}px + (100% - ${SIDE * 2}px) * ${scrub.active / days.length})`,
+              width: `calc((100% - ${SIDE * 2}px) / ${days.length})`,
+              transition: 'left 90ms ease-out',
+            }} />
+          )}
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={days} margin={{ top: 10, right: 8, left: 8, bottom: 0 }}>
+            <ComposedChart data={days} margin={{ top: 10, right: SIDE, left: SIDE, bottom: 0 }}>
               <XAxis
                 dataKey="label"
                 axisLine={false}
@@ -110,10 +105,6 @@ export function WeekGlanceCard() {
                 tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
               />
               <YAxis hide domain={[0, 108]} />
-              <Tooltip
-                cursor={{ fill: 'var(--surface-tint)', radius: 8 }}
-                content={<GlanceTooltip />}
-              />
               <Bar
                 dataKey="outdoorNorm"
                 barSize={26}
@@ -144,7 +135,19 @@ export function WeekGlanceCard() {
               />
             </ComposedChart>
           </ResponsiveContainer>
+          {/* Slide a finger along the week to read each day */}
+          <div
+            {...scrub.bind}
+            aria-label="Your week. Slide along to read each day."
+            style={{ ...scrub.bind.style, position: 'absolute', top: 0, bottom: 0, left: SIDE, right: SIDE }}
+          />
         </div>
+        <ScrubLine
+          style={{ marginTop: 6 }}
+          text={picked ? dayInWords(picked) : null}
+          idle={outWeek ? `${outWeek} min outside this week. Slide along to read each day.` : 'Slide along to read each day.'}
+        />
+        </>
       )}
     </Card>
   );

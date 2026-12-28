@@ -194,6 +194,13 @@ export function chapterStats(d: AppData, c: Chapter, today = todayISO()): Chapte
     case 'people': {
       const seen = d.people.filter((p) => p.lastMet && p.lastMet >= c.start && p.lastMet <= to).length;
       if (d.people.length) out.push({ label: 'People you saw in person', during: `${seen} of ${d.people.length}`, before: null, better: null });
+      // Calls and texts from the phone count as people time too (only when that's switched on).
+      const talks = d.people.flatMap((p) => p.talks ?? []).filter((t) => t.date >= c.start && t.date <= to);
+      if (talks.length) {
+        const min = talks.reduce((n, t) => n + t.callMin, 0);
+        const texts = talks.reduce((n, t) => n + t.texts, 0);
+        out.push({ label: 'Calls and texts with your people', during: `${hm(min)} · ${texts} text${texts === 1 ? '' : 's'}`, before: null, better: null });
+      }
       outside();
       break;
     }

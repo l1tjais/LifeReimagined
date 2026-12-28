@@ -11,13 +11,15 @@ import { AnimatedNumber } from '../../ui/Animate';
 import { Stagger, StaggerItem, springSnappy, springBouncy } from '../../ui/motion';
 import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { useToast } from '../../ui/Toast';
+import { ScrubLine, scrubDay, scrubDim, useScrub } from '../../ui/Scrub';
 import { useAddEffect } from '../../lib/useAddEffect';
 import { useIsCompact } from '../../lib/native';
 import { ChooseWhatShows, Fold, FoldLabel } from '../../ui/Fold';
 import { featureCheck } from '../../lib/features';
 import { useUI } from '../../lib/ui';
 import { uid } from '../../lib/format';
-import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
+import { LightCard, SleepCard, ScreenCard, InsightsCard } from './HealthExtras';
+import { YourYear } from '../year/YourYear';
 import { WeightChart } from './WeightChart';
 import { MovingCard, movingSummary } from './PhoneHealth';
 import { EnergyQuestCard } from '../energy/EnergyQuest';
@@ -71,6 +73,8 @@ export function Health() {
   const habits = habitsToday(data);
   const doneToday = habits.filter((h) => checkedOn(data, h.id, todayISO())).length;
   const week = lastNDays(7);
+  const weekScrub = useScrub({ count: week.length });
+  const scrubbedDay = weekScrub.active !== null ? week[weekScrub.active] : null;
   const series = weightSeries(data, 90);
   const latest = series.length ? series[series.length - 1].kg : null;
 
@@ -241,22 +245,24 @@ export function Health() {
         <StaggerItem>
           <Card style={{ padding: '16px 18px' }}>
             <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-              <Ring value={habits.length ? doneToday / habits.length : 0} size={70} stroke={9}>
-                <p className="num" style={{ fontSize: 17, fontWeight: 650 }}>
+              <Ring value={habits.length ? doneToday / habits.length : 0} size={70} stroke={9} celebrate="habits">
+                <p className="num" style={{ fontSize: 17, fontWeight: 600 }}>
                   <AnimatedNumber value={doneToday} />/{habits.length}
                 </p>
               </Ring>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ fontSize: 15, fontWeight: 600 }}>
-                  {doneToday === habits.length && habits.length > 0 ? 'All done. Well played.' : `${habits.length - doneToday} habit${habits.length - doneToday === 1 ? '' : 's'} left today`}
-                </p>
-                <div style={{ display: 'flex', gap: 5, marginTop: 9 }} aria-label="This week">
-                  {week.map((day) => {
+                <ScrubLine
+                  style={{ fontSize: 15, lineHeight: '22px', fontWeight: 600, color: 'var(--text)', whiteSpace: 'normal' }}
+                  text={scrubbedDay ? `${scrubDay(scrubbedDay)}: ${habits.filter((h) => checkedOn(data, h.id, scrubbedDay)).length} of ${habits.length} habits` : null}
+                  idle={doneToday === habits.length && habits.length > 0 ? 'All done. Well played.' : `${habits.length - doneToday} habit${habits.length - doneToday === 1 ? '' : 's'} left today`}
+                />
+                <div {...weekScrub.bind} style={{ ...weekScrub.bind.style, display: 'flex', gap: 5, marginTop: 9 }} aria-label="This week. Slide along to read each day.">
+                  {week.map((day, i) => {
                     const isToday = day === todayISO();
                     const dayDone = habits.filter((h) => checkedOn(data, h.id, day)).length;
                     const frac = habits.length ? dayDone / habits.length : 0;
                     return (
-                      <div key={day} title={`${weekdayShort(day)}: ${dayDone}/${habits.length}`} style={{ flex: 1, textAlign: 'center' }}>
+                      <div key={day} title={`${weekdayShort(day)}: ${dayDone}/${habits.length}`} style={{ flex: 1, textAlign: 'center', ...scrubDim(weekScrub.active, i) }}>
                         <div style={{ height: 22, borderRadius: 7, background: 'var(--surface-tint)', overflow: 'hidden', display: 'flex', alignItems: 'flex-end', outline: isToday ? '1.5px solid var(--accent)' : 'none', outlineOffset: 1 }}>
                           <div style={{ width: '100%', height: `${frac * 100}%`, background: 'var(--accent)', opacity: 0.75 }} />
                         </div>
@@ -276,7 +282,7 @@ export function Health() {
         <StaggerItem>
           <Card style={{ padding: '8px 8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 14px 4px' }}>
-              <p style={{ fontSize: 13.5, fontWeight: 500 }}>Habits</p>
+              <p style={{ fontSize: 14, fontWeight: 500 }}>Habits</p>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 {anyTiny && (
                   <button
@@ -286,7 +292,7 @@ export function Health() {
                     className="press"
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: 5,
-                      padding: '5px 11px', borderRadius: 'var(--r-pill)', fontSize: 12.5, fontWeight: 500,
+                      padding: '5px 11px', borderRadius: 'var(--r-pill)', fontSize: 12, fontWeight: 500,
                       background: roughDay ? 'var(--sand-soft)' : 'transparent',
                       color: roughDay ? 'var(--sand)' : 'var(--text-secondary)',
                       border: `1px solid ${roughDay ? 'var(--sand)' : 'var(--line)'}`,
@@ -295,7 +301,7 @@ export function Health() {
                     <Icon name="Leaf" size={13} /> Rough day
                   </button>
                 )}
-                <Button variant="ghost" onClick={() => setHabitOpen(true)} style={{ padding: '5px 12px', fontSize: 12.5 }}>
+                <Button variant="ghost" onClick={() => setHabitOpen(true)} style={{ padding: '5px 12px', fontSize: 12 }}>
                   <Icon name="Plus" size={14} /> Add habit
                 </Button>
               </div>
@@ -352,7 +358,7 @@ export function Health() {
                       aria-label={showTiny ? `Check the tiny version of ${h.name}` : `Check ${h.name}`}
                       className={streak >= 7 ? 'streak-glow' : undefined}
                       style={{
-                        width: 40, height: 40, borderRadius: 14, flexShrink: 0,
+                        width: 40, height: 40, borderRadius: 'var(--r-sm)', flexShrink: 0,
                         background: on && !doneTiny ? colorVar(h.color) : colorSoftVar(h.color),
                         color: on && !doneTiny ? '#fff' : colorVar(h.color),
                         border: doneTiny ? `1.5px solid ${colorVar(h.color)}` : '1.5px solid transparent',
@@ -373,9 +379,9 @@ export function Health() {
                       </AnimatePresence>
                     </motion.button>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 14.5, fontWeight: 500, textDecoration: on ? 'line-through' : 'none', color: on ? 'var(--text-muted)' : 'var(--text)' }}>
+                      <p style={{ fontSize: 14, fontWeight: 500, textDecoration: on ? 'line-through' : 'none', color: on ? 'var(--text-muted)' : 'var(--text)' }}>
                         {showTiny ? h.tiny : h.name}
-                        {keystone && <span style={{ fontSize: 10.5, color: 'var(--sand)', fontWeight: 500, marginLeft: 8 }}>★ keystone</span>}
+                        {keystone && <span style={{ fontSize: 11, color: 'var(--sand)', fontWeight: 500, marginLeft: 8 }}>★ keystone</span>}
                       </p>
                       <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
                         {showTiny && <>{h.name} · </>}
@@ -389,7 +395,7 @@ export function Health() {
                           type="button"
                           onClick={() => toggle(h.id, true)}
                           className="press"
-                          style={{ fontSize: 11.5, color: 'var(--sand)', marginTop: 3, textAlign: 'left', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          style={{ fontSize: 12, color: 'var(--sand)', marginTop: 3, textAlign: 'left', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                         >
                           <Icon name="Leaf" size={11} /> Just the tiny one: {h.tiny}
                         </button>
@@ -476,7 +482,7 @@ export function Health() {
         <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)}${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
           <WeightChart />
           {data.profile.goalWeightKg && latest !== null && (
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 8, padding: '0 20px' }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, padding: '0 20px' }}>
               {kg(Math.abs(latest - data.profile.goalWeightKg))} from your goal of {kg(data.profile.goalWeightKg)}
             </p>
           )}
@@ -509,11 +515,11 @@ export function Health() {
         </Fold>
         )}
         {on('health.patterns') && (
-        <Fold id="health-g-patterns" icon="Bolt" tone="#8b6cf0" title="Patterns" summary="Your energy trail, what drives it, your year">
+        <Fold id="health-g-patterns" icon="Bolt" tone="#8b6cf0" title="Patterns" summary="Your energy trail, what drives it, your year in squares">
           <div className="lr-fold-stack">
             <EnergyQuestCard />
             <InsightsCard />
-            <YearMosaic />
+            <YourYear />
           </div>
         </Fold>
         )}
@@ -548,7 +554,7 @@ export function Health() {
                   aria-label={ic}
                   className="press"
                   style={{
-                    height: 36, borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    height: 36, borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                     background: active ? colorSoftVar(newHabitColor) : 'var(--surface-tint)',
                     color: active ? colorVar(newHabitColor) : 'var(--text-secondary)',
                     border: active ? `1.5px solid ${colorVar(newHabitColor)}` : '1.5px solid transparent',
@@ -566,13 +572,13 @@ export function Health() {
             value={newHabitTiny}
             onChange={(e) => setNewHabitTiny(e.target.value)}
           />
-          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
             So small you can do it on your worst day. It still counts.
           </p>
         </Field>
         <Field label="Time of day (optional)">
           <TextInput type="time" value={newHabitAt} onChange={(e) => setNewHabitAt(e.target.value)} />
-          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
             Leave it empty and the app learns when you usually do it.
           </p>
         </Field>
@@ -601,8 +607,8 @@ export function Health() {
         </Field>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Keystone habit</p>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>The one habit that makes all others easier.</p>
+            <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Keystone habit</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>The one habit that makes all others easier.</p>
           </div>
           <Toggle checked={newHabitKeystone} onChange={setNewHabitKeystone} label="Keystone habit" />
         </div>

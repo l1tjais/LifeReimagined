@@ -179,7 +179,7 @@ export function YourPlaces() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <div>
           <p style={{ fontSize: 15, fontWeight: 500 }}>Your places</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
             {places.length === 0
               ? 'Where you’ve been, and where you want to go next.'
               : [`${beenCount} been`, wantCount ? `${wantCount} to try` : null, newThisYear ? `${newThisYear} new in ${year}` : null].filter(Boolean).join(' · ')}
@@ -472,7 +472,7 @@ function PlaceDetail({ place, home, onCheckIn, onRemove, onSpot, onPickOnMap, on
             {want ? 'On your want-to-try list' : `${place.visits} visit${place.visits === 1 ? '' : 's'}`}
             {fromHome && ` · ${fromHome} from home`}
           </p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
             {want
               ? place.addedOn ? `Added ${agoText(place.addedOn)}` : ''
               : [place.firstVisit ? `First ${prettyDate(place.firstVisit)}` : null, place.lastVisit ? `last ${agoText(place.lastVisit)}` : null].filter(Boolean).join(', ')}

@@ -2,7 +2,8 @@
 // go to bed, how long the morning lasts, and a later wake-up for weekends.
 import type { ReactNode } from 'react';
 import { useStore } from '../../lib/store';
-import { Card, Segmented, Toggle } from '../../ui/bits';
+import { Button, Card, Segmented, Toggle } from '../../ui/bits';
+import { hasScreenSaverClock, openScreenSaverSettings } from '../../lib/calm';
 import { Field, TextInput } from '../../ui/Sheet';
 import { parseHHMM } from '../../lib/date';
 import type { AppData, QuietSettings } from '../../types';
@@ -23,7 +24,7 @@ function Row({ title, desc, children }: { title: string; desc: string; children:
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
       <div>
-        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{title}</p>
+        <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>{title}</p>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>{desc}</p>
       </div>
       {children}
@@ -101,6 +102,29 @@ export function QuietSettingsCard() {
                 : 'These are starting times. Change them to fit you.'}
             </p>
           )}
+        </>
+      )}
+
+      <Divider />
+      <Row
+        title="Bedside clock while charging"
+        desc="From bedtime until you wake, if the phone is charging and the app is open, it turns into a dim amber clock and the screen stays on. Works even with the phone-free times off."
+      >
+        <Toggle
+          checked={data.settings.bedsideClock !== false}
+          onChange={(v) => update((d) => { d.settings.bedsideClock = v; })}
+          label="Bedside clock while charging"
+        />
+      </Row>
+      {hasScreenSaverClock() && (
+        <>
+          <Divider />
+          <Row
+            title="Also as the screen saver"
+            desc="Android can show a calm clock whenever the phone charges, even with the app closed. Pick “LifeReimagined calm clock” in the screen saver settings. It turns dim amber at bedtime."
+          >
+            <Button variant="ghost" onClick={() => { void openScreenSaverSettings(); }}>Open</Button>
+          </Row>
         </>
       )}
     </Card>

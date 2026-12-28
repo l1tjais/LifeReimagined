@@ -365,7 +365,7 @@ export function MyDay({ onAddTask, onSmaller, onOpenSchool }: { onAddTask: () =>
 
       <aside className="lr-myday-side">
         <div className="lr-myday-summary">
-          <p style={{ fontSize: 12.5, color: 'var(--text-on-dark-secondary)', fontWeight: 500 }}>Today so far</p>
+          <p style={{ fontSize: 12, color: 'var(--text-on-dark-secondary)', fontWeight: 500 }}>Today so far</p>
           <p className="num" style={{ fontSize: 30, fontWeight: 680, letterSpacing: '-0.02em', marginTop: 2 }}>
             {doneCount}<span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-on-dark-secondary)' }}> of {countable.length} done</span>
           </p>
@@ -377,16 +377,16 @@ export function MyDay({ onAddTask, onSmaller, onOpenSchool }: { onAddTask: () =>
             />
           </div>
           {nextUp && (
-            <p style={{ fontSize: 12.5, color: 'var(--text-on-dark-secondary)', marginTop: 10 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-on-dark-secondary)', marginTop: 10 }}>
               Next: {nextUp.title}{nextUp.minute !== null ? ` at ${fmtMinute(nextUp.minute)}` : ''}
             </p>
           )}
         </div>
 
         <div className="card" style={{ padding: '16px 18px' }}>
-          <p style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 8 }}>Coming up</p>
+          <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Coming up</p>
           {upcoming.length === 0 ? (
-            <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Nothing scheduled after today.</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nothing scheduled after today.</p>
           ) : (
             upcoming.map((k) => (
               <div key={k.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, padding: '6px 0', borderTop: '1px solid var(--line)' }}>

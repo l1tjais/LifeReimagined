@@ -86,7 +86,7 @@ export function Tour() {
                   key={i}
                   animate={{ width: i === step ? 20 : 6, background: i <= step ? 'var(--accent)' : 'var(--surface-tint-strong)' }}
                   transition={springSnappy}
-                  style={{ height: 6, borderRadius: 99, display: 'block' }}
+                  style={{ height: 6, borderRadius: 'var(--r-pill)', display: 'block' }}
                 />
               ))}
             </div>
@@ -105,13 +105,13 @@ export function Tour() {
               style={{ textAlign: 'center' }}
             >
               <div style={{
-                width: 52, height: 52, borderRadius: 18, margin: '0 auto 16px',
+                width: 52, height: 52, borderRadius: 'var(--r-md)', margin: '0 auto 16px',
                 background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <Icon name={current.icon} size={24} style={{ color: 'var(--accent)' }} />
               </div>
-              <h2 style={{ fontSize: 19, fontWeight: 500, letterSpacing: '-0.02em' }}>{current.title}</h2>
-              <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 10, lineHeight: 1.6 }}>
+              <h2 style={{ fontSize: 20, fontWeight: 500, letterSpacing: '-0.02em' }}>{current.title}</h2>
+              <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 10, lineHeight: 1.6 }}>
                 {current.body}
               </p>
               <p style={{ fontSize: 12, color: 'var(--sand)', marginTop: 12, lineHeight: 1.5 }}>

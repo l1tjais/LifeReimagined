@@ -24,7 +24,7 @@ export function WeekPromptCard({ onOpen }: { onOpen: () => void }) {
     >
       <span>
         <span className="lr-hero-label">{new Date().getDay() === 0 ? 'Sunday' : 'New week'}</span>
-        <span style={{ display: 'block', fontSize: 17, fontWeight: 650, color: '#fff', marginTop: 4 }}>Plan the week in five minutes</span>
+        <span style={{ display: 'block', fontSize: 17, fontWeight: 600, color: '#fff', marginTop: 4 }}>Plan the week in five minutes</span>
         <span style={{ display: 'block', fontSize: 13, color: 'var(--text-on-dark-secondary)', marginTop: 2 }}>See what's on, give waiting things a day, pick one thing for you.</span>
       </span>
       <Icon name="ChevronRight" size={20} style={{ color: '#fff', flexShrink: 0 }} />
@@ -135,7 +135,7 @@ export function WeekPlanSheet({ open, onClose }: { open: boolean; onClose: () =>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '38vh', overflowY: 'auto' }}>
             {waiting.map((t) => (
               <div key={t.id}>
-                <p style={{ fontSize: 14, fontWeight: 550, marginBottom: 6 }}>{t.title}</p>
+                <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>{t.title}</p>
                 <DayChips value={t.date} onPick={(d) => give(t.id, d)} />
               </div>
             ))}

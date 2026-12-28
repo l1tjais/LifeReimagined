@@ -10,6 +10,7 @@ import { uid } from '../../lib/format';
 import { Button, Card, Chip, Icon } from '../../ui/bits';
 import { StaggerItem, springSnappy, springBouncy } from '../../ui/motion';
 import { Field, Sheet, TextArea } from '../../ui/Sheet';
+import { ScrubLine, scrubDay, scrubDim, useScrub } from '../../ui/Scrub';
 
 // Energy is a 1–5 self-report, so the scale needs words, not just numbers:
 // a bare "3" means nothing without an anchor. Each level gets a label and a
@@ -81,7 +82,7 @@ export function EnergySheet({ open, onClose }: { open: boolean; onClose: () => v
               }}
             >
               <span style={{
-                width: 30, height: 30, borderRadius: 10, flexShrink: 0,
+                width: 30, height: 30, borderRadius: 'var(--r-sm)', flexShrink: 0,
                 background: active ? l.color : 'var(--surface-tint-strong)',
                 color: active ? '#fff' : 'var(--text-muted)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -89,7 +90,7 @@ export function EnergySheet({ open, onClose }: { open: boolean; onClose: () => v
               }} className="num">{l.level}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: 14, fontWeight: 500, color: active ? l.color : 'var(--text)' }}>{l.label}</p>
-                <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{l.hint}</p>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{l.hint}</p>
               </span>
               {active && (
                 <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={springBouncy} style={{ display: 'flex' }}>
@@ -144,6 +145,8 @@ export function EnergyCard() {
     ? prior.reduce((s, p) => s + (p.level ?? 0), 0) / prior.length
     : null;
   const delta = avg !== null && priorAvg !== null ? avg - priorAvg : null;
+  const scrub = useScrub({ count: series.length });
+  const picked = scrub.active !== null ? series[scrub.active] : null;
 
   return (
     <>
@@ -168,7 +171,7 @@ export function EnergyCard() {
               </Chip>
             )}
             {delta !== null && Math.abs(delta) >= 0.15 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11.5, color: delta > 0 ? 'var(--good)' : 'var(--bad)' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 12, color: delta > 0 ? 'var(--good)' : 'var(--bad)' }}>
                 <Icon name={delta > 0 ? 'TrendingUp' : 'TrendingDown'} size={13} />
                 {delta > 0 ? '+' : ''}{delta.toFixed(1)} vs last week
               </span>
@@ -177,13 +180,13 @@ export function EnergyCard() {
         </div>
 
         {/* 7-day columns */}
-        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', marginTop: 18, flex: 1, minHeight: 76 }}>
+        <div {...scrub.bind} style={{ ...scrub.bind.style, display: 'flex', gap: 6, alignItems: 'flex-end', marginTop: 18, flex: 1, minHeight: 76 }} aria-label="Energy this week. Slide along to read each day.">
           {series.map((p, i) => {
             const isToday = p.date === todayISO();
             const meta = p.level !== null ? levelMeta(p.level) : null;
             const h = p.level !== null ? (p.level / 5) * 100 : 0;
             return (
-              <div key={p.date} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+              <div key={p.date} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, ...scrubDim(scrub.active, i) }}>
                 <div
                   title={p.level !== null
                     ? `${weekdayShort(p.date)}: ${p.level} — ${meta?.label}`
@@ -215,7 +218,7 @@ export function EnergyCard() {
                 }}>
                   {p.level !== null ? p.level : '·'}
                 </span>
-                <span style={{ fontSize: 9.5, color: isToday ? 'var(--accent)' : 'var(--text-muted)', fontWeight: isToday ? 500 : 400 }}>
+                <span style={{ fontSize: 10, color: isToday ? 'var(--accent)' : 'var(--text-muted)', fontWeight: isToday ? 500 : 400 }}>
                   {weekdayShort(p.date)[0]}
                 </span>
               </div>
@@ -224,11 +227,13 @@ export function EnergyCard() {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, gap: 10 }}>
-          <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-            {logged.length === 0
+          <ScrubLine
+            style={{ fontSize: 12, flex: 1, minWidth: 0 }}
+            text={picked ? `${scrubDay(picked.date)}: ${picked.level !== null ? `${picked.level}, ${levelMeta(picked.level).label.toLowerCase()}` : 'not logged'}` : null}
+            idle={logged.length === 0
               ? 'Log once a day to see the shape of your weeks.'
               : `${logged.length} of 7 days logged`}
-          </p>
+          />
           <Button variant="ghost" onClick={() => setOpen(true)}>
             <Icon name="Plus" size={14} /> Log energy
           </Button>

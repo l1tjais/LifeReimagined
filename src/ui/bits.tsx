@@ -1,8 +1,11 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from 'framer-motion';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { springControl, springPress } from './motion';
-import { hapticTick, hapticToggle } from '../lib/native';
+import { hapticTap, hapticTick, hapticToggle } from '../lib/native';
+import { CUES } from '../lib/sound';
+import { cheer, forgetCelebrated, markCelebrated, notCelebrated, whenInView } from '../lib/celebrate';
+import { RingBurst } from './RingBurst';
 import {
   IconWalk, IconGlassFilled, IconMoonStars, IconStretching, IconBook, IconActivity,
   IconHeart, IconWallet, IconChefHat, IconCalendarCheck, IconScale, IconSettings,
@@ -14,6 +17,8 @@ import {
   IconChevronDown, IconChevronUp, IconTrees, IconMessageCircle, IconDeviceGamepad2, IconShoe, IconNotes, IconBed, IconMapPin, IconLeaf, IconUser,
   IconGripVertical, IconMinus, IconLayoutGrid,
   IconCamera, IconPhone, IconMoodSmile, IconSchool, IconStairsUp, IconSeedling,
+  IconUmbrella, IconTrophy,
+  IconBarcode, IconDice5, IconBike,
 } from '@tabler/icons-react';
 
 export const iconMap = {
@@ -81,6 +86,11 @@ export const iconMap = {
   School: IconSchool,
   Stairs: IconStairsUp,
   Seedling: IconSeedling,
+  Umbrella: IconUmbrella,
+  Trophy: IconTrophy,
+  Barcode: IconBarcode,
+  Dice: IconDice5,
+  Bike: IconBike,
 } as const;
 
 export type IconName = keyof typeof iconMap;
@@ -97,26 +107,47 @@ export const colorSoftVar = (key: string): string =>
   ({ accent: 'var(--accent-soft)', sand: 'var(--sand-soft)', good: 'var(--good-soft)', warn: 'var(--warn-soft)', bad: 'var(--bad-soft)' }[key] ?? 'var(--accent-soft)');
 
 // ---------- Progress ring ----------
+// Pass `celebrate` (the ring's name, like 'habits' or 'outside') to have it burst and chime when it closes.
+// The same name is shared with Today's rings, so each one celebrates once a day, wherever you see it close.
 export function Ring({
-  value, size = 64, stroke = 7, color = 'var(--accent)', trackColor = 'var(--surface-tint-strong)', children,
+  value, size = 64, stroke = 7, color = 'var(--accent)', trackColor = 'var(--surface-tint-strong)', children, celebrate,
 }: {
-  value: number; size?: number; stroke?: number; color?: string; trackColor?: string; children?: ReactNode;
+  value: number; size?: number; stroke?: number; color?: string; trackColor?: string; children?: ReactNode; celebrate?: string;
 }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(1, value));
+  const closed = v >= 1;
+  const reduced = Boolean(useReducedMotionConfig());
+  const [burst, setBurst] = useState(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!celebrate) return;
+    if (!closed) { forgetCelebrated(celebrate); return; }
+    if (!notCelebrated(celebrate)) return;
+    return whenInView(() => boxRef.current, reduced ? 150 : RING_FILL_MS, () => {
+      if (!markCelebrated(celebrate)) return;
+      if (!reduced) setBurst((n) => n + 1);
+      cheer(false);
+    });
+  }, [celebrate, closed, reduced]);
+  const [, b2, b3] = CUES.ring;
   return (
-    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-      <svg width={size} height={size} style={{ display: 'block', transform: 'rotate(-90deg)' }}>
+    <div ref={boxRef} style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} style={{ display: 'block', transform: 'rotate(-90deg)', overflow: 'visible' }}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={trackColor} strokeWidth={stroke} />
         <motion.circle
           cx={size / 2} cy={size / 2} r={r} fill="none"
           stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c}
+          style={{ transformOrigin: `${size / 2}px ${size / 2}px` }}
           initial={{ strokeDashoffset: c }}
-          animate={{ strokeDashoffset: c * (1 - v) }}
-          transition={{ type: 'spring', stiffness: 70, damping: 20 }}
+          animate={burst ? { strokeDashoffset: c * (1 - v), scale: [1, 1.07, 1, 1.045, 1] } : { strokeDashoffset: c * (1 - v) }}
+          transition={celebrate
+            ? { strokeDashoffset: { duration: RING_FILL_MS / 1000, ease: [0.3, 0.9, 0.35, 1] }, scale: { duration: 0.5, ease: 'easeOut', times: [0, 0.1, b2 / 0.5, b3 / 0.5, 1] } }
+            : { type: 'spring', stiffness: 70, damping: 20 }}
         />
+        {burst > 0 && <RingBurst key={burst} cx={size / 2} radius={r} stroke={stroke} colors={[color, '#ffffff', color]} />}
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {children}
@@ -124,6 +155,7 @@ export function Ring({
     </div>
   );
 }
+const RING_FILL_MS = 700;
 
 // ---------- Sparkline ----------
 export function Sparkline({
@@ -260,7 +292,7 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
   return (
     <div style={{ textAlign: 'center', padding: '36px 20px' }}>
       <div style={{
-        width: 52, height: 52, borderRadius: 18, background: 'var(--accent-soft)',
+        width: 52, height: 52, borderRadius: 'var(--r-md)', background: 'var(--accent-soft)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px',
       }}>
         <Icon name={icon} size={24} style={{ color: 'var(--accent)' }} />
@@ -287,7 +319,7 @@ export function Button({
   const base: CSSProperties = {
     position: 'relative', overflow: 'hidden', isolation: 'isolate',
     display: 'inline-flex', alignItems: 'center', gap: 7, borderRadius: 'var(--r-pill)',
-    padding: '9px 18px', fontSize: 13.5, fontWeight: 500,
+    padding: '9px 18px', fontSize: 14, fontWeight: 500,
     opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer',
     transition: 'box-shadow var(--dur-base) var(--ease), background var(--dur-base), filter 120ms ease-out',
   };
@@ -360,7 +392,8 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
         initial={false}
         // Different keyframes for on and off, so the pop plays only when the switch changes.
         animate={{ x: checked ? 18 : 0, scale: checked ? [1, 1.12, 1] : [1, 1.1, 1] }}
-        transition={{ x: springPress, scale: { duration: 0.28, ease: 'easeOut' } }}
+        // The pop peaks on the second note of the switch sound.
+        transition={{ x: springPress, scale: { duration: 0.28, ease: 'easeOut', times: [0, CUES.on[1] / 0.28, 1] } }}
         style={{
           position: 'absolute', top: 2, left: 2,
           width: 20, height: 20, borderRadius: 'var(--r-pill)',
@@ -382,8 +415,26 @@ export function Chip({ children, tone = 'neutral' }: { children: ReactNode; tone
     accent: { background: 'var(--accent-soft)', color: 'var(--accent)' },
   };
   return (
-    <span style={{ ...tones[tone], fontSize: 11.5, fontWeight: 500, padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
+    <span style={{ ...tones[tone], fontSize: 12, fontWeight: 500, padding: '3px 9px', borderRadius: 'var(--r-pill)', whiteSpace: 'nowrap', flexShrink: 0 }}>
       {children}
     </span>
+  );
+}
+
+// ---------- Header button ----------
+// The square icon buttons at the top of a screen (Plans, Rough day, Edit, Settings). One size and look everywhere.
+export function HeaderButton({ icon, label, onClick, pressed }: { icon: IconName; label: string; onClick: () => void; pressed?: boolean }) {
+  return (
+    <motion.button
+      type="button"
+      onClick={() => { hapticTap(); onClick(); }}
+      whileTap={{ scale: 0.92 }}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      className="press lr-header-btn"
+    >
+      <Icon name={icon} size={18} />
+    </motion.button>
   );
 }

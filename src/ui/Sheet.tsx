@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { easeSilk, springGentle, springSoft } from './motion';
@@ -23,7 +24,8 @@ export function Sheet({
     return () => window.removeEventListener('keydown', h);
   }, [open, onClose]);
 
-  return (
+  // Drawn at the top of the page, so a sheet always covers the bottom bar, wherever it is opened from.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -69,7 +71,7 @@ export function Sheet({
               style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 6px', cursor: 'grab', touchAction: 'none' }}
               title="Drag down to close"
             >
-              <div style={{ width: 42, height: 4, borderRadius: 99, background: 'var(--line-strong)' }} />
+              <div style={{ width: 42, height: 4, borderRadius: 'var(--r-pill)', background: 'var(--line-strong)' }} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0 16px' }}>
               <h2 style={{ fontSize: 17, fontWeight: 500 }}>{title}</h2>
@@ -95,7 +97,8 @@ export function Sheet({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 

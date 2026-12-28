@@ -103,7 +103,7 @@ function TodayCard({ onOpenBreak }: { onOpenBreak: () => void }) {
     <div className="lr-hero lr-school-hero">
       <div style={{ flex: 1, minWidth: 0 }}>
         <span className="lr-hero-label">{DAY_NAMES[now.getDay()]}</span>
-        <p style={{ fontSize: 19, fontWeight: 650, color: '#fff', marginTop: 4 }}>{title}</p>
+        <p style={{ fontSize: 20, fontWeight: 600, color: '#fff', marginTop: 4 }}>{title}</p>
         <p style={{ fontSize: 13, color: 'var(--text-on-dark-secondary)', marginTop: 2 }}>{line}</p>
       </div>
       <div className="lr-school-hero-actions">
@@ -256,8 +256,8 @@ export function School() {
       {empty ? (
         <div className="card lr-school-empty">
           <span className="lr-school-empty-icon"><Icon name="School" size={26} /></span>
-          <p style={{ fontSize: 17, fontWeight: 650 }}>Your school week</p>
-          <p style={{ fontSize: 13.5, color: 'var(--text-muted)', maxWidth: 360 }}>
+          <p style={{ fontSize: 17, fontWeight: 600 }}>Your school week</p>
+          <p style={{ fontSize: 14, color: 'var(--text-muted)', maxWidth: 360 }}>
             Add your classes once and they repeat every week. They show up in My day and on Today, and free time is worked out around them.
           </p>
           <Button onClick={() => newDraft(days.includes(todayDay) ? todayDay : 1)}>
@@ -422,7 +422,7 @@ export function School() {
       </Sheet>
 
       <Sheet open={breakOpen} onClose={() => setBreakOpen(false)} title="Holiday or break">
-        <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 14 }}>
+        <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 14 }}>
           Your timetable stays saved. Classes just stop showing in My day and on Today until the break is over.
         </p>
         <Field label="Last day off">

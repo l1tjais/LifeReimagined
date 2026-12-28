@@ -4,6 +4,7 @@ import { Shell, useIsDesktop } from './app/Shell';
 import type { TabId } from './app/Shell';
 import { useAppData } from './lib/storeFile';
 import { StoreContext, useStore } from './lib/store';
+import { needsNote, noteOpened } from './lib/dropReview';
 import { UIContext } from './lib/ui';
 import { ToastHost, useToast } from './ui/Toast';
 import { TooltipProvider } from './ui/Tooltip';
@@ -25,12 +26,13 @@ import { EnoughScreen, daySealedToday } from './features/home/EnoughScreen';
 import { PauseFlow } from './features/pause/PauseFlow';
 import { usePause } from './features/pause/usePause';
 import { QuietClockHost, useQuietTime } from './features/quiet/QuietClock';
+import { useAppIconSync } from './features/calm/AppIcon';
 import { useAutomations } from './features/automations/Automations';
 import { useNotifications } from './lib/notifications';
 import { isPhotoRef, savePhoto, toPhotoRef } from './lib/photoStore';
 import { ingestTransferData } from './lib/sync';
 import { savePreSyncSnapshot } from './lib/syncBackup';
-import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/native';
+import { isAndroidNative, setVibrationEnabled, syncSystemBars, useAndroidBackButton } from './lib/native';
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
 import { runWeeklyBackupIfDue } from './lib/weeklyBackup';
 import { daypart } from './lib/date';
@@ -38,6 +40,12 @@ import { usePlaceAuto } from './lib/place';
 import { installTapSounds, setSoundsEnabled } from './lib/sound';
 import { useScreenTimeAuto } from './lib/screenTimeAuto';
 import { usePhoneHealthAuto } from './lib/phoneHealth';
+import { useBankNotesAuto } from './lib/bankNotes';
+import { money } from './lib/format';
+import { usePeopleTimeAuto } from './lib/peopleTime';
+import { requestPeople } from './lib/deeplink';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { Capacitor } from '@capacitor/core';
 import { addOn } from './lib/features';
 import type { AreaId } from './lib/features';
 import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, isEveningNow, migratePalette } from './lib/palettes';
@@ -211,6 +219,8 @@ export default function App() {
   const soundsOn = data.settings.sounds !== false;
   useEffect(() => { setSoundsEnabled(soundsOn); }, [soundsOn]);
   useEffect(() => installTapSounds(), []);
+  const vibrationOn = data.settings.vibration !== false;
+  useEffect(() => { setVibrationEnabled(vibrationOn); }, [vibrationOn]);
 
   return (
     <StoreContext.Provider value={store}>
@@ -240,6 +250,11 @@ function Main() {
   const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['home']);
   // Screens stay mounted when you switch tabs; this tells them when you've left.
   useEffect(() => { window.dispatchEvent(new CustomEvent('lr:tab', { detail: tab })); }, [tab]);
+  // Notes which screens you open (one save per screen per day), for the monthly "what to drop".
+  useEffect(() => {
+    if (needsNote(dataRef.current, tab)) update((d) => { noteOpened(d, tab); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const isDesktop = useIsDesktop();
@@ -268,6 +283,23 @@ function Main() {
   useScreenTimeAuto(data, update);
   // Steps, sleep and workouts filled in from the phone (Android, once Health Connect is connected).
   usePhoneHealthAuto(data, update);
+  // Payments from bank notifications (Android, off until switched on in Money).
+  useBankNotesAuto(data, update, (added) => {
+    const total = added.reduce((sum, t) => sum - t.amountCents, 0);
+    toast(added.length === 1
+      ? `Added ${money(total, data.profile.currency)} · ${added[0].title} from ${added[0].fromApp ?? 'your bank'}`
+      : `Added ${added.length} payments from your bank · ${money(total, data.profile.currency)}`);
+  });
+  // Calls and texts with your people, counted as people time (Android, only once you switch it on).
+  usePeopleTimeAuto(data, update);
+  // Tapping the gentle "someone you miss" reminder opens Life › People.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const handle = LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
+      if ((e.notification.extra as { open?: string } | undefined)?.open === 'people') { setTab('life'); requestPeople(); }
+    });
+    return () => { void handle.then((h) => h.remove()); };
+  }, []);
   // The pause before games and apps you picked (Android only).
   const goHome = useCallback(() => setTab('home'), []);
   const pause = usePause(data, goHome);
@@ -279,6 +311,8 @@ function Main() {
 
   // Phone-free mornings and bedtimes: the app is only a clock then.
   const quiet = useQuietTime(data);
+  // The home screen icon follows the season or your chapter, if you picked that (Android).
+  useAppIconSync(data);
   const openSettings = useCallback(() => setTab('settings'), []);
 
   // Android hardware Back button post-onboarding: close overlays or return to Today.

@@ -2,10 +2,26 @@
 // Every sound is made right here with the Web Audio API (no sound files), so they are ours to use.
 // They are quiet on purpose: short, warm and low, like a soft wooden tap or a small bell.
 
-export type SoundKind = 'tap' | 'tick' | 'on' | 'off' | 'open' | 'success';
+export type SoundKind = 'tap' | 'tick' | 'on' | 'off' | 'open' | 'success' | 'ring' | 'win';
 
 // When several things ask for a sound on the same press, the most meaningful one wins.
-const PRIORITY: Record<SoundKind, number> = { tick: 0, tap: 1, open: 2, off: 3, on: 3, success: 4 };
+const PRIORITY: Record<SoundKind, number> = { tick: 0, tap: 1, open: 2, off: 3, on: 3, success: 4, ring: 5, win: 6 };
+
+/**
+ * When each note of a sound starts, in seconds from the moment it plays.
+ * Vibrations (native.ts) and animations (ring bursts, the "done" pulse, switches) read these,
+ * so what you see, hear and feel land on the same beat.
+ */
+export const CUES: Record<SoundKind, readonly number[]> = {
+  tap: [0],
+  tick: [0],
+  on: [0, 0.055],
+  off: [0, 0.055],
+  open: [0],
+  success: [0, 0.07, 0.14],
+  ring: [0, 0.09, 0.18],
+  win: [0, 0.08, 0.16, 0.24, 0.38],
+};
 
 let enabled = true;
 let ctx: AudioContext | null = null;
@@ -108,11 +124,34 @@ function render(kind: SoundKind): void {
     case 'open': // a small lift, for menus and sheets
       note(a, 440, 0, 0.12, 0.07, { glideTo: 660 });
       break;
-    case 'success': // a short, warm chime (C, E, G, rising) with a soft bell overtone
-      note(a, 523.25, 0, 0.32, 0.1, { overtone: 0.18 });
-      note(a, 659.25, 0.07, 0.34, 0.09, { overtone: 0.16 });
-      note(a, 783.99, 0.14, 0.55, 0.09, { overtone: 0.2 });
+    case 'success': { // a short, warm chime (C, E, G, rising) with a soft bell overtone
+      const [a1, a2, a3] = CUES.success;
+      note(a, 523.25, a1, 0.32, 0.1, { overtone: 0.18 });
+      note(a, 659.25, a2, 0.34, 0.09, { overtone: 0.16 });
+      note(a, 783.99, a3, 0.55, 0.09, { overtone: 0.2 });
       break;
+    }
+    case 'ring': { // a ring closed: a bright little bell run (G, C, E) over a soft low C
+      const [b1, b2, b3] = CUES.ring;
+      note(a, 261.63, b1, 0.7, 0.06);
+      note(a, 783.99, b1, 0.4, 0.08, { overtone: 0.22 });
+      note(a, 1046.5, b2, 0.45, 0.075, { overtone: 0.2 });
+      note(a, 1318.5, b3, 0.85, 0.07, { overtone: 0.24 });
+      break;
+    }
+    case 'win': { // every ring closed: a rising run that opens into a held chord
+      const [c1, c2, c3, c4, c5] = CUES.win;
+      note(a, 523.25, c1, 0.3, 0.08, { overtone: 0.15 });
+      note(a, 659.25, c2, 0.3, 0.08, { overtone: 0.15 });
+      note(a, 783.99, c3, 0.3, 0.08, { overtone: 0.15 });
+      note(a, 1046.5, c4, 0.35, 0.075, { overtone: 0.18 });
+      note(a, 261.63, c5, 1.3, 0.06);
+      note(a, 523.25, c5, 1.2, 0.055, { overtone: 0.12 });
+      note(a, 659.25, c5, 1.15, 0.05);
+      note(a, 783.99, c5, 1.1, 0.05);
+      note(a, 1318.5, c5 + 0.02, 1.0, 0.045, { overtone: 0.2 });
+      break;
+    }
   }
 }
 
@@ -141,6 +180,14 @@ export function playSound(kind: SoundKind): void {
   if (flushTimer === null) flushTimer = window.setTimeout(flush, 0);
 }
 
+let lastPress: { el: HTMLElement; at: number } | null = null;
+
+/** The button pressed a moment ago (within `withinMs`), so a "done" can pulse right where you tapped. */
+export function recentlyPressed(withinMs = 700): HTMLElement | null {
+  if (!lastPress || performance.now() - lastPress.at > withinMs || !lastPress.el.isConnected) return null;
+  return lastPress.el;
+}
+
 const PRESSABLE = 'button, [role="button"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], a[href], .press, label';
 
 /**
@@ -154,6 +201,7 @@ export function installTapSounds(): () => void {
     const el = (e.target as Element | null)?.closest?.(PRESSABLE) as HTMLElement | null;
     if (!el) return;
     if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return;
+    lastPress = { el, at: performance.now() };
     if (el.closest('[data-silent]')) return;
     playSound('tap');
   };

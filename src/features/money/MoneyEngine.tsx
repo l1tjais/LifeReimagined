@@ -8,7 +8,7 @@ import { money, uid } from '../../lib/format';
 import { Button, Card, Chip, Icon, Ring } from '../../ui/bits';
 import { springSnappy, springSoft } from '../../ui/motion';
 import { Field, NumberInput, Sheet, TextInput } from '../../ui/Sheet';
-import type { Transaction } from '../../types';
+import type { AppData, Transaction } from '../../types';
 
 // ==================== Velocity meter ====================
 // Are you on pace for the month? If not, what daily fix gets you back?
@@ -48,18 +48,18 @@ export function VelocityCard() {
         <div style={{ flex: 1 }}>
           {onPace ? (
             <>
-              <p style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+              <p style={{ fontSize: 14, lineHeight: 1.5 }}>
                 Spending is <strong style={{ fontWeight: 500, color: 'var(--good)' }}>{money(delta, data.profile.currency)}</strong> under where it should be today.
               </p>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Keep doing exactly what you're doing.</p>
             </>
           ) : (
             <>
-              <p style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+              <p style={{ fontSize: 14, lineHeight: 1.5 }}>
                 You're <strong style={{ fontWeight: 500, color: 'var(--warn)' }}>{money(Math.abs(delta), data.profile.currency)}</strong> over where your budget should be by today.
               </p>
               {daysLeft > 0 && (
-                <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
                   The calm fix: spend <strong style={{ fontWeight: 500 }}>{money(fixPerDay, data.profile.currency)}</strong> less per day for {daysLeft} day{daysLeft === 1 ? '' : 's'} and you land even.
                 </p>
               )}
@@ -81,7 +81,7 @@ export function LifeValueHint({ amountCents }: { amountCents: number }) {
   if (hours < 0.25) return null;
   const label = hours < 1 ? `${Math.round(hours * 60)} min of your time` : `${hours.toFixed(1)} h of your time`;
   return (
-    <span style={{ fontSize: 11.5, color: 'var(--sand)' }} title="Using your hourly value from Settings">
+    <span style={{ fontSize: 12, color: 'var(--sand)' }} title="Using your hourly value from Settings">
       ≈ {label}
     </span>
   );
@@ -101,14 +101,14 @@ export function LifeValueSettingsRow() {
 
   return (
     <>
-      <button onClick={() => { setVal(String((data.settings.hourlyValueCents || 0) / 100)); setOpen(true); }} className="press" style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
+      <button onClick={() => { setVal(String((data.settings.hourlyValueCents || 0) / 100)); setOpen(true); }} className="press" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>
         Hourly value: {data.settings.hourlyValueCents ? money(data.settings.hourlyValueCents, cur) : 'not set'} ✎
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="What is an hour of your time worth?">
         <Field label={`Hourly value (${cur})`}>
           <NumberInput value={val} onChange={(e) => setVal(e.target.value)} autoFocus />
         </Field>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
           Expenses will quietly show what they cost in your time — not to guilt you, just to make the trade visible.
         </p>
         <Button onClick={save} style={{ width: '100%', justifyContent: 'center' }}>Save</Button>
@@ -121,44 +121,56 @@ export function LifeValueSettingsRow() {
 // Groups similar recurring expenses; flags them for the monthly purge audit.
 const normTitle = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ');
 
+/**
+ * Payments that repeat: marked monthly or weekly, or the same title in two
+ * different months. Ones you said you cancelled stay off unless paid again since.
+ * (Also used by the monthly money check-in.)
+ */
+export function findSubscriptions(data: AppData): { key: string; title: string; cents: number; lastDate: string; months: Set<string>; recurring: boolean }[] {
+  const groups = new Map<string, {
+    key: string; title: string; cents: number; lastDate: string; months: Set<string>; recurring: boolean; min: number; max: number;
+  }>();
+  for (const x of data.transactions) {
+    if (x.amountCents >= 0) continue;
+    const key = normTitle(x.title);
+    if (!key) continue;
+    const g = groups.get(key);
+    if (g) {
+      g.recurring = g.recurring || !!x.recurring;
+      g.months.add(x.date.slice(0, 7));
+      g.min = Math.min(g.min, Math.abs(x.amountCents));
+      g.max = Math.max(g.max, Math.abs(x.amountCents));
+      // Price and label come from the most recent transaction, not array order.
+      if (x.date >= g.lastDate) {
+        g.lastDate = x.date;
+        g.cents = Math.abs(x.amountCents);
+        g.title = x.title;
+      }
+    } else {
+      groups.set(key, {
+        key, title: x.title, cents: Math.abs(x.amountCents), lastDate: x.date,
+        months: new Set([x.date.slice(0, 7)]), recurring: !!x.recurring,
+        min: Math.abs(x.amountCents), max: Math.abs(x.amountCents),
+      });
+    }
+  }
+  // A subscription is flagged as recurring, or the same exact title shows up
+  // in two different months for about the same price. (Two coffees in one day are not
+  // a subscription, and neither is the supermarket you go to every month.)
+  const cancelled = new Map((data.settings.cancelledSubs ?? []).map((c) => [c.key, c.on]));
+  return [...groups.values()]
+    .filter((g) => g.recurring || (g.months.size >= 2 && g.max <= g.min * 1.15))
+    // Hidden once you say you cancelled it, unless it gets paid again after that.
+    .filter((g) => { const on = cancelled.get(g.key); return on === undefined || g.lastDate > on; })
+    .sort((a, b) => b.cents - a.cents)
+    .map(({ min: _min, max: _max, ...g }) => g);
+}
+
 export function SubscriptionRadar() {
   const { data, update } = useStore();
   const toast = useToast();
 
-  const subs = useMemo(() => {
-    const groups = new Map<string, {
-      key: string; title: string; cents: number; lastDate: string; months: Set<string>; recurring: boolean;
-    }>();
-    for (const x of data.transactions) {
-      if (x.amountCents >= 0) continue;
-      const key = normTitle(x.title);
-      if (!key) continue;
-      const g = groups.get(key);
-      if (g) {
-        g.recurring = g.recurring || !!x.recurring;
-        g.months.add(x.date.slice(0, 7));
-        // Price and label come from the most recent transaction, not array order.
-        if (x.date >= g.lastDate) {
-          g.lastDate = x.date;
-          g.cents = Math.abs(x.amountCents);
-          g.title = x.title;
-        }
-      } else {
-        groups.set(key, {
-          key, title: x.title, cents: Math.abs(x.amountCents), lastDate: x.date,
-          months: new Set([x.date.slice(0, 7)]), recurring: !!x.recurring,
-        });
-      }
-    }
-    // A subscription is flagged as recurring, or the same exact title shows up
-    // in two different months. (Two coffees in one day are not a subscription.)
-    const cancelled = new Map((data.settings.cancelledSubs ?? []).map((c) => [c.key, c.on]));
-    return [...groups.values()]
-      .filter((g) => g.recurring || g.months.size >= 2)
-      // Hidden once you say you cancelled it, unless it gets paid again after that.
-      .filter((g) => { const on = cancelled.get(g.key); return on === undefined || g.lastDate > on; })
-      .sort((a, b) => b.cents - a.cents);
-  }, [data.transactions, data.settings.cancelledSubs]);
+  const subs = useMemo(() => findSubscriptions(data), [data.transactions, data.settings.cancelledSubs]);
 
   const total = subs.reduce((s, g) => s + g.cents, 0);
   const hourly = data.settings.hourlyValueCents;
@@ -188,12 +200,12 @@ export function SubscriptionRadar() {
       ) : (
         subs.map((g) => (
           <div key={g.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-            <span style={{ width: 30, height: 30, borderRadius: 10, background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <span style={{ width: 30, height: 30, borderRadius: 'var(--r-sm)', background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Icon name="Clock" size={14} style={{ color: 'var(--text-secondary)' }} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 13.5, fontWeight: 500 }}>{g.title}</p>
-              <p className="num" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              <p style={{ fontSize: 14, fontWeight: 500 }}>{g.title}</p>
+              <p className="num" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 {money(g.cents, data.profile.currency)}/month
                 {hourly > 0 && <> · ≈ {(g.cents / hourly).toFixed(1)} h of your life</>}
               </p>
@@ -273,7 +285,7 @@ export function BinsCard() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 5 }}>
                 <span style={{ fontSize: 13, fontWeight: 500 }}>{b.name}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="num" style={{ fontSize: 11.5, color: done ? 'var(--good)' : 'var(--text-muted)' }}>
+                  <span className="num" style={{ fontSize: 12, color: done ? 'var(--good)' : 'var(--text-muted)' }}>
                     {money(b.savedCents, cur)} / {money(b.targetCents, cur)}
                   </span>
                   <button
@@ -287,12 +299,12 @@ export function BinsCard() {
                   </button>
                 </div>
               </div>
-              <div style={{ height: 7, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+              <div style={{ height: 7, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${frac * 100}%` }}
                   transition={springSnappy}
-                  style={{ height: '100%', borderRadius: 99, background: done ? 'var(--good)' : 'var(--sand)' }}
+                  style={{ height: '100%', borderRadius: 'var(--r-pill)', background: done ? 'var(--good)' : 'var(--sand)' }}
                 />
               </div>
               {!done && (
@@ -365,7 +377,7 @@ export function SnowballCard() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <p style={{ fontSize: 15, fontWeight: 500 }}>Debt snowball</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>No debts tracked. May it stay that way.</p>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>No debts tracked. May it stay that way.</p>
           </div>
           <Button variant="ghost" onClick={() => setOpen(true)}><Icon name="Plus" size={14} /> Add</Button>
         </div>
@@ -457,7 +469,7 @@ export function ExperienceRatioCard() {
   return (
     <Card style={{ padding: 20 }}>
       <p style={{ fontSize: 15, fontWeight: 500, marginBottom: 12 }}>Stuff vs. experiences</p>
-      <div style={{ display: 'flex', height: 14, borderRadius: 99, overflow: 'hidden', marginBottom: 10, background: 'var(--surface-tint)' }}>
+      <div style={{ display: 'flex', height: 14, borderRadius: 'var(--r-pill)', overflow: 'hidden', marginBottom: 10, background: 'var(--surface-tint)' }}>
         {total > 0 && (
           <>
             <motion.div
@@ -488,7 +500,7 @@ export function ExperienceRatioCard() {
         </span>
         <span style={{ color: 'var(--text-secondary)' }}>{money(experience, cur)} · Experiences</span>
       </div>
-      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
         {untagged > 0
           ? `${money(untagged, cur)} untagged included in total spending.`
           : "Experiences are the ones you'll remember. Stuff gathers dust."}
@@ -515,7 +527,7 @@ export function NoSpendCard() {
         )}
       </div>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
-        {s.countLast7} of the last 7 days had zero spending. Free days — parks, libraries, cooking at home — are where life gets richer.
+        {s.countLast7} of the last 7 days had zero spending{s.markedThisMonth > 0 ? `, and you marked ${s.markedThisMonth} no-spend day${s.markedThisMonth === 1 ? '' : 's'} this month` : ''}. Free days — parks, libraries, cooking at home — are where life gets richer.
       </p>
       <div style={{ display: 'flex', gap: 6 }}>
         {s.daysLast7.map((d) => {
@@ -525,20 +537,20 @@ export function NoSpendCard() {
             <div
               key={d.date}
               style={{ flex: 1, textAlign: 'center' }}
-              title={`${d.date}: ${clean ? 'No spend' : money(d.spentCents, data.profile.currency)}`}
+              title={`${d.date}: ${d.marked ? 'No-spend day (marked)' : clean ? 'Nothing spent' : money(d.spentCents, data.profile.currency)}`}
             >
               <div
                 style={{
                   height: 30, borderRadius: 9,
-                  background: clean ? 'var(--good-soft)' : 'var(--surface-tint)',
+                  background: d.marked ? 'var(--good)' : clean ? 'var(--good-soft)' : 'var(--surface-tint)',
                   border: isToday ? '1.5px solid var(--accent)' : '1px solid transparent',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: clean ? 'var(--good)' : 'var(--text-muted)', fontSize: 12,
+                  color: d.marked ? 'var(--accent-contrast)' : clean ? 'var(--good)' : 'var(--text-muted)', fontSize: 12,
                 }}
               >
                 {clean ? <Icon name="Check" size={13} /> : '·'}
               </div>
-              <p style={{ fontSize: 9.5, color: isToday ? 'var(--accent)' : 'var(--text-muted)', marginTop: 4 }}>
+              <p style={{ fontSize: 10, color: isToday ? 'var(--accent)' : 'var(--text-muted)', marginTop: 4 }}>
                 {weekdayShort(d.date)[0]}
               </p>
             </div>
@@ -578,7 +590,7 @@ export function QuickCashRow() {
           transition={springSoft}
           onClick={() => quick(p)}
           className="card press"
-          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 12.5, fontWeight: 500, cursor: 'pointer' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
         >
           <Icon name="Wallet" size={14} style={{ color: 'var(--sand)' }} />
           {p.title}

@@ -13,8 +13,20 @@ import { useIsCompact } from '../../lib/native';
 import type { Recipe, ShoppingItem } from '../../types';
 import { ChooseWhatShows } from '../../ui/Fold';
 import { useUI } from '../../lib/ui';
+import { featureOn } from '../../lib/features';
+import { Kitchen } from './Kitchen';
+import { MEALS_VIEW_KEY, addToKitchen, isStarter, matchRecipe, mealForHour } from './kitchenLogic';
 
-type View = 'plan' | 'recipes' | 'shopping';
+type View = 'plan' | 'kitchen' | 'recipes' | 'shopping';
+
+function takeOpenView(): View {
+  try {
+    const v = sessionStorage.getItem(MEALS_VIEW_KEY);
+    sessionStorage.removeItem(MEALS_VIEW_KEY);
+    if (v === 'kitchen' || v === 'recipes' || v === 'shopping') return v;
+  } catch { /* ignore */ }
+  return 'plan';
+}
 
 const AISLE_ORDER = ['Produce', 'Protein', 'Dairy', 'Bakery & Grains', 'Pantry & Other'] as const;
 type Aisle = (typeof AISLE_ORDER)[number];
@@ -39,7 +51,8 @@ function aisleFor(name: string): Aisle {
 export function Meals() {
   const { data, update } = useStore();
   const toast = useToast();
-  const [view, setView] = useState<View>('plan');
+  const [view, setView] = useState<View>(takeOpenView);
+  const kitchenOn = featureOn(data, 'meals.kitchen');
   const { navigate } = useUI();
   const compact = useIsCompact();
   const [recipeOpen, setRecipeOpen] = useState<Recipe | null>(null);
@@ -209,8 +222,40 @@ export function Meals() {
   const toggleShopping = (id: string) => {
     update((d) => {
       const item = d.shopping.find((s) => s.id === id);
-      if (item) item.checked = !item.checked;
+      if (!item) return;
+      item.checked = !item.checked;
+      // Bought it: it's in the kitchen now.
+      if (item.checked && kitchenOn) d.kitchen.push(...addToKitchen(d.kitchen, [item.name], todayISO(), uid));
     });
+  };
+
+  // "Cook it today": put it in today's meal for this time of day. A starter recipe is saved first.
+  const cookToday = (r: Recipe) => {
+    const slot = mealForHour(new Date().getHours());
+    const today = todayISO();
+    const saved = data.recipes.some((x) => x.id === r.id);
+    const recipeId = saved ? r.id : uid();
+    const before = data.mealPlan.find((m) => m.date === today && m.slot === slot);
+    update((d) => {
+      if (!saved) d.recipes.push({ ...structuredClone(r), id: recipeId });
+      d.mealPlan = d.mealPlan.filter((m) => !(m.date === today && m.slot === slot));
+      d.mealPlan.push({ id: uid(), date: today, slot, recipeId });
+    });
+    setRecipeOpen(null);
+    toast(`${r.name} is today's ${slot}`, () => {
+      update((d) => {
+        d.mealPlan = d.mealPlan.filter((m) => !(m.date === today && m.slot === slot));
+        if (before) d.mealPlan.push(before);
+        if (!saved) d.recipes = d.recipes.filter((x) => x.id !== recipeId);
+      });
+    });
+  };
+
+  const saveStarter = (r: Recipe) => {
+    const id = uid();
+    update((d) => { d.recipes.push({ ...structuredClone(r), id }); });
+    setRecipeOpen({ ...r, id });
+    toast('Saved to your recipes');
   };
 
   const removeShopping = (id: string) => {
@@ -349,7 +394,8 @@ export function Meals() {
               value={view}
               onChange={setView}
               options={[
-                { value: 'plan', label: 'Week plan' },
+                { value: 'plan', label: compact && kitchenOn ? 'Week' : 'Week plan' },
+                ...(kitchenOn ? [{ value: 'kitchen' as const, label: 'Kitchen' }] : []),
                 { value: 'recipes', label: 'Recipes' },
                 { value: 'shopping', label: `Shopping (${shoppingLeft})` },
               ]}
@@ -405,7 +451,7 @@ export function Meals() {
                         background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12, minHeight: 150,
                         border: day === todayISO() ? '1.5px solid var(--accent)' : '1px solid transparent',
                       }}>
-                        <p style={{ fontSize: 11.5, fontWeight: 500, color: day === todayISO() ? 'var(--accent)' : 'var(--text-secondary)', marginBottom: 8 }}>
+                        <p style={{ fontSize: 12, fontWeight: 500, color: day === todayISO() ? 'var(--accent)' : 'var(--text-secondary)', marginBottom: 8 }}>
                           {di === 0 ? 'Today' : weekdayShort(day)}
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -420,13 +466,13 @@ export function Meals() {
                                 onClick={() => setAssignOpen({ date: day, slot })}
                                 className="press"
                                 style={{
-                                  textAlign: 'left', borderRadius: 10, padding: '7px 9px', width: '100%',
+                                  textAlign: 'left', borderRadius: 'var(--r-sm)', padding: '7px 9px', width: '100%',
                                   background: r ? 'var(--surface-glass-strong)' : 'transparent',
                                   border: r ? '1px solid var(--line)' : '1px dashed var(--line-strong)',
                                 }}
                               >
                                 <p style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>{slot}</p>
-                                <p style={{ fontSize: 11.5, fontWeight: 500, color: r ? 'var(--text)' : 'var(--text-muted)', lineHeight: 1.3 }}>
+                                <p style={{ fontSize: 12, fontWeight: 500, color: r ? 'var(--text)' : 'var(--text-muted)', lineHeight: 1.3 }}>
                                   {r ? r.name : '+ add'}
                                 </p>
                               </motion.button>
@@ -442,6 +488,12 @@ export function Meals() {
             </motion.div>
           )}
 
+          {view === 'kitchen' && kitchenOn && (
+            <motion.div key="kitchen" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}>
+              <Kitchen onOpen={(r) => { setEditingRecipeId(null); setRecipeOpen(r); }} />
+            </motion.div>
+          )}
+
           {view === 'recipes' && (
             <motion.div key="recipes" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}
               style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -453,7 +505,7 @@ export function Meals() {
                     value={pantryQuery}
                     onChange={(e) => setPantryQuery(e.target.value)}
                     placeholder="Cook with what you have (e.g. chicken, oats, spinach)…"
-                    style={{ flex: 1, minWidth: 180, border: 'none', outline: 'none', background: 'transparent', fontSize: 13.5 }}
+                    style={{ flex: 1, minWidth: 180, border: 'none', outline: 'none', background: 'transparent', fontSize: 14 }}
                   />
                   {pantryQuery && (
                     <button type="button" onClick={() => setPantryQuery('')} className="icon-btn" aria-label="Clear pantry filter">
@@ -481,7 +533,7 @@ export function Meals() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <span style={{
-                          width: 38, height: 38, borderRadius: 13, background: 'var(--sand-soft)',
+                          width: 38, height: 38, borderRadius: 'var(--r-sm)', background: 'var(--sand-soft)',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
                           <Icon name="ChefHat" size={18} style={{ color: 'var(--sand)' }} />
@@ -496,24 +548,24 @@ export function Meals() {
                           {surprisedId === r.id && <Icon name="Sparkles" size={16} style={{ color: 'var(--accent)' }} />}
                         </div>
                       </div>
-                      <p style={{ fontSize: 14.5, fontWeight: 500, marginTop: 12 }}>{r.name}</p>
+                      <p style={{ fontSize: 14, fontWeight: 500, marginTop: 12 }}>{r.name}</p>
                       <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
                         <span style={{ textTransform: 'capitalize' }}>{r.kind}</span> · {r.minutes} min · {r.kcal} kcal{r.protein ? ` · ${r.protein}g P` : ''}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
                         {r.ingredients.slice(0, 3).map((ing) => (
-                          <span key={ing} style={{ fontSize: 10.5, background: 'var(--surface-tint)', padding: '3px 8px', borderRadius: 'var(--r-pill)', color: 'var(--text-secondary)' }}>
+                          <span key={ing} style={{ fontSize: 11, background: 'var(--surface-tint)', padding: '3px 8px', borderRadius: 'var(--r-pill)', color: 'var(--text-secondary)' }}>
                             {ingredientName(ing)}
                           </span>
                         ))}
-                        {r.ingredients.length > 3 && <span style={{ fontSize: 10.5, color: 'var(--text-muted)', alignSelf: 'center' }}>+{r.ingredients.length - 3}</span>}
+                        {r.ingredients.length > 3 && <span style={{ fontSize: 11, color: 'var(--text-muted)', alignSelf: 'center' }}>+{r.ingredients.length - 3}</span>}
                       </div>
                       {pantryTokens.length > 0 && matched > 0 && missing.length > 0 && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); addMissingToShopping(r, missing); }}
                           className="press"
-                          style={{ marginTop: 10, fontSize: 11.5, color: 'var(--accent)', fontWeight: 500, textAlign: 'left' }}
+                          style={{ marginTop: 10, fontSize: 12, color: 'var(--accent)', fontWeight: 500, textAlign: 'left' }}
                         >
                           + {missing.length} missing to shopping list
                         </button>
@@ -547,13 +599,13 @@ export function Meals() {
                       type="button"
                       onClick={() => setGroupByAisle((v) => !v)}
                       className="press"
-                      style={{ fontSize: 11.5, color: 'var(--text-secondary)', background: 'var(--surface-tint)', padding: '3px 9px', borderRadius: 'var(--r-pill)' }}
+                      style={{ fontSize: 12, color: 'var(--text-secondary)', background: 'var(--surface-tint)', padding: '3px 9px', borderRadius: 'var(--r-pill)' }}
                     >
                       {groupByAisle ? 'By aisle' : 'Flat list'}
                     </button>
                   </div>
                   {data.shopping.some((s) => s.checked) && (
-                    <button onClick={clearChecked} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>Clear done</button>
+                    <button onClick={clearChecked} style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>Clear done</button>
                   )}
                 </div>
 
@@ -645,15 +697,31 @@ export function Meals() {
             </Button>
           </>
         )}
-        {recipeOpen?.id && (
+        {recipeOpen?.id && (() => {
+          const savedRecipe = data.recipes.some((x) => x.id === recipeOpen.id);
+          const fit = kitchenOn && data.kitchen.length > 0 ? matchRecipe(recipeOpen, data.kitchen, savedRecipe) : null;
+          return (
           <>
             <Chip tone="accent">
               {recipeOpen.kind} · {recipeOpen.minutes} min · {recipeOpen.kcal} kcal{recipeOpen.protein ? ` · ${recipeOpen.protein} g protein` : ''}
             </Chip>
+            {!savedRecipe && isStarter(recipeOpen) && <span style={{ marginLeft: 6 }}><Chip>Starter recipe</Chip></span>}
+            {fit && (
+              <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 'var(--r-md)', background: fit.missing.length ? 'var(--surface-tint)' : 'var(--good-soft)' }}>
+                <p style={{ fontSize: 13, fontWeight: 500, color: fit.missing.length ? 'var(--text)' : 'var(--good)' }}>
+                  {fit.missing.length === 0 ? 'You have everything for this' : `You have ${fit.have.length} of ${fit.have.length + fit.missing.length}. Missing: ${fit.missing.join(', ').toLowerCase()}`}
+                </p>
+                {fit.missing.length > 0 && (
+                  <button type="button" onClick={() => addMissingToShopping(recipeOpen, fit.missing)} style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500, marginTop: 4 }}>
+                    + Add {fit.missing.length === 1 ? 'it' : 'them'} to the shopping list
+                  </button>
+                )}
+              </div>
+            )}
             <p className="eyebrow" style={{ margin: '16px 0 8px' }}>Ingredients</p>
             {recipeOpen.ingredients.map((ing) => (
               <p key={ing} style={{ fontSize: 14, padding: '5px 0', display: 'flex', gap: 9, alignItems: 'center' }}>
-                <span style={{ width: 5, height: 5, borderRadius: 99, background: 'var(--sand)', flexShrink: 0 }} />{ing}
+                <span style={{ width: 5, height: 5, borderRadius: 'var(--r-pill)', background: 'var(--sand)', flexShrink: 0 }} />{ing}
               </p>
             ))}
             <p className="eyebrow" style={{ margin: '16px 0 8px' }}>Steps</p>
@@ -662,7 +730,14 @@ export function Meals() {
                 <span className="num" style={{ color: 'var(--sand)', fontWeight: 500 }}>{i + 1}</span>{st}
               </p>
             ))}
+            {!savedRecipe ? (
             <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
+              <Button onClick={() => cookToday(recipeOpen)}><Icon name="ChefHat" size={15} /> Cook it today</Button>
+              <Button variant="ghost" onClick={() => saveStarter(recipeOpen)}><Icon name="Plus" size={15} /> Save to my recipes</Button>
+            </div>
+            ) : (
+            <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
+              {fit && <Button onClick={() => cookToday(recipeOpen)}><Icon name="ChefHat" size={15} /> Cook it today</Button>}
               <Button variant="ghost" onClick={() => openEditRecipe(recipeOpen)}>
                 <Icon name="Pencil" size={14} /> Edit
               </Button>
@@ -673,8 +748,10 @@ export function Meals() {
                 <Icon name="Trash" size={15} /> Delete
               </Button>
             </div>
+            )}
           </>
-        )}
+          );
+        })()}
       </Sheet>
 
       {/* Assign meal sheet */}
@@ -735,12 +812,12 @@ export function Meals() {
             className="press"
             style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 10px', borderRadius: 'var(--r-sm)' }}
           >
-            <span style={{ width: 32, height: 32, borderRadius: 11, background: 'var(--sand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <span style={{ width: 32, height: 32, borderRadius: 'var(--r-sm)', background: 'var(--sand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Icon name="ChefHat" size={15} style={{ color: 'var(--sand)' }} />
             </span>
             <span style={{ flex: 1 }}>
               <p style={{ fontSize: 14, fontWeight: 500 }}>{r.name}</p>
-              <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.minutes} min · {r.kcal} kcal</p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.minutes} min · {r.kcal} kcal</p>
             </span>
             <Icon name="ChevronRight" size={15} style={{ color: 'var(--text-muted)' }} />
           </motion.button>

@@ -6,6 +6,7 @@ import { prettyDate, isoOf } from '../../lib/date';
 import { deletePhoto, getPhotos, isPhotoRef, photoKeyFromRef, savePhoto, toPhotoRef } from '../../lib/photoStore';
 import { Card, Chip, Icon } from '../../ui/bits';
 import { springSnappy } from '../../ui/motion';
+import { useScrub } from '../../ui/Scrub';
 
 /**
  * Weight journey v2: an interactive line chart with hover crosshair, a range
@@ -15,11 +16,9 @@ export function WeightChart() {
   const { data, update } = useStore();
   const toast = useToast();
   const [range, setRange] = useState<'30' | '90' | 'all'>('90');
-  const [hover, setHover] = useState<number | null>(null);
   const [photoFor, setPhotoFor] = useState<string | null>(null);
   const [photoMap, setPhotoMap] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
 
   // Resolve IndexedDB photo references to displayable data URLs.
   useEffect(() => {
@@ -75,13 +74,9 @@ export function WeightChart() {
 
   const goalY = data.profile.goalWeightKg ? yOf(data.profile.goalWeightKg) : null;
 
-  const onMove = (e: React.PointerEvent) => {
-    const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect || !series.length) return;
-    const px = ((e.clientX - rect.left) / rect.width) * W;
-    const idx = Math.round(((px - PADL) / (W - PADL - PADR)) * (series.length - 1));
-    setHover(Math.max(0, Math.min(series.length - 1, idx)));
-  };
+  // Slide a finger (or the mouse) along the line to read each weigh-in.
+  const scrub = useScrub({ count: series.length, points: true, inset: [PADL / W, PADR / W] });
+  const hover = scrub.active;
 
   const hovered = hover !== null ? series[hover] : null;
   const withPhotos = data.weighIns.filter((w) => w.photo).sort((a, b) => a.date.localeCompare(b.date));
@@ -176,10 +171,10 @@ export function WeightChart() {
           {(['30', '90', 'all'] as const).map((r) => (
             <button
               key={r}
-              onClick={() => { setRange(r); setHover(null); }}
+              onClick={() => { setRange(r); scrub.clear(); }}
               className="press"
               style={{
-                fontSize: 11.5, fontWeight: 500, padding: '4px 10px', borderRadius: 'var(--r-pill)',
+                fontSize: 12, fontWeight: 500, padding: '4px 10px', borderRadius: 'var(--r-pill)',
                 background: range === r ? 'var(--accent)' : 'var(--surface-tint)',
                 color: range === r ? 'var(--accent-contrast)' : 'var(--text-secondary)',
               }}
@@ -197,11 +192,10 @@ export function WeightChart() {
       ) : (
         <div style={{ marginTop: 16, position: 'relative' }}>
           <svg
-            ref={svgRef}
+            {...scrub.bind}
             viewBox={`0 0 ${W} ${H}`}
-            style={{ width: '100%', display: 'block', touchAction: 'none' }}
-            onPointerMove={onMove}
-            onPointerLeave={() => setHover(null)}
+            style={{ ...scrub.bind.style, width: '100%', display: 'block' }}
+            aria-label="Your weight over time. Slide along to read each weigh-in."
           >
             {/* goal line */}
             {goalY !== null && goalY > 0 && goalY < H && (
@@ -276,14 +270,14 @@ export function WeightChart() {
       {/* progress photo strip */}
       <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <p style={{ fontSize: 13.5, fontWeight: 500 }}>Progress photos</p>
-          <button onClick={attachPhoto} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
+          <p style={{ fontSize: 14, fontWeight: 500 }}>Progress photos</p>
+          <button onClick={attachPhoto} style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>
             Attach photo
           </button>
           <input ref={fileRef} type="file" accept="image/*" onChange={onPhoto} style={{ display: 'none' }} />
         </div>
         {withPhotos.length === 0 ? (
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
             Same pose, same light, every few weeks. Photos show what the scale can't.
           </p>
         ) : (
@@ -301,9 +295,9 @@ export function WeightChart() {
                   style={{ flexShrink: 0, textAlign: 'center', position: 'relative' }}
                 >
                   {src ? (
-                    <img src={src} alt={`Progress ${prettyDate(w.date)}`} style={{ width: 74, height: 96, objectFit: 'cover', borderRadius: 12, border: '1px solid var(--line)', display: 'block' }} />
+                    <img src={src} alt={`Progress ${prettyDate(w.date)}`} style={{ width: 74, height: 96, objectFit: 'cover', borderRadius: 'var(--r-sm)', border: '1px solid var(--line)', display: 'block' }} />
                   ) : (
-                    <div style={{ width: 74, height: 96, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-tint)' }} />
+                    <div style={{ width: 74, height: 96, borderRadius: 'var(--r-sm)', border: '1px solid var(--line)', background: 'var(--surface-tint)' }} />
                   )}
                   <button
                     type="button"

@@ -464,7 +464,7 @@ function Out({ data, onBack, onPlace, onWalk, onPerson, onLonely }: {
         <div className="lrp-card">
           {people.map((p) => (
             <div key={p.id} className="lrp-item">
-              <span className="lrp-ic lrp-step" style={{ width: 36, height: 36, borderRadius: 18, fontWeight: 700 }}>{p.name.slice(0, 1).toUpperCase()}</span>
+              <span className="lrp-ic lrp-step" style={{ width: 36, height: 36, borderRadius: 'var(--r-md)', fontWeight: 600 }}>{p.name.slice(0, 1).toUpperCase()}</span>
               <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 600, fontSize: 15 }}>{p.name}</span><span className="lrp-small">{p.line}</span></span>
               <Btn kind="ghost" small onClick={() => { onLonely(); onPerson(p.id, p.name); }}>I said hi</Btn>
             </div>
@@ -535,7 +535,7 @@ function TimeUp({ data, pkg, feed, onStop, onMore, onKeepGoing }: { data: AppDat
       {next && (
         <div className="lrp-tile lrp-item" style={{ padding: 16 }}>
           <span className="lrp-ic" style={{ background: 'rgba(246,177,61,.18)', color: '#f6b13d' }}><Icon name={(next.icon as IconName) in ICON_FALLBACK ? (next.icon as IconName) : 'Sun'} size={20} /></span>
-          <span><span style={{ display: 'block', fontWeight: 600, fontSize: 15.5 }}>{next.title} · {fmtMinute(next.minute!)}</span>{next.sub && <span className="lrp-small" style={{ color: 'var(--text-on-dark-secondary)' }}>{next.sub}</span>}</span>
+          <span><span style={{ display: 'block', fontWeight: 600, fontSize: 15 }}>{next.title} · {fmtMinute(next.minute!)}</span>{next.sub && <span className="lrp-small" style={{ color: 'var(--text-on-dark-secondary)' }}>{next.sub}</span>}</span>
         </div>
       )}
       <Btn kind="dark" wide onClick={onStop}>Stop here</Btn>

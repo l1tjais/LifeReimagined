@@ -1,13 +1,14 @@
 // "One focus" Today layout: a big "Do this now" tile with nested activity
 // rings, a Later-today list, ring tiles, this month's spending and tonight's
 // dinner. Data comes from the store; nothing here keeps its own records.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useStore } from '../../lib/store';
 import { money } from '../../lib/format';
-import { lastNDays, parseHHMM, todayISO } from '../../lib/date';
+import { isPastSunset, lastNDays, parseHHMM, todayISO } from '../../lib/date';
+import { AllDone } from './TodaySky';
 import { buildDay, fmtMinute, isSleepHabit, solarToday } from '../../lib/dayplan';
 import type { DayItem } from '../../lib/dayplan';
 import { monthlySafeSummary, txThisMonth, upcomingBills } from '../../lib/selectors';
@@ -15,69 +16,120 @@ import { Icon, colorVar } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { springControl, springSoft } from '../../ui/motion';
 import { hapticTap } from '../../lib/native';
+import { CUES } from '../../lib/sound';
+import { cheer, forgetCelebrated, markCelebrated, notCelebrated, whenInView } from '../../lib/celebrate';
+import { RingBurst } from '../../ui/RingBurst';
 import { requestPlansView } from '../../lib/ui';
 import { useToast } from '../../ui/Toast';
 import { placeSettings, resumeAutoPlace, setPlaceManually } from '../../lib/place';
 import type { ContextMode } from '../../types';
 import type { TabId } from '../../app/Shell';
 import { featureOn, suggestionOn } from '../../lib/features';
+import { MEALS_VIEW_KEY, readyNow } from '../meals/kitchenLogic';
 import { energyForecast, experimentDay, hoursLine, bestHours, inBestHours, isHardTask, thenAndNow, tileNudge, triggerNow, whatHelped } from '../about/learnMore';
 import { chapterBoost, chapterName, currentChapter, endedChapter, openChapter, stepForToday } from '../chapters/chapterLogic';
+import { TO_CLEAR, chapterNumber, goalStates, isCleared, nextNumber, starText } from '../chapters/chapterGoals';
 import { freeStretch, goalBoosts, hardMoment, inBestTime, inLowPart, learn, liftFor, likedPlace, nextQuestion, slipDay, slippingHabits, spendDay } from '../about/learn';
 
 // ---------- Rings ----------
-export interface RingSpec { value: number; color: string; key: string }
+/** celebrate: false for rings that start full or aren't a goal (money left, energy), so they never burst. */
+export interface RingSpec { value: number; color: string; key: string; celebrate?: boolean }
+
+// How long a ring takes to fill. The burst and its bell play the moment the fill lands.
+const FILL_S = 0.7;
 
 export function NestedRings({ rings, size, stroke, gap = 4, track }: {
   rings: RingSpec[]; size: number; stroke: number; gap?: number; track?: string;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = Boolean(useReducedMotion());
+  const [big, setBig] = useState(0);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const goals = rings.filter((r) => r.celebrate !== false);
+  const winKey = `win:${goals.map((r) => r.key).sort().join('+')}`;
+  const allClosed = goals.length >= 2 && goals.every((r) => r.value >= 1);
+  const latest = useRef({ allClosed, winKey });
+  latest.current = { allClosed, winKey };
+  // Every goal ring closed: one big win a day, with its own sound and a bigger burst.
+  // It waits for the last ring to finish filling, and for you to be looking.
+  const lastDelay = 0.1 + Math.max(0, rings.length - 1) * 0.08;
+  useEffect(() => {
+    if (!allClosed || !notCelebrated(winKey)) return;
+    return whenInView(() => svgRef.current, (reduced ? 0.15 : lastDelay + FILL_S) * 1000 + 30, () => {
+      if (!markCelebrated(winKey)) return;
+      cheer(true);
+      if (!reduced) setBig((n) => n + 1);
+    });
+  }, [allClosed, winKey, lastDelay, reduced]);
+  // One ring closed: its bell, unless the big win is about to play instead.
+  const onClosed = useCallback(() => {
+    const l = latest.current;
+    if (l.allClosed && notCelebrated(l.winKey)) return;
+    cheer(false);
+  }, []);
+  const cx = size / 2;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block', transform: 'rotate(-90deg)', flexShrink: 0, overflow: 'visible' }} aria-hidden>
+    <svg ref={svgRef} width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block', transform: 'rotate(-90deg)', flexShrink: 0, overflow: 'visible' }} aria-hidden>
       {rings.map((r, i) => {
         const radius = size / 2 - stroke / 2 - i * (stroke + gap);
         if (radius <= stroke / 2) return null;
-        return <RingArc key={r.key} spec={r} size={size} radius={radius} stroke={stroke} track={track} delay={0.1 + i * 0.08} reduced={Boolean(reduced)} />;
+        return <RingArc key={r.key} spec={r} size={size} radius={radius} stroke={stroke} track={track} delay={0.1 + i * 0.08} reduced={reduced} onClosed={onClosed} />;
       })}
+      {big > 0 && <RingBurst key={big} cx={cx} radius={size / 2 - stroke / 2} stroke={stroke} colors={[...goals.map((r) => r.color), '#ffffff']} big />}
     </svg>
   );
 }
 
-// One ring. It fills with a soft spring and, the moment it closes, gives a short glow and pop.
-function RingArc({ spec, size, radius, stroke, track, delay, reduced }: {
-  spec: RingSpec; size: number; radius: number; stroke: number; track?: string; delay: number; reduced: boolean;
+// One ring. It fills smoothly and, the moment it closes, pops and throws a few sparks in time with a bell.
+// A ring closed somewhere else (on Health, or by the phone's step count) still gets its moment the next time you see it.
+function RingArc({ spec, size, radius, stroke, track, delay, reduced, onClosed }: {
+  spec: RingSpec; size: number; radius: number; stroke: number; track?: string; delay: number; reduced: boolean; onClosed: () => void;
 }) {
   const c = 2 * Math.PI * radius;
   const v = Math.max(0, Math.min(1, spec.value));
   const closed = v >= 1;
-  const prevClosed = useRef(closed);
+  const goal = spec.celebrate !== false;
   const [burst, setBurst] = useState(0);
+  const gRef = useRef<SVGGElement>(null);
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
   useEffect(() => {
-    if (closed && !prevClosed.current && !reduced) setBurst((n) => n + 1);
-    prevClosed.current = closed;
-  }, [closed, reduced]);
+    if (!goal) return;
+    if (!closed) { forgetCelebrated(spec.key); return; }
+    if (!notCelebrated(spec.key)) return;
+    return whenInView(() => gRef.current, (reduced ? 0.15 : delay + FILL_S) * 1000, () => {
+      if (!markCelebrated(spec.key)) return;
+      if (!reduced) setBurst((n) => n + 1);
+      closedRef.current();
+    });
+  }, [closed, goal, spec.key, delay, reduced]);
   const cx = size / 2;
+  const [, b2, b3] = CUES.ring;
   return (
-    <g>
+    <g ref={gRef}>
       <circle cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke} style={{ stroke: track ?? spec.color, opacity: track ? 1 : 0.18 }} />
       <motion.circle
         cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke} strokeLinecap="round"
         style={{ stroke: spec.color, opacity: v === 0 ? 0 : 1, transformOrigin: `${cx}px ${cx}px` }}
         strokeDasharray={c}
         initial={reduced ? false : { strokeDashoffset: c }}
-        animate={burst ? { strokeDashoffset: c * (1 - v), scale: [1, 1.06, 1] } : { strokeDashoffset: c * (1 - v) }}
-        transition={reduced ? { duration: 0 } : { strokeDashoffset: { type: 'spring', stiffness: 70, damping: 18, delay }, scale: { duration: 0.45, ease: 'easeOut' } }}
+        // The pop bounces on the bell's notes: up on the first, a small dip, up again on the last.
+        animate={burst ? { strokeDashoffset: c * (1 - v), scale: [1, 1.07, 1, 1.045, 1] } : { strokeDashoffset: c * (1 - v) }}
+        transition={reduced ? { duration: 0 } : {
+          strokeDashoffset: { duration: FILL_S, ease: [0.3, 0.9, 0.35, 1], delay },
+          scale: { duration: 0.5, ease: 'easeOut', times: [0, 0.1, b2 / 0.5, b3 / 0.5, 1] },
+        }}
       />
       {burst > 0 && (
         <motion.circle
-          key={burst}
+          key={`glow${burst}`}
           cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke}
           style={{ stroke: spec.color, transformOrigin: `${cx}px ${cx}px` }}
-          initial={{ opacity: 0.55, scale: 1 }}
-          animate={{ opacity: 0, scale: 1.18 }}
-          transition={{ duration: 0.7, ease: 'easeOut', delay: 0.25 }}
+          initial={{ opacity: 0, scale: 1 }}
+          animate={{ opacity: [0, 0.55, 0], scale: [1, 1.04, 1.2] }}
+          transition={{ duration: 0.75, ease: 'easeOut', delay: b3 }}
         />
       )}
+      {burst > 0 && <RingBurst key={burst} cx={cx} radius={radius} stroke={stroke} colors={[spec.color, '#ffffff', spec.color]} />}
     </g>
   );
 }
@@ -185,7 +237,7 @@ export function RingTile({ value, color, label, text, sub, onClick, badge }: {
       transition={springSoft}
       className="card lr-ringtile"
     >
-      <NestedRings rings={[{ key: 'r', value, color }]} size={58} stroke={8} />
+      <NestedRings rings={[{ key: 'r', value, color, celebrate: false }]} size={58} stroke={8} />
       <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
         <span className="lr-ringtile-label">{label}</span>
         <span className="lr-ringtile-value num">{text}</span>
@@ -197,9 +249,13 @@ export function RingTile({ value, color, label, text, sub, onClick, badge }: {
 }
 
 // ---------- Later today ----------
-export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab, style, limit = 3, skipTitle }: {
+const isCheckable = (i: DayItem) => i.kind === 'habit' || i.kind === 'task';
+
+export function LaterTodayCard({ onToggleHabit, onCompleteTask, onReopenTask, onOpenDay, onTab, style, limit = 3, skipTitle }: {
   onToggleHabit: (habitId: string) => void;
   onCompleteTask: (taskId: string, title: string) => void;
+  /** Untick a task that was finished today. */
+  onReopenTask?: (taskId: string, title: string) => void;
   onOpenDay: () => void;
   onTab: (t: TabId) => void;
   style?: CSSProperties;
@@ -213,23 +269,55 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
   const items = useMemo(() => buildDay(data, now), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const doneCount = items.filter((i) => i.done && i.kind !== 'golden' && i.kind !== 'school').length;
   const total = items.filter((i) => i.kind !== 'golden' && i.kind !== 'school').length;
-  const shown = nextUpItems(skipTitle ? items.filter((i) => i.done || i.title !== skipTitle) : items, nowMin, data.settings.contextMode, limit);
+  const open = nextUpItems(skipTitle ? items.filter((i) => i.done || i.title !== skipTitle) : items, nowMin, data.settings.contextMode, limit);
   const reduced = useReducedMotion();
-  // A ticked item fills its check and crosses out first, then slides away.
+  // What you tick here, newest last, so the one you just finished is the one that stays.
+  const [justDone, setJustDone] = useState<string[]>([]);
+  // A ticked item fills its check and crosses out first, then fades and sinks to the bottom.
   const [settling, setSettling] = useState<Set<string>>(() => new Set());
+
+  // Finished items don't vanish: the latest stays, faded, at the bottom; more fill any empty rows.
+  const t = todayISO();
+  const tickedAt = (i: DayItem): number => {
+    const k = justDone.lastIndexOf(i.id);
+    if (k >= 0) return 10_000 + k; // ticked here just now: newest of all
+    if (i.habitId) {
+      const last = data.checks.filter((c) => c.habitId === i.habitId && c.date === t).map((c) => parseHHMM(c.at) ?? 0);
+      return last.length ? Math.max(...last) : 0;
+    }
+    return 0;
+  };
+  const finished = items
+    .filter((i) => i.done && isCheckable(i))
+    .sort((a, b) => tickedAt(b) - tickedAt(a));
+  const openCheckable = items.filter((i) => isCheckable(i) && !i.done).length;
+  const allDone = openCheckable === 0 && finished.length > 0;
+  const fadedRoom = Math.max(1, limit - open.length);
+  const faded = allDone ? [] : finished.slice(0, fadedRoom);
+  const shown = allDone ? open.filter((i) => !isCheckable(i)).slice(0, 2) : [...open, ...faded];
+  const evening = nowMin >= 18 * 60 || isPastSunset(data.settings.sunsetTime, now);
+
   const tick = (i: DayItem) => {
     if (settling.has(i.id)) return;
+    if (i.done) {
+      // Tap a faded one to bring it back.
+      if (i.habitId) onToggleHabit(i.habitId); else if (i.taskId) onReopenTask?.(i.taskId, i.title);
+      setJustDone((xs) => xs.filter((x) => x !== i.id));
+      return;
+    }
     hapticTap();
     const commit = () => {
       if (i.habitId) onToggleHabit(i.habitId); else if (i.taskId) onCompleteTask(i.taskId, i.title);
+      setJustDone((xs) => [...xs.filter((x) => x !== i.id), i.id]);
       setSettling((s) => { const n = new Set(s); n.delete(i.id); return n; });
     };
     if (reduced) { commit(); return; }
     setSettling((s) => new Set(s).add(i.id));
-    window.setTimeout(commit, 520);
+    window.setTimeout(commit, 480);
   };
 
   const label = (i: DayItem) => {
+    if (i.done) return 'Done';
     if (i.minute === null) return 'Today';
     if (i.minute < nowMin && i.kind !== 'golden') return 'Now';
     if (i.minute < nowMin) return i.kind === 'golden' ? 'Now' : 'Earlier';
@@ -241,31 +329,39 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
     <div className="card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', ...style }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6, gap: 8 }}>
         <p style={{ fontSize: 14, fontWeight: 600 }}>
-          Next up <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 12.5, marginLeft: 4 }}>{doneCount} of {total} done</span>
+          Next up <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 12, marginLeft: 4 }}>{doneCount} of {total} done</span>
         </p>
         {featureOn(data, 'plans') && (
-          <button type="button" onClick={() => { hapticTap(); onOpenDay(); }} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600 }}>
+          <button type="button" onClick={() => { hapticTap(); onOpenDay(); }} style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600 }}>
             {featureOn(data, 'plans.myDay') ? 'See my day →' : 'See my list →'}
           </button>
         )}
       </div>
-      {shown.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '14px 0' }}>Everything for today is done. Enjoy the quiet.</p>
-      ) : (
+      {allDone && (
+        <AllDone
+          evening={evening}
+          compact={shown.length > 0}
+          action={!evening && featureOn(data, 'life') ? { label: 'Find something to do outside', onClick: () => { hapticTap(); onTab('life'); } } : undefined}
+        />
+      )}
+      {!allDone && shown.length === 0 ? (
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '14px 0' }}>Nothing planned for today. Enjoy the quiet.</p>
+      ) : shown.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <AnimatePresence initial={false}>
             {shown.map((i) => {
-              const checkable = i.kind === 'habit' || i.kind === 'task';
+              const checkable = isCheckable(i);
               const isSettling = settling.has(i.id);
+              const filled = isSettling || i.done;
               return (
                 <motion.div
                   key={i.id}
                   layout={!reduced}
                   initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduced ? { opacity: 0 } : { opacity: 0, x: 28, height: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.28, ease: 'easeIn' } }}
-                  transition={springSoft}
-                  className={`lr-later-row${isSettling ? ' is-settling' : ''}`}
+                  animate={{ opacity: i.done ? 0.5 : 1, y: 0 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.28, ease: 'easeIn' } }}
+                  transition={i.done ? { ...springSoft, opacity: { duration: 0.6, ease: 'easeOut' } } : springSoft}
+                  className={`lr-later-row${isSettling ? ' is-settling' : ''}${i.done ? ' is-done' : ''}`}
                   style={{ overflow: 'hidden' }}
                 >
                   <span className="lr-later-time">{label(i)}</span>
@@ -276,7 +372,7 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
                     onClick={() => { hapticTap(); if (i.kind === 'school') requestPlansView('school'); onTab(i.kind === 'meal' ? 'meals' : i.kind === 'golden' ? 'life' : i.kind === 'task' || i.kind === 'school' ? 'plans' : 'health'); }}
                   >
                     <span className="lr-later-title">{i.title}</span>
-                    {i.sub && <span className="lr-later-sub">{i.sub}</span>}
+                    {i.sub && !i.done && <span className="lr-later-sub">{i.sub}</span>}
                   </button>
                   {checkable ? (
                     <motion.button
@@ -284,10 +380,10 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
                       whileTap={{ scale: 0.8 }}
                       animate={isSettling ? { scale: [1, 1.25, 1] } : { scale: 1 }}
                       transition={{ duration: 0.35 }}
-                      aria-label={`Mark ${i.title} done`}
+                      aria-label={i.done ? `Mark ${i.title} not done` : `Mark ${i.title} done`}
                       onClick={() => tick(i)}
                       className="lr-later-check"
-                      style={{ borderColor: colorVar(i.color), background: isSettling ? colorVar(i.color) : undefined, color: isSettling ? '#fff' : undefined }}
+                      style={{ borderColor: colorVar(i.color), background: filled ? colorVar(i.color) : undefined, color: filled ? '#fff' : undefined }}
                     >
                       <Icon name="Check" size={12} />
                     </motion.button>
@@ -337,13 +433,13 @@ export function MonthSpendCard({ onTab }: { onTab: (t: TabId) => void }) {
               </PieChart>
             </ResponsiveContainer>
             <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-              <span className="num" style={{ fontSize: 15, fontWeight: 650 }}>{money(total, cur).replace(/[.,]\d{2}$/, '')}</span>
+              <span className="num" style={{ fontSize: 15, fontWeight: 600 }}>{money(total, cur).replace(/[.,]\d{2}$/, '')}</span>
               <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>spent</span>
             </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minWidth: 0, flex: 1 }}>
             {slices.map((s, i) => (
-              <div key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+              <div key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 3, background: SPEND_COLORS[i % SPEND_COLORS.length], flexShrink: 0 }} />
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{s.name}</span>
                 <span className="num" style={{ fontWeight: 600 }}>{money(s.value, cur)}</span>
@@ -363,30 +459,42 @@ export function TonightCard({ onTab }: { onTab: (t: TabId) => void }) {
   const entry = data.mealPlan.find((m) => m.date === t && m.slot === 'dinner');
   const r = entry ? data.recipes.find((x) => x.id === entry.recipeId) : undefined;
   const missing = r ? r.ingredients.filter((ing) => data.shopping.some((s) => !s.checked && ing.toLowerCase().includes(s.name.toLowerCase()))).length : 0;
+  // Nothing planned: something you can make with what's in the kitchen.
+  const ready = !r && featureOn(data, 'meals.kitchen') ? readyNow(data, 'dinner') : null;
 
   return (
-    <button type="button" className="card press" onClick={() => { hapticTap(); onTab('meals'); }} style={{ padding: '18px 20px', textAlign: 'left', display: 'flex', flexDirection: 'column', height: '100%', cursor: 'pointer', position: 'relative', overflow: 'hidden' }}>
+    <button type="button" className="card press" onClick={() => {
+      hapticTap();
+      if (ready) { try { sessionStorage.setItem(MEALS_VIEW_KEY, 'kitchen'); } catch { /* ignore */ } }
+      onTab('meals');
+    }} style={{ padding: '18px 20px', textAlign: 'left', display: 'flex', flexDirection: 'column', height: '100%', cursor: 'pointer', position: 'relative', overflow: 'hidden' }}>
       <div aria-hidden style={{ position: 'absolute', right: -30, bottom: -40, width: 150, height: 150, borderRadius: '50%', background: 'radial-gradient(circle, var(--sand-soft), transparent 70%)' }} />
       <p style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
         <Icon name="ChefHat" size={16} style={{ color: 'var(--sand)' }} /> Tonight
       </p>
       {r ? (
         <>
-          <p style={{ fontSize: 19, fontWeight: 650, letterSpacing: '-0.02em', marginTop: 12, lineHeight: 1.2 }}>{r.name}</p>
+          <p style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', marginTop: 12, lineHeight: 1.2 }}>{r.name}</p>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
             {[`${r.minutes} min`, `${r.kcal} kcal`, `${r.protein} g protein`].map((x) => (
-              <span key={x} style={{ fontSize: 11.5, fontWeight: 500, padding: '4px 9px', borderRadius: 99, background: 'var(--surface-tint)', color: 'var(--text-secondary)' }}>{x}</span>
+              <span key={x} style={{ fontSize: 12, fontWeight: 500, padding: '4px 9px', borderRadius: 'var(--r-pill)', background: 'var(--surface-tint)', color: 'var(--text-secondary)' }}>{x}</span>
             ))}
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 'auto', paddingTop: 12 }}>
             {missing > 0 ? `${missing} ingredient${missing === 1 ? '' : 's'} still on your shopping list` : `${r.ingredients.length} ingredients · tap for the recipe`}
           </p>
         </>
+      ) : ready ? (
+        <>
+          <p style={{ fontSize: 15, fontWeight: 600, marginTop: 12 }}>No dinner planned</p>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>You have what you need for {ready.recipe.name.toLowerCase()} ({ready.recipe.minutes} min).</p>
+          <span style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600, marginTop: 'auto', paddingTop: 12 }}>See what you can cook →</span>
+        </>
       ) : (
         <>
-          <p style={{ fontSize: 16, fontWeight: 600, marginTop: 12 }}>No dinner planned</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>Pick something now so future-you doesn't have to decide at 8pm.</p>
-          <span style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600, marginTop: 'auto', paddingTop: 12 }}>Plan dinner →</span>
+          <p style={{ fontSize: 15, fontWeight: 600, marginTop: 12 }}>No dinner planned</p>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>Pick something now so future-you doesn't have to decide at 8pm.</p>
+          <span style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600, marginTop: 'auto', paddingTop: 12 }}>Plan dinner →</span>
         </>
       )}
     </button>
@@ -430,6 +538,8 @@ export function pickFocus(opts: {
   say?: (msg: string) => void;
   /** Opens Life → Chapter; with lookBack, its look back too. */
   openChapter?: (lookBack: boolean) => void;
+  /** The "chapter cleared" moment was seen. */
+  markChapterSeen?: () => void;
   /** Ticks one of the open chapter's small steps for today. */
   doChapterStep?: (step: string) => void;
   extra?: Scored[];
@@ -754,19 +864,46 @@ export function pickFocus(opts: {
   const ended = endedChapter(data, t);
   if (ended && opts.openChapter) {
     const open = opts.openChapter;
+    const n = chapterNumber(data, ended);
+    const won = !!ended.clearedOn || goalStates(data, ended, t).filter((g) => g.done).length >= TO_CLEAR;
     out.push({
-      key: 'chapter-end', label: chapterName(ended), icon: 'Compass', score: now.getHours() >= 21 ? 70 : 120,
-      title: 'Your chapter has ended',
+      key: 'chapter-end', label: `Chapter ${n}`, icon: 'Compass', score: now.getHours() >= 21 ? 70 : 120,
+      title: won ? `Chapter ${n} is over. Chapter ${n + 1} is waiting.` : 'Your chapter has ended',
       body: `Three months of "${ended.title}". Take two minutes to look back at what changed.`,
       cta: 'Look back', onAction: () => open(true),
     });
   }
   if (chapter) {
+    const n = chapterNumber(data, chapter);
+    const goals = goalStates(data, chapter, t);
+    const stars = goals.filter((g) => g.done).length;
+    // The moment a chapter is cleared, Today says so first, once.
+    if (chapter.clearedOn && !chapter.clearSeen && opts.openChapter) {
+      const open = opts.openChapter;
+      const got = goals.filter((g) => g.done).map((g) => g.label.charAt(0).toLowerCase() + g.label.slice(1));
+      out.push({
+        key: 'chapter-cleared', label: `Chapter ${n} cleared ${starText(stars)}`, icon: 'Sparkles', score: 140,
+        title: `Chapter ${n + 1} is open`,
+        body: `You did it by living: ${got.join(' and ')}. Start the next chapter now, or stay for the third star.`,
+        cta: 'See my story', onAction: () => { opts.markChapterSeen?.(); open(false); },
+      });
+    }
+    // A goal that's nearly there gets a gentle push.
+    const close = goals.find((g) => !g.done && g.share >= 0.8);
+    if (close && !pastSunset && opts.openChapter && !(chapter.clearedOn && !chapter.clearSeen)) {
+      const open = opts.openChapter;
+      out.push({
+        key: 'chapter-close', label: `Chapter ${n} ${starText(stars)}`, icon: close.icon, score: 48,
+        title: `Nearly there: ${close.label.charAt(0).toLowerCase() + close.label.slice(1)}`,
+        body: `${close.text}. One more ${stars + 1 >= TO_CLEAR && !chapter.clearedOn ? 'star clears the chapter' : 'star for this chapter'}.`,
+        cta: 'See my goals', onAction: () => open(false),
+      });
+    }
     const step = stepForToday(chapter, t);
     if (step && opts.doChapterStep && !pastSunset) {
       const doStep = opts.doChapterStep;
       out.push({
-        key: 'chapter-step', label: chapterName(chapter), icon: 'Compass', score: 52 + (inBestTime(data, now) ? 4 : 0),
+        key: 'chapter-step', label: `Chapter ${n} ${starText(stars)}`, icon: 'Compass', score: 52 + (inBestTime(data, now) ? 4 : 0),
         title: step,
         body: chapter.why ? `Part of "${chapter.title}". ${chapter.why}` : `One of the small things "${chapter.title}" is made of.`,
         cta: 'Done it', onAction: () => doStep(step),
@@ -790,15 +927,28 @@ export function pickFocus(opts: {
       const b = s.key.startsWith('chapter-') ? 0 : chapterBoost(data, s.key, chapter.lean);
       if (b > 0) { s.score += b; if (!s.body.includes(suffix)) s.body = `${s.body}${suffix}`; }
     }
-  } else if (!ended && !openChapter(data) && opts.openChapter && now.getDay() === 0 && !pastSunset) {
-    // On Sundays, a quiet offer to start one (never above anything that matters).
+  } else if (!ended && !openChapter(data) && opts.openChapter && !pastSunset) {
     const open = opts.openChapter;
-    out.push({
-      key: 'chapter-new', label: 'Chapters', icon: 'Compass', score: 26,
-      title: data.chapters.length ? 'Start your next chapter?' : 'Pick a theme for the next three months?',
-      body: 'Like "Winter: get outside more". Today leans toward it, and you look back when it ends.',
-      cta: 'Pick a theme', onAction: () => open(false),
-    });
+    const last = [...data.chapters].sort((a, b) => b.start.localeCompare(a.start))[0];
+    const next = nextNumber(data);
+    if (last) {
+      // The next chapter is open (or this one is waiting for another go): a quiet reminder, never above anything that matters.
+      const again = !isCleared(last);
+      out.push({
+        key: 'chapter-new', label: `Chapter ${next}`, icon: 'Compass', score: 34,
+        title: again ? `Give chapter ${next} another go?` : `Chapter ${next} is open`,
+        body: again ? 'Same theme with gentler goals, or something new. Three months, reached by living.' : 'Pick its theme. Three goals, reached by living, and the one after opens.',
+        cta: 'Pick a theme', onAction: () => open(false),
+      });
+    } else if (now.getDay() === 0) {
+      // On Sundays, a quiet offer to start your story.
+      out.push({
+        key: 'chapter-new', label: 'Chapter 1', icon: 'Compass', score: 26,
+        title: 'Start your story in chapters?',
+        body: 'Three months at a time, like "Winter: get outside more". Reach its goals by living and the next chapter opens.',
+        cta: 'Pick a theme', onAction: () => open(false),
+      });
+    }
   }
 
   // Only suggest things from the parts of the app you use (Settings > What you use).
@@ -837,14 +987,14 @@ export function nextUpItems(items: DayItem[], nowMin: number, mode: string, limi
 }
 
 // ---------- Slim ring row ----------
-export interface SlimRing { key: string; value: number; color: string; label: string; text: ReactNode; onClick?: () => void }
+export interface SlimRing { key: string; value: number; color: string; label: string; text: ReactNode; onClick?: () => void; celebrate?: boolean }
 
 export function SlimRingRow({ rings }: { rings: SlimRing[] }) {
   return (
     <div className="card lr-slimrings">
       {rings.map((r) => (
         <motion.button key={r.key} type="button" whileTap={{ scale: 0.94 }} transition={springControl} onClick={r.onClick} className="lr-slimring" aria-label={`${r.label}: ${typeof r.text === 'string' ? r.text : ''}`}>
-          <NestedRings rings={[{ key: r.key, value: r.value, color: r.color }]} size={50} stroke={7} />
+          <NestedRings rings={[{ key: r.key, value: r.value, color: r.color, celebrate: r.celebrate }]} size={50} stroke={7} />
           <span className="lr-slimring-value num">{r.text}</span>
           <span className="lr-slimring-label">{r.label}</span>
         </motion.button>
@@ -876,6 +1026,7 @@ export function GlanceLine({ tab, hideMoney, onTab }: { tab: GlanceTab; hideMone
   let title = '';
   let sub = '';
   let dest: TabId = 'meals';
+  let openKitchen = false;
   const bill = upcomingBills(data, 5)[0];
   // Money only earns the line when a bill is close; otherwise show how often you got outside.
   const want = tab === 'money' && (hideMoney || !bill) ? (hideMoney ? 'dinner' : 'week') : tab;
@@ -890,9 +1041,11 @@ export function GlanceLine({ tab, hideMoney, onTab }: { tab: GlanceTab; hideMone
   if (pick === 'dinner') {
     const entry = data.mealPlan.find((m) => m.date === t && m.slot === 'dinner');
     const r = entry ? data.recipes.find((x) => x.id === entry.recipeId) : undefined;
+    const ready = !r && featureOn(data, 'meals.kitchen') ? readyNow(data, 'dinner') : null;
     label = 'Tonight';
-    title = r ? r.name : 'No dinner planned yet';
-    sub = r ? `${r.minutes} min · ${r.kcal} kcal` : 'Pick one now, so you don’t decide at 8pm';
+    title = r ? r.name : ready ? `You could make ${ready.recipe.name.toLowerCase()}` : 'No dinner planned yet';
+    sub = r ? `${r.minutes} min · ${r.kcal} kcal` : ready ? 'With what’s in your kitchen' : 'Pick one now, so you don’t decide at 8pm';
+    if (ready) openKitchen = true;
   } else if (pick === 'money') {
     icon = 'Wallet'; tone = 'var(--good)'; dest = 'money';
     if (bill) {
@@ -909,13 +1062,17 @@ export function GlanceLine({ tab, hideMoney, onTab }: { tab: GlanceTab; hideMone
     sub = `${goal} min a day counts`;
   }
   return (
-    <button type="button" className="card press lr-glanceline" onClick={() => { hapticTap(); onTab(dest); }}>
+    <button type="button" className="card press lr-glanceline" onClick={() => {
+      hapticTap();
+      if (openKitchen) { try { sessionStorage.setItem(MEALS_VIEW_KEY, 'kitchen'); } catch { /* ignore */ } }
+      onTab(dest);
+    }}>
       <span className="lr-fold-icon" style={{ color: tone, background: `color-mix(in srgb, ${tone} 13%, transparent)` }}><Icon name={icon} size={18} /></span>
       <span className="lr-fold-text">
         <span className="lr-fold-summary" style={{ fontSize: 12 }}>{label}</span>
         <span className="lr-fold-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
       </span>
-      <span style={{ fontSize: 12.5, color: 'var(--text-muted)', flexShrink: 0, maxWidth: '40%', textAlign: 'right' }}>{sub}</span>
+      <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0, maxWidth: '40%', textAlign: 'right' }}>{sub}</span>
     </button>
   );
 }

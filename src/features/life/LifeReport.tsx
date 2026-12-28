@@ -190,7 +190,7 @@ export function LifeReport() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <div>
           <p style={{ fontSize: 15, fontWeight: 500 }}>Monthly life report</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
             A shareable snapshot of your real-world progress.
           </p>
         </div>

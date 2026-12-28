@@ -11,9 +11,10 @@ export type AreaId = 'health' | 'money' | 'meals' | 'plans' | 'life';
 export type PartId =
   | 'health.habits' | 'health.checkin' | 'health.moving' | 'health.weight' | 'health.water' | 'health.sleep'
   | 'health.screens' | 'health.reading' | 'health.patterns'
-  | 'money.bills' | 'money.budgets' | 'money.saving' | 'money.beforeBuy'
+  | 'meals.kitchen'
+  | 'money.bills' | 'money.budgets' | 'money.saving' | 'money.beforeBuy' | 'money.checkin' | 'money.noSpend' | 'money.bankNotes'
   | 'plans.myDay' | 'plans.school' | 'plans.weekPlan'
-  | 'life.outside' | 'life.focus' | 'life.bored' | 'life.skills' | 'life.people' | 'life.places' | 'life.lookingBack' | 'life.review' | 'life.chapters';
+  | 'life.outside' | 'life.focus' | 'life.bored' | 'life.dice' | 'life.skills' | 'life.people' | 'life.places' | 'life.lookingBack' | 'life.review' | 'life.chapters' | 'life.wins';
 
 export type FeatureId = AreaId | PartId;
 
@@ -42,11 +43,16 @@ export const FEATURE_AREAS: FeatureArea[] = [
       { id: 'money.budgets', name: 'Budgets and pace', desc: 'Monthly limits per category' },
       { id: 'money.saving', name: 'Saving and debts', desc: 'Saving goals, going-out pot, debts' },
       { id: 'money.beforeBuy', name: 'Before you buy', desc: 'Wait a day before buying' },
+      { id: 'money.noSpend', name: 'No-spend days', desc: 'Mark a day you spent nothing' },
+      { id: 'money.checkin', name: 'Monthly check-in', desc: 'Five minutes at the start of each month' },
+      { id: 'money.bankNotes', name: 'Payments from bank notifications', desc: 'Android only, and off until you switch it on' },
     ],
   },
   {
     id: 'meals', name: 'Meals', desc: 'Recipes, meal plan and shopping', icon: 'ChefHat',
-    parts: [],
+    parts: [
+      { id: 'meals.kitchen', name: 'Kitchen', desc: 'What you have, and recipes you could make with it' },
+    ],
   },
   {
     id: 'plans', name: 'Plans', desc: 'Your to-do list', icon: 'CalendarCheck',
@@ -62,10 +68,12 @@ export const FEATURE_AREAS: FeatureArea[] = [
       { id: 'life.outside', name: 'Time outside', desc: 'Your outside goal, walks, golden hour' },
       { id: 'life.focus', name: 'Focus timer', desc: 'A calm timer for deep work' },
       { id: 'life.bored', name: 'I’m bored', desc: 'Three real things to do instead' },
+      { id: 'life.dice', name: 'Adventure dice', desc: 'Roll for a random outing' },
       { id: 'life.skills', name: 'Skills', desc: 'Things you’re learning, in tiny practice steps' },
       { id: 'life.people', name: 'People', desc: 'Who you miss, and a nudge to reach out' },
       { id: 'life.places', name: 'Your places', desc: 'A private map of where you’ve been and want to try' },
       { id: 'life.lookingBack', name: 'Looking back', desc: 'Your days, the memory jar' },
+      { id: 'life.wins', name: 'Big wins', desc: 'Things you’re proud of, shown back on rough days' },
       { id: 'life.review', name: 'Sunday review', desc: 'Close the week in five minutes' },
       { id: 'life.chapters', name: 'Chapters', desc: 'A three-month theme Today leans toward' },
     ],
@@ -126,6 +134,7 @@ export function suggestionOn(data: AppData, key: string): boolean {
     case 'dinner': case 'shopping': return on('meals');
     case 'spend': return on('money');
     case 'sunday-review': return on('life.review');
+    case 'win-remind': return on('life.wins');
     default: return true;
   }
 }
