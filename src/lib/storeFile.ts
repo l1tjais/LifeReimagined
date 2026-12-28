@@ -46,6 +46,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     recipes: Array.isArray(d.recipes) ? d.recipes : [],
     mealPlan: Array.isArray(d.mealPlan) ? d.mealPlan : [],
     shopping: Array.isArray(d.shopping) ? d.shopping : [],
+    kitchen: Array.isArray(d.kitchen) ? d.kitchen.filter((k) => k && typeof k === 'object' && typeof k.name === 'string') : [],
     tasks: Array.isArray(d.tasks) ? d.tasks : [],
     ratings: Array.isArray(d.ratings) ? d.ratings : [],
     focusSessions: Array.isArray(d.focusSessions) ? d.focusSessions : [],
@@ -73,7 +74,10 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     stepDays: Array.isArray(d.stepDays) ? d.stepDays : [],
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     skills: Array.isArray(d.skills) ? d.skills.filter((k) => k && typeof k === 'object' && Array.isArray(k.steps)).map((k) => ({ ...k, practice: Array.isArray(k.practice) ? k.practice : [] })) : [],
+    noSpendDays: Array.isArray(d.noSpendDays) ? d.noSpendDays.filter((x) => typeof x === 'string') : [],
+    moneyCheckins: Array.isArray(d.moneyCheckins) ? d.moneyCheckins.filter((c) => c && typeof c === 'object' && typeof c.month === 'string') : [],
     chapters: Array.isArray(d.chapters) ? d.chapters.filter((c) => c && typeof c === 'object' && typeof c.start === 'string' && typeof c.end === 'string') : [],
+    wins: Array.isArray(d.wins) ? d.wins.filter((w) => w && typeof w === 'object' && typeof w.text === 'string' && typeof w.date === 'string') : [],
     baseline: d.baseline && typeof d.baseline === 'object' && !Array.isArray(d.baseline) ? d.baseline : undefined,
     about: d.about && typeof d.about === 'object' && !Array.isArray(d.about) ? d.about : undefined,
   };

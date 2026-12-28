@@ -60,7 +60,7 @@ export function MoveOnCard({ now = new Date() }: { now?: Date }) {
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
         <span className="lr-moveon-icon"><Icon name={evening ? 'Moon' : 'CalendarCheck'} size={17} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ fontSize: 15, fontWeight: 650 }}>{title}</p>
+          <p style={{ fontSize: 15, fontWeight: 600 }}>{title}</p>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.45 }}>{body}</p>
         </div>
       </div>

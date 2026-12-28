@@ -55,7 +55,7 @@ export function GlassSlider({
           position: 'relative',
           flexGrow: 1,
           height: 6,
-          borderRadius: 99,
+          borderRadius: 'var(--r-pill)',
           background: 'var(--surface-tint-strong)',
           overflow: 'hidden',
         }}
@@ -64,7 +64,7 @@ export function GlassSlider({
           style={{
             position: 'absolute',
             height: '100%',
-            borderRadius: 99,
+            borderRadius: 'var(--r-pill)',
             background: 'linear-gradient(90deg, var(--accent), var(--sand))',
           }}
         />

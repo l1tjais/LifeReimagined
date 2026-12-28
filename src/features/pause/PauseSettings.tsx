@@ -62,11 +62,11 @@ export function PauseSettingsCard({ onTry, children }: { onTry: () => void; chil
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
         <div style={{ display: 'flex', gap: 11 }}>
-          <span style={{ width: 34, height: 34, borderRadius: 12, flexShrink: 0, background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', flexShrink: 0, background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="Leaf" size={17} style={{ color: 'var(--accent)' }} />
           </span>
           <div>
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>The pause</p>
+            <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>The pause</p>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
               Before a game or an app you pick, it asks what you need right now. A gentle question, never a lock.
             </p>
@@ -110,9 +110,9 @@ export function PauseSettingsCard({ onTry, children }: { onTry: () => void; chil
       )}
 
       {s.enabled && !s.feedsOffered && feedApps.length > 0 && (
-        <div style={{ marginTop: 16, background: 'var(--accent-soft)', borderRadius: 16, padding: '12px 14px' }}>
+        <div style={{ marginTop: 16, background: 'var(--accent-soft)', borderRadius: 'var(--r-md)', padding: '12px 14px' }}>
           <p style={{ fontSize: 14, fontWeight: 600 }}>Add social media too?</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5 }}>
             {feedApps.slice(0, 4).map((a) => a.label).join(', ')}{feedApps.length > 4 ? ` and ${feedApps.length - 4} more` : ''}. The pause will say "The feed can wait." before them.
           </p>
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
@@ -129,7 +129,7 @@ export function PauseSettingsCard({ onTry, children }: { onTry: () => void; chil
         <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <div>
-              <p style={{ fontSize: 13.5 }}>Apps it covers</p>
+              <p style={{ fontSize: 14 }}>Apps it covers</p>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                 {s.apps.length === 0 ? 'None picked yet' : s.apps.slice(0, 3).map((a) => a.label).join(', ') + (s.apps.length > 3 ? ` and ${s.apps.length - 3} more` : '')}
               </p>
@@ -138,7 +138,7 @@ export function PauseSettingsCard({ onTry, children }: { onTry: () => void; chil
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div>
-              <p style={{ fontSize: 13.5 }}>Ask again after</p>
+              <p style={{ fontSize: 14 }}>Ask again after</p>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>When you open an app without choosing</p>
             </div>
             <Segmented
@@ -148,7 +148,7 @@ export function PauseSettingsCard({ onTry, children }: { onTry: () => void; chil
             />
           </div>
           {ready && status && !status.batteryUnrestricted && (
-            <div style={{ background: 'var(--surface-tint)', borderRadius: 14, padding: '12px 14px', fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-sm)', padding: '12px 14px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               Some phones stop apps in the background to save battery. If the pause stops showing up, set this app's battery use to "Unrestricted".
               <div style={{ marginTop: 8 }}><Button variant="ghost" onClick={() => void openAppSettings()}>Open app settings</Button></div>
             </div>
@@ -172,7 +172,7 @@ function PermissionStep({ done, icon, title, android, why, action, onAllow }: {
   done: boolean; icon: 'Activity' | 'Sparkles'; title: string; android: string; why: string; action: string; onAllow: () => void;
 }) {
   return (
-    <div style={{ background: 'var(--surface-tint)', borderRadius: 16, padding: '12px 14px' }}>
+    <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Icon name={icon} size={17} style={{ color: 'var(--accent)' }} />
         <div style={{ flex: 1 }}>
@@ -181,7 +181,7 @@ function PermissionStep({ done, icon, title, android, why, action, onAllow }: {
         </div>
         {done && <Icon name="Check" size={18} style={{ color: 'var(--good)' }} />}
       </div>
-      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.5 }}>{why}</p>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.5 }}>{why}</p>
       {!done && <div style={{ marginTop: 10 }}><Button onClick={onAllow}>{action}</Button></div>}
     </div>
   );
@@ -217,13 +217,13 @@ function AppPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
       {apps && apps.length === 0 && <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Couldn't list your apps on this phone.</p>}
       {apps && apps.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.5 }}>Games and social media are at the top and already picked. Add any app that pulls you in. Android only says which app is open, not which website, so adding a browser covers every site in it.</p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.5 }}>Games and social media are at the top and already picked. Add any app that pulls you in. Android only says which app is open, not which website, so adding a browser covers every site in it.</p>
           {apps.map((a) => (
             <div key={a.pkg} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
               {a.icon ? <img src={a.icon} alt="" width={32} height={32} style={{ borderRadius: 9 }} /> : <span style={{ width: 32, height: 32, borderRadius: 9, background: 'var(--surface-tint)' }} />}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.label}</p>
-                {KIND_LABEL[appKind(a)] && <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{KIND_LABEL[appKind(a)]}</p>}
+                {KIND_LABEL[appKind(a)] && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{KIND_LABEL[appKind(a)]}</p>}
               </div>
               <Toggle checked={chosen.has(a.pkg)} onChange={(v) => toggle(a, v)} label={a.label} />
             </div>

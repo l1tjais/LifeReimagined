@@ -7,6 +7,7 @@ import { prettyDate, todayISO } from '../../lib/date';
 import { uid } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, Icon, Segmented } from '../../ui/bits';
 import { MyDay } from './MyDay';
+import { AllDone } from '../home/TodaySky';
 import { plansViewRequest, useUI } from '../../lib/ui';
 import { featureCheck } from '../../lib/features';
 import { ChooseWhatShows } from '../../ui/Fold';
@@ -31,11 +32,46 @@ const AREA_META: Record<Task['area'], { label: string; icon: Parameters<typeof I
 };
 
 // Module-level so typing in the "Add task" sheet doesn't remount every row.
-function Row({ t, i, onComplete, onRemove, onSmaller, onTomorrow }: {
-  t: Task; i: number; onComplete: (id: string) => void; onRemove: (id: string) => void; onSmaller: (t: Task) => void; onTomorrow?: (t: Task) => void;
+function Row({ t, i, onComplete, onReopen, onRemove, onSmaller, onTomorrow }: {
+  t: Task; i: number; onComplete: (id: string) => void; onReopen?: (id: string) => void; onRemove: (id: string) => void; onSmaller: (t: Task) => void; onTomorrow?: (t: Task) => void;
 }) {
   const meta = AREA_META[t.area];
   const stuck = feelsStuck(t);
+  // A finished task stays in its list, faded, at the bottom. Tap its check to bring it back.
+  if (t.done) {
+    return (
+      <motion.div
+        layout
+        initial={false}
+        animate={{ opacity: 0.5 }}
+        exit={{ opacity: 0, transition: { duration: 0.18 } }}
+        transition={{ ...springSnappy, opacity: { duration: 0.6, ease: 'easeOut' } }}
+        className="lr-task-row is-done"
+        style={{ display: 'flex', alignItems: 'center', gap: 13, padding: '12px 14px', borderBottom: '1px solid var(--line)' }}
+      >
+        <motion.button
+          onClick={() => onReopen?.(t.id)}
+          whileTap={{ scale: 0.8 }}
+          transition={springBouncy}
+          aria-label={`Mark ${t.title} not done`}
+          style={{
+            width: 24, height: 24, borderRadius: 'var(--r-pill)', flexShrink: 0,
+            border: '2px solid var(--good)', background: 'var(--good)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
+          }}
+        >
+          <Icon name="Check" size={12} />
+        </motion.button>
+        <span style={{ width: 30, height: 30, borderRadius: 'var(--r-sm)', background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <Icon name={meta.icon} size={15} style={{ color: meta.color }} />
+        </span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p className="lr-task-title" style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Done</p>
+        </div>
+      </motion.div>
+    );
+  }
   return (
     <motion.div
       layout
@@ -43,6 +79,7 @@ function Row({ t, i, onComplete, onRemove, onSmaller, onTomorrow }: {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: 30, transition: { duration: 0.18 } }}
       transition={{ ...springSnappy, delay: i * 0.03 }}
+      className="lr-task-row"
       style={{ display: 'flex', alignItems: 'center', gap: 13, padding: '12px 14px', borderBottom: '1px solid var(--line)' }}
     >
       <motion.button
@@ -61,12 +98,12 @@ function Row({ t, i, onComplete, onRemove, onSmaller, onTomorrow }: {
           <Icon name="Check" size={12} />
         </motion.span>
       </motion.button>
-      <span style={{ width: 30, height: 30, borderRadius: 10, background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      <span style={{ width: 30, height: 30, borderRadius: 'var(--r-sm)', background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <Icon name={meta.icon} size={15} style={{ color: meta.color }} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</p>
-        <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
           {meta.label}{t.date ? ` · ${prettyDate(t.date)}` : ' · Someday'}{t.time ? ` · ${t.time}` : ''}
         </p>
         {t.firstStep ? (
@@ -139,7 +176,9 @@ export function Plans() {
   const overdue = active.filter((t) => t.date && t.date < todayISO()).sort((a, b) => (a.date! + (a.time ?? '')).localeCompare(b.date! + (b.time ?? '')));
   const upcoming = active.filter((t) => t.date && t.date > todayISO()).sort((a, b) => (a.date! + (a.time ?? '')).localeCompare(b.date! + (b.time ?? '')));
   const someday = active.filter((t) => !t.date);
-  const done = data.tasks.filter((t) => t.done).slice(-4);
+  // Finished today: they stay in the Today list, faded at the bottom, instead of vanishing.
+  const doneToday = data.tasks.filter((t) => t.done && t.date === todayISO());
+  const done = data.tasks.filter((t) => t.done && t.date !== todayISO()).slice(-4);
 
   const addTask = () => {
     if (!title.trim()) return;
@@ -152,6 +191,11 @@ export function Plans() {
   const complete = (id: string) => {
     update((d) => { const t = d.tasks.find((x) => x.id === id); if (t) t.done = true; });
     toast('Done — nice', () => { update((d) => { const t = d.tasks.find((x) => x.id === id); if (t) t.done = false; }); });
+  };
+
+  const reopen = (id: string) => {
+    update((d) => { const t = d.tasks.find((x) => x.id === id); if (t) t.done = false; });
+    toast('Back on the list', () => { update((d) => { const t = d.tasks.find((x) => x.id === id); if (t) t.done = true; }); });
   };
 
   const toTomorrow = (t: Task) => {
@@ -225,15 +269,18 @@ export function Plans() {
                 </Chip>
               </div>
               {overdue.length > 0 && (
-                <p style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--sand)', padding: '2px 14px 4px', fontWeight: 500 }}>
+                <p style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--sand)', padding: '2px 14px 4px', fontWeight: 500 }}>
                   From before
                 </p>
               )}
+              {overdue.length === 0 && today.length === 0 && doneToday.length > 0 && (
+                <AllDone evening={new Date().getHours() >= 18} compact />
+              )}
               <AnimatePresence initial={false}>
-                {overdue.length === 0 && today.length === 0 ? (
+                {overdue.length === 0 && today.length === 0 && doneToday.length === 0 ? (
                   <EmptyState icon="Check" title="Nothing due today" body="A clear day — or add one thing that matters." action={<Button onClick={() => openAdd()}>Add a task</Button>} />
                 ) : (
-                  [...overdue, ...today].map((t, i) => <Row key={t.id} t={t} i={i} onComplete={complete} onRemove={remove} onSmaller={smaller} onTomorrow={toTomorrow} />)
+                  [...overdue, ...today, ...doneToday].map((t, i) => <Row key={t.id} t={t} i={i} onComplete={complete} onReopen={reopen} onRemove={remove} onSmaller={smaller} onTomorrow={toTomorrow} />)
                 )}
               </AnimatePresence>
             </Card>
@@ -266,7 +313,7 @@ export function Plans() {
                   <span style={{ width: 22, height: 22, borderRadius: 'var(--r-pill)', background: 'var(--good)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
                     <Icon name="Check" size={12} />
                   </span>
-                  <p style={{ fontSize: 13.5, color: 'var(--text-muted)', textDecoration: 'line-through' }}>{t.title}</p>
+                  <p style={{ fontSize: 14, color: 'var(--text-muted)', textDecoration: 'line-through' }}>{t.title}</p>
                 </div>
               ))}
             </Card>

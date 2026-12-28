@@ -88,8 +88,8 @@ export function FeatureSettingsCard() {
                         return (
                           <div key={p.id} className="lr-feature-part">
                             <span style={{ flex: 1, minWidth: 0 }}>
-                              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 500, color: partOn ? 'var(--text)' : 'var(--text-muted)' }}>{p.name}</span>
-                              <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)' }}>{p.desc}</span>
+                              <span style={{ display: 'block', fontSize: 14, fontWeight: 500, color: partOn ? 'var(--text)' : 'var(--text-muted)' }}>{p.name}</span>
+                              <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>{p.desc}</span>
                             </span>
                             <Toggle checked={partOn} onChange={(v) => set(p.id, v, p.name)} label={`Use ${p.name}`} />
                           </div>

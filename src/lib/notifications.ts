@@ -8,6 +8,8 @@ import { syncMoneyNotifications } from '../features/money/MoneyPlus';
 import { featureOn } from './features';
 import { learningOn, pullWindow } from '../features/about/learn';
 import { quietAtMinute } from '../features/quiet/quietLogic';
+import { nextPeopleNudge } from '../features/people/peopleLogic';
+import { WATER_IDS, syncStretch, waterLoggedOn, waterReminders } from './bodyNudges';
 
 // Repeating reminders from earlier versions. Still cancelled so they stop.
 const OLD_OUTSIDE_ID = 1001;
@@ -18,6 +20,8 @@ const TEST_ID = 1099;
 const OUTSIDE_IDS = [1101, 1102, 1103, 1104, 1105, 1106, 1107];
 const REVIEW_IDS = [1201, 1202];
 const HEADS_UP_ID = 1301;
+const PEOPLE_ID = 1401;
+const PEOPLE_KEY = 'lr-people-nudge'; // { day, at } of the last gentle people nudge planned
 
 /**
  * A daily heads-up 15 minutes before the time games and apps usually pull at
@@ -55,6 +59,25 @@ function claimWebNotify(kind: string, day: string): boolean {
   }
 }
 
+/** The day of the last people nudge that has already gone out (its time has passed). */
+function lastPeopleNudgeDay(now: Date): string | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PEOPLE_KEY) ?? 'null') as { day: string; at: number; sent?: string } | null;
+    if (!raw) return null;
+    if (raw.at <= now.getTime()) return raw.day;
+    return raw.sent ?? null;
+  } catch { return null; }
+}
+
+function rememberPeopleNudge(day: string, at: number): void {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PEOPLE_KEY) ?? 'null') as { day: string; at: number; sent?: string } | null;
+    // Keep the day of the one that already went out, so a re-plan still waits the gap after it.
+    const sent = raw ? (raw.at <= Date.now() ? raw.day : raw.sent) : undefined;
+    localStorage.setItem(PEOPLE_KEY, JSON.stringify({ day, at, sent }));
+  } catch { /* fine */ }
+}
+
 export async function requestNotificationPermission(): Promise<boolean> {
   if (Capacitor.isNativePlatform()) {
     try {
@@ -79,7 +102,7 @@ export async function syncNotifications(data: AppData): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await LocalNotifications.cancel({
-      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, HEADS_UP_ID, ...OUTSIDE_IDS, ...REVIEW_IDS].map((id) => ({ id })),
+      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, HEADS_UP_ID, PEOPLE_ID, ...OUTSIDE_IDS, ...REVIEW_IDS, ...WATER_IDS].map((id) => ({ id })),
     });
   } catch {
     return;
@@ -136,6 +159,16 @@ export async function syncNotifications(data: AppData): Promise<void> {
     });
   }
 
+  // A glass of water, only while you're at home and nothing is logged yet that day.
+  for (const w of waterReminders(data, now)) {
+    notifications.push({
+      id: w.id,
+      title: 'A glass of water?',
+      body: 'Nothing logged yet today. Have one while you’re home, then tap +1 in the app.',
+      schedule: { at: w.at, allowWhileIdle: true },
+    });
+  }
+
   // The next two Sundays at 18:00, skipping a week you've already reviewed.
   const toSunday = (7 - now.getDay()) % 7;
   REVIEW_IDS.forEach((id, i) => {
@@ -150,6 +183,18 @@ export async function syncNotifications(data: AppData): Promise<void> {
       schedule: { at, allowWhileIdle: true },
     });
   });
+  // A gentle nudge about someone you miss: one at a time, a few days apart.
+  const people = nextPeopleNudge(data, now, lastPeopleNudgeDay(now));
+  if (people) {
+    notifications.push({
+      id: PEOPLE_ID,
+      title: people.title,
+      body: people.body,
+      extra: { open: 'people' },
+      schedule: { at: people.at, allowWhileIdle: true },
+    });
+    rememberPeopleNudge(people.day, people.at.getTime());
+  }
   if (notifications.length === 0) return;
 
   try {
@@ -202,6 +247,8 @@ export function useNotifications() {
   const reviewCount = data.reviews.length;
   const headsUp = headsUpMinute(data);
   const pullThing = data.about?.pulls?.[0];
+  const peopleKey = JSON.stringify([data.settings.people?.nudges, data.people.map((p) => [p.id, p.contact, p.lastContact, p.lastMet, p.everyDays, p.cadence, p.nudge])]);
+  const waterToday = waterLoggedOn(data, today);
   useEffect(() => {
     void syncNotifications(data);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +265,18 @@ export function useNotifications() {
     data.settings.features,
     headsUp,
     pullThing,
+    peopleKey,
+    waterToday,
+    data.settings.contextMode,
+    JSON.stringify(data.settings.placeAuto ?? null),
+    JSON.stringify(data.settings.bodyNudges ?? null),
   ]);
+
+  // The stretch nudge runs on the phone itself (Android); tell it what you picked.
+  useEffect(() => {
+    void syncStretch(data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.settings.notificationsEnabled, JSON.stringify(data.settings.bodyNudges ?? null), JSON.stringify(data.settings.quiet ?? null), data.settings.features]);
 
   // Bill heads-ups and "still want it?" reminders (Android).
   useEffect(() => {

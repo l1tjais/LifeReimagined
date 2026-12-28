@@ -110,7 +110,7 @@ export function LaunchSplash({ name, skip = false }: { name?: string; skip?: boo
 
             <div
               style={{
-                width: 72, height: 72, borderRadius: 24,
+                width: 72, height: 72, borderRadius: 'var(--r-lg)',
                 background: 'var(--hero-grad)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), var(--shadow-lift)',

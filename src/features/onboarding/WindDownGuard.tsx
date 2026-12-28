@@ -66,7 +66,7 @@ export function WindDownGuard({ sunset }: { sunset: string }) {
               animate={{ scale: 1, rotate: 0 }}
               transition={{ ...springSoft, delay: 0.15 }}
               style={{
-                width: 72, height: 72, borderRadius: 26, margin: '0 auto 22px',
+                width: 72, height: 72, borderRadius: 'var(--r-lg)', margin: '0 auto 22px',
                 background: 'rgba(231, 201, 165, 0.14)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}
@@ -76,7 +76,7 @@ export function WindDownGuard({ sunset }: { sunset: string }) {
             <h2 style={{ fontSize: 22, fontWeight: 500, color: '#fff', letterSpacing: '-0.02em' }}>
               It's past {sunset}.
             </h2>
-            <p style={{ fontSize: 14.5, color: 'rgba(255,255,255,0.75)', marginTop: 12, lineHeight: 1.65 }}>
+            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.75)', marginTop: 12, lineHeight: 1.65 }}>
               What did you come here for?<br />
               If it can wait until morning — and it almost always can —<br />the day is already won.
             </p>

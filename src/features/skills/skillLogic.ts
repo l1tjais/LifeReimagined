@@ -6,141 +6,10 @@ import type { AppData, Skill, SkillStep } from '../../types';
 import { lastNDays, todayISO } from '../../lib/date';
 import { uid } from '../../lib/format';
 import { featureOn } from '../../lib/features';
+import { pathById, pathFor } from './skillPaths';
 
 // ---------- Starter steps ----------
-
-interface Starter { match: RegExp; steps: string[] }
-
-const STARTERS: Starter[] = [
-  {
-    match: /guitar|ukulele|bass/i,
-    steps: [
-      'Tune it with a tuner',
-      'Hold one easy chord (E minor) for a minute',
-      'Learn a second chord (C or G)',
-      'Switch between the two chords, slowly, ten times',
-      'Strum down four times on each chord',
-      'Add a third chord',
-      'Play the three chords in a loop for five minutes',
-      'Pick one easy song that uses them and play the first line',
-    ],
-  },
-  {
-    match: /piano|keyboard|keys/i,
-    steps: [
-      'Find middle C and play C to G with your right hand',
-      'Play the same five notes with your left hand',
-      'Play a C major chord with each hand',
-      'Play C, F and G chords in a loop',
-      'Learn the first line of one simple tune',
-      'Play that line with both hands, slowly',
-    ],
-  },
-  {
-    match: /draw|sketch|paint|art/i,
-    steps: [
-      'Draw ten circles and ten straight lines, freehand',
-      'Draw a cup from your kitchen, five minutes, no rubbing out',
-      'Draw the same cup again and spot one thing that got better',
-      'Shade a ball: one light side, one dark side',
-      'Draw your hand, quick and messy',
-      'Draw something outside, sitting on a bench',
-    ],
-  },
-  {
-    match: /cook|bake|kitchen/i,
-    steps: [
-      'Cook perfect scrambled eggs',
-      'Chop one onion, slowly and safely',
-      'Make a simple tomato sauce',
-      'Cook rice or pasta without a timer app, just by tasting',
-      'Cook one full meal you have never made',
-      'Cook that meal again without the recipe',
-    ],
-  },
-  {
-    match: /run|jog|5k/i,
-    steps: [
-      'Walk ten minutes, run one minute, walk again',
-      'Run one minute, walk two, three times',
-      'Run two minutes, walk two, three times',
-      'Run three minutes, walk one, four times',
-      'Run five minutes without stopping',
-      'Run ten minutes without stopping',
-    ],
-  },
-  {
-    match: /spanish|french|german|italian|japanese|portuguese|korean|chinese|arabic|dutch|polish|language/i,
-    steps: [
-      'Learn how to say hello, please and thank you, out loud',
-      'Count to ten out loud',
-      'Learn five words for things in your room and point at them',
-      'Say three sentences about yourself',
-      'Learn ten food words and use them at your next meal',
-      'Write five lines about your day, on paper',
-    ],
-  },
-  {
-    match: /juggl/i,
-    steps: [
-      'Throw one ball from hand to hand, eye height, twenty times',
-      'Two balls: throw, throw, catch, catch',
-      'Two balls, ten times in a row',
-      'Three balls: throw just two of them and stop',
-      'Three balls: try three throws in a row',
-    ],
-  },
-  {
-    match: /push.?up|pull.?up|strength|fitness|stretch|yoga|flexib/i,
-    steps: [
-      'Do five easy reps against a wall or on your knees',
-      'Do two sets of five, with a rest between',
-      'Hold the hardest position for ten seconds',
-      'Do three sets of five',
-      'Try one rep of the harder version',
-    ],
-  },
-  {
-    match: /sing|voice/i,
-    steps: [
-      'Hum one note for as long as is comfortable',
-      'Sing up five notes and back down',
-      'Sing the first line of a song you love',
-      'Record yourself once and listen back, kindly',
-      'Sing the whole chorus',
-    ],
-  },
-  {
-    match: /knit|crochet|sew/i,
-    steps: [
-      'Get the yarn and the right needle or hook',
-      'Learn the first stitch and make a row of ten',
-      'Make three rows',
-      'Learn the second stitch',
-      'Make a small square',
-    ],
-  },
-  {
-    match: /photo|camera/i,
-    steps: [
-      'Take ten photos of one thing from different sides',
-      'Take a photo with the subject off center',
-      'Take three photos in the golden hour',
-      'Take a photo of a stranger’s shop window or street',
-      'Pick your one favorite photo of the week',
-    ],
-  },
-  {
-    match: /chess/i,
-    steps: [
-      'Set up the board from memory',
-      'Learn how each piece moves, on a real board',
-      'Play one game against someone, win or lose',
-      'Learn one opening move and why',
-      'Solve three puzzles from a book or paper',
-    ],
-  },
-];
+// The ready-made paths live in skillPaths.ts.
 
 const GENERIC: string[] = [
   'Find one beginner guide: a book, a class or a person who knows',
@@ -152,13 +21,28 @@ const GENERIC: string[] = [
 ];
 
 /** Ready-made first steps for this skill, and whether they fit it or are general. */
-export function starterSteps(name: string): { steps: string[]; fits: boolean } {
-  const s = STARTERS.find((x) => x.match.test(name));
-  return s ? { steps: s.steps, fits: true } : { steps: GENERIC, fits: false };
+export function starterSteps(name: string): { steps: string[]; fits: boolean; pathId?: string } {
+  const p = pathFor(name);
+  return p ? { steps: p.steps, fits: true, pathId: p.id } : { steps: GENERIC, fits: false };
 }
 
 /** Quick picks for "What do you want to get better at?". */
-export const SKILL_EXAMPLES = ['Guitar', 'Drawing', 'Cooking', 'Running', 'A language', 'Juggling'];
+export const SKILL_EXAMPLES = ['Guitar', 'Drawing', 'Cooking', 'Running', 'Swimming', 'Birdwatching'];
+
+/** The path a skill follows: the one it was picked from, or one that fits its name. */
+export const skillPath = (k: Skill) => pathById(k.pathId) ?? pathFor(k.name);
+
+/**
+ * The next stage of the path, once every step is done: the path's next steps
+ * that the skill doesn't have yet. Empty when there's nothing more to offer.
+ */
+export function nextStage(k: Skill): string[] {
+  if (!k.steps.length || k.steps.some((s) => !s.doneAt)) return [];
+  const p = skillPath(k);
+  if (!p) return [];
+  const have = new Set(k.steps.map((s) => s.title.trim().toLowerCase()));
+  return p.next.filter((t) => !have.has(t.toLowerCase()));
+}
 
 export const toSteps = (titles: string[]): SkillStep[] => titles.map((title) => ({ id: uid(), title }));
 
@@ -240,7 +124,10 @@ export function skillForBored(data: AppData, today = todayISO()): { skill: Skill
 /** A gentle line under the card, from what really happened. Never guilt. */
 export function encouragement(k: Skill, today = todayISO()): string {
   const st = skillStats(k, today);
-  if (st.total > 0 && st.done === st.total) return 'Every step done. Add the next few when you are ready.';
+  if (st.total > 0 && st.done === st.total) {
+    const more = nextStage(k).length;
+    return more ? `Every step done. The next ${more} are ready when you are.` : 'Every step done. Add the next few when you are ready.';
+  }
   if (st.practicedToday) return 'Done for today. Small and often beats long and rare.';
   if (st.since !== null && st.since >= 7) return 'It has been a while. Start with the smallest bit, it still counts.';
   if (st.week >= 3) return `${st.week} days this week. It is becoming part of you.`;
@@ -274,9 +161,10 @@ export function undoPractice(d: AppData, skillId: string, practiceId: string): v
   }
 }
 
-export const newSkill = (name: string, minutes: number, steps: string[], why?: string): Skill => ({
+export const newSkill = (name: string, minutes: number, steps: string[], why?: string, pathId?: string): Skill => ({
   id: uid(),
   name,
+  pathId,
   why: why || undefined,
   minutes,
   steps: toSteps(steps),

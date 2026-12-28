@@ -22,7 +22,7 @@ export function Tip({
             zIndex: 120,
             padding: '5px 10px',
             borderRadius: 'var(--r-sm)',
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: 500,
             color: 'var(--text)',
             boxShadow: 'var(--shadow-lift)',

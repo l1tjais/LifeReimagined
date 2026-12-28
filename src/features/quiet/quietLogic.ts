@@ -62,6 +62,8 @@ export interface QuietNow {
   kind: 'morning' | 'night';
   /** When the clock steps aside again. */
   until: Date;
+  /** The phone is charging at night: a dim bedside clock that keeps the screen on. */
+  bedside?: boolean;
 }
 
 const at = (day: Date, min: number) => {
@@ -99,6 +101,25 @@ export function quietNow(s: QuietSettings, now: Date = new Date()): QuietNow | n
   return null;
 }
 
+/**
+ * From bedtime until you wake up (no morning stretch), whether or not the
+ * phone-free times are on. The bedside clock uses it while the phone charges.
+ */
+export function nightWindow(s: QuietSettings, now: Date = new Date()): Date | null {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const bed = parseHHMM(s.bed);
+  if (bed === null) return null;
+  const wakeToday = wakeFor(s, now);
+  const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
+  if (bed > wakeToday) {
+    if (nowMin >= bed) return at(tomorrow, wakeFor(s, tomorrow));
+    if (nowMin < wakeToday) return at(now, wakeToday);
+  } else if (bed < wakeToday && nowMin >= bed && nowMin < wakeToday) {
+    return at(now, wakeToday);
+  }
+  return null;
+}
+
 /** "07:30", the way the rest of the app writes times. */
 export const clockText = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
@@ -122,12 +143,22 @@ const NIGHT_LINES = [
   'Lights low, screen off. Good night.',
 ];
 
+// For the bedside clock: the phone is already on the charger, so no line asks for that.
+const BEDSIDE_LINES = [
+  'Nothing in here needs you until morning.',
+  'Whatever it is, it will still be here tomorrow.',
+  'The day is done. You did enough.',
+  'Let your mind wander. Sleep finds you there.',
+  'Tomorrow starts better when tonight ends here.',
+  'Lights low, eyes closed. Good night.',
+];
+
 /** One gentle line, the same all morning (or night) so it doesn't feel like a feed. */
-export function gentleLine(kind: QuietNow['kind'], now: Date = new Date()): string {
-  const lines = kind === 'morning' ? MORNING_LINES : NIGHT_LINES;
+export function gentleLine(kind: QuietNow['kind'] | 'bedside', now: Date = new Date()): string {
+  const lines = kind === 'morning' ? MORNING_LINES : kind === 'bedside' ? BEDSIDE_LINES : NIGHT_LINES;
   // A night that runs past midnight keeps the line it started with.
   const ref = new Date(now);
-  if (kind === 'night' && now.getHours() < 12) ref.setDate(ref.getDate() - 1);
+  if (kind !== 'morning' && now.getHours() < 12) ref.setDate(ref.getDate() - 1);
   const dayNo = Math.floor(new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()).getTime() / 86_400_000);
   return lines[((dayNo % lines.length) + lines.length) % lines.length];
 }

@@ -4,4 +4,5 @@
     <string name="title_activity_main">LifeReimagined</string>
     <string name="package_name">com.lifereimagined.app</string>
     <string name="custom_url_scheme">com.lifereimagined.app</string>
+    <string name="calm_clock_name">LifeReimagined calm clock</string>
 </resources>

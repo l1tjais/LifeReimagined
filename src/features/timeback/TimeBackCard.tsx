@@ -65,7 +65,7 @@ export function TimeBackCard({ compact = false }: { compact?: boolean }) {
             </span>
           </motion.div>
 
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.45 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.45 }}>
             {got && line}
             {more && 'Some weeks are like that. What you did still counts.'}
             {same && 'Steady is fine. Look at what you did with it.'}
@@ -74,18 +74,18 @@ export function TimeBackCard({ compact = false }: { compact?: boolean }) {
           {!compact && tb.avg !== null && tb.refAvg !== null && (
             <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', alignItems: 'center', gap: '8px 10px', marginTop: 14, fontSize: 12 }}>
               <span style={{ color: 'var(--text-muted)' }}>{tb.ref === 'start' ? 'When you started' : tb.week === 'this' ? 'Last week' : 'Week before'}</span>
-              <div style={{ height: 8, borderRadius: 99, background: 'var(--surface-tint)' }}>
+              <div style={{ height: 8, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint)' }}>
                 <motion.div
                   initial={reduced ? false : { width: 0 }} animate={{ width: grow(tb.refAvg) }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ height: '100%', borderRadius: 99, background: 'var(--sand)' }}
+                  style={{ height: '100%', borderRadius: 'var(--r-pill)', background: 'var(--sand)' }}
                 />
               </div>
               <span className="num" style={{ color: 'var(--text-secondary)' }}>{perDay(tb.refAvg)} a day</span>
               <span style={{ color: 'var(--text-muted)' }}>{tb.week === 'this' ? 'This week' : 'Last week'}</span>
-              <div style={{ height: 8, borderRadius: 99, background: 'var(--surface-tint)' }}>
+              <div style={{ height: 8, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint)' }}>
                 <motion.div
                   initial={reduced ? false : { width: 0 }} animate={{ width: grow(tb.avg) }} transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ height: '100%', borderRadius: 99, background: got ? 'var(--good)' : 'var(--accent)' }}
+                  style={{ height: '100%', borderRadius: 'var(--r-pill)', background: got ? 'var(--good)' : 'var(--accent)' }}
                 />
               </div>
               <span className="num" style={{ color: 'var(--text-secondary)' }}>{perDay(tb.avg)} a day</span>
@@ -111,7 +111,7 @@ export function TimeBackCard({ compact = false }: { compact?: boolean }) {
                 <span style={{ width: 28, height: 28, borderRadius: 9, background: 'var(--good-soft)', color: 'var(--good)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                   <Icon name={it.icon} size={15} />
                 </span>
-                <span style={{ fontSize: 13.5, lineHeight: 1.3 }}>
+                <span style={{ fontSize: 14, lineHeight: 1.3 }}>
                   {it.text}
                   {it.detail && !compact && <span style={{ color: 'var(--text-muted)' }}> · {it.detail}</span>}
                 </span>

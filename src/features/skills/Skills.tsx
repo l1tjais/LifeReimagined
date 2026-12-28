@@ -14,9 +14,11 @@ import { hapticSuccess, hapticTap } from '../../lib/native';
 import type { Skill } from '../../types';
 import './skills.css';
 import {
-  SKILL_EXAMPLES, activeSkills, encouragement, logPractice, minutesLine, newSkill, nextStep,
+  SKILL_EXAMPLES, activeSkills, encouragement, logPractice, minutesLine, newSkill, nextStage, nextStep,
   sinceLine, skillStats, skillToPractice, starterSteps, toSteps, undoPractice,
 } from './skillLogic';
+import { PATH_GROUPS, SKILL_PATHS, pathsIn } from './skillPaths';
+import type { PathGroup, SkillPath } from './skillPaths';
 
 // ---------- Practice timer (module-level, so it survives switching tabs) ----------
 // Time left always comes from a deadline, never from counting ticks.
@@ -91,6 +93,15 @@ export function SkillsCard() {
     );
   };
 
+  /** Add the path's next stage to a finished skill. */
+  const addNextStage = (k: Skill) => {
+    const more = nextStage(k);
+    if (!more.length) return;
+    update((d) => { const x = d.skills.find((y) => y.id === k.id); if (x) x.steps.push(...toSteps(more)); });
+    hapticSuccess();
+    toast(`${more.length} new steps for ${k.name}. On to the next stage.`);
+  };
+
   // ---------- Nothing yet ----------
   if (!main) {
     return (
@@ -99,14 +110,14 @@ export function SkillsCard() {
           <span className="lr-skill-icon"><Icon name="Seedling" size={19} /></span>
           <p style={{ fontSize: 15, fontWeight: 600 }}>What do you want to get better at?</p>
         </div>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 12 }}>
           Pick a skill and the app breaks it into tiny steps, ten minutes each, away from the screen.
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {SKILL_EXAMPLES.map((ex) => (
-            <button key={ex} type="button" className="press lr-skill-chip" onClick={() => openNew(ex === 'A language' ? '' : ex)}>{ex}</button>
+            <button key={ex} type="button" className="press lr-skill-chip" onClick={() => openNew(ex)}>{ex}</button>
           ))}
-          <button type="button" className="press lr-skill-chip" onClick={() => openNew()}><Icon name="Plus" size={13} /> Something else</button>
+          <button type="button" className="press lr-skill-chip" onClick={() => openNew()}><Icon name="Plus" size={13} /> {SKILL_PATHS.length} more, or your own</button>
         </div>
         <SkillSheet skill={editing} startName={newName} onClose={() => setEditing(null)} />
       </Card>
@@ -143,7 +154,7 @@ export function SkillsCard() {
             </Ring>
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35 }}>{step?.title ?? `Practice ${main.name}`}</p>
-              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
                 {p.up ? 'Time is up. Did you get the step done?' : 'Phone face down. It will chime when time is up.'}
               </p>
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
@@ -151,7 +162,7 @@ export function SkillsCard() {
                 <Button variant="ghost" onClick={() => log(main, false, p.up ? p.minutes : Math.max(1, Math.round((p.minutes * 60 - p.left) / 60)))}>
                   {p.up ? 'Not yet, keep it' : 'Stop and log'}
                 </Button>
-                {!p.up && <button type="button" className="press" onClick={() => { hapticTap(); endPractice(); }} style={{ fontSize: 12.5, color: 'var(--text-muted)', padding: '0 4px' }}>Cancel</button>}
+                {!p.up && <button type="button" className="press" onClick={() => { hapticTap(); endPractice(); }} style={{ fontSize: 12, color: 'var(--text-muted)', padding: '0 4px' }}>Cancel</button>}
               </div>
             </div>
           </motion.div>
@@ -161,16 +172,18 @@ export function SkillsCard() {
             <p style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.35, marginTop: 4 }}>
               {step?.title ?? `Keep practicing ${main.name}, or add the next steps`}
             </p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>{encouragement(main)}</p>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>{encouragement(main)}</p>
             <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
               <Button onClick={() => { hapticTap(); startSkillPractice(main); }}><Icon name="Clock" size={15} /> Practice {main.minutes} min</Button>
               {step ? (
                 <Button variant="ghost" onClick={() => log(main, true)}>I did it</Button>
+              ) : nextStage(main).length ? (
+                <Button variant="ghost" onClick={() => addNextStage(main)}><Icon name="Stairs" size={15} /> Next {nextStage(main).length} steps</Button>
               ) : (
                 <Button variant="ghost" onClick={() => { hapticTap(); setEditing(main); }}><Icon name="Plus" size={15} /> Add steps</Button>
               )}
               {step && (
-                <button type="button" className="press" onClick={() => { hapticTap(); setSmaller(main); }} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, padding: '0 4px' }}>
+                <button type="button" className="press" onClick={() => { hapticTap(); setSmaller(main); }} style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500, padding: '0 4px' }}>
                   Too big?
                 </button>
               )}
@@ -188,8 +201,8 @@ export function SkillsCard() {
             return (
               <button key={k.id} type="button" className="press lr-skill-row" onClick={() => { hapticTap(); setEditing(k); }} style={{ opacity: k.resting ? 0.6 : 1 }}>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 13.5, fontWeight: 500 }}>{k.name}{k.resting ? ' · set aside' : ''}</span>
-                  <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ display: 'block', fontSize: 14, fontWeight: 500 }}>{k.name}{k.resting ? ' · set aside' : ''}</span>
+                  <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {n ? `Next: ${n.title}` : s.total ? 'Every step done' : 'No steps yet'}
                   </span>
                 </span>
@@ -202,7 +215,7 @@ export function SkillsCard() {
           })}
         </div>
       )}
-      <button type="button" className="press" onClick={() => openNew()} style={{ marginTop: 12, fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+      <button type="button" className="press" onClick={() => openNew()} style={{ marginTop: 12, fontSize: 12, color: 'var(--accent)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
         <Icon name="Plus" size={14} /> Add a skill
       </button>
 
@@ -235,11 +248,17 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
   const [why, setWhy] = useState('');
   const [minutes, setMinutes] = useState('10');
   const [draft, setDraft] = useState<string[]>([]);
+  const [pathId, setPathId] = useState<string | undefined>();
+  const [group, setGroup] = useState<PathGroup | null>(null);
   const [stepText, setStepText] = useState('');
   const [editStep, setEditStep] = useState<string | null>(null);
 
   useEffect(() => {
-    if (skill === 'new') { setName(startName); setWhy(''); setMinutes('10'); setDraft(startName ? starterSteps(startName).steps : []); }
+    if (skill === 'new') {
+      const st = startName ? starterSteps(startName) : null;
+      setName(startName); setWhy(''); setMinutes('10'); setDraft(st ? st.steps : []); setPathId(st?.pathId);
+      setGroup(startName ? null : PATH_GROUPS[0].group);
+    }
     else if (skill) { setName(skill.name); setWhy(skill.why ?? ''); setMinutes(String(skill.minutes)); }
     setStepText(''); setEditStep(null);
   }, [skill, startName]);
@@ -251,7 +270,7 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
     const n = name.trim();
     if (!n) return;
     const steps = draft.map((s) => s.trim()).filter(Boolean);
-    update((d) => { d.skills.push(newSkill(n, parseInt(minutes, 10) || 10, steps, why.trim())); });
+    update((d) => { d.skills.push(newSkill(n, parseInt(minutes, 10) || 10, steps, why.trim(), pathId)); });
     hapticSuccess();
     toast(`${n} added. First step is ready on Life.`);
     close();
@@ -282,12 +301,14 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
   return (
     <Sheet open={!!skill} onClose={close} title={isNew ? 'A new skill' : live?.name ?? 'Skill'}>
       {st && (
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
           {st.practices ? `${st.practices} ${st.practices === 1 ? 'practice' : 'practices'}, ${minutesLine(st.minutes)} in all · ${st.week} of the last 7 days` : 'Not practiced yet'} · {st.done} of {st.total} steps
         </p>
       )}
-      <Field label="What do you want to learn?">
-        <TextInput value={name} placeholder="Guitar, drawing, Spanish…" autoFocus={isNew}
+      {isNew && <PathPicker group={group} setGroup={setGroup} picked={pathId}
+        onPick={(p) => { hapticTap(); setName(p.name); setDraft(p.steps); setPathId(p.id); }} />}
+      <Field label={isNew ? 'Or name your own' : 'What do you want to learn?'}>
+        <TextInput value={name} placeholder="Guitar, drawing, Spanish…"
           onChange={(e) => setName(e.target.value)}
           onBlur={() => { if (!isNew && name.trim() && name.trim() !== live?.name) patch((k) => { k.name = name.trim(); }); }} />
       </Field>
@@ -328,8 +349,14 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
       </div>
       {(isNew ? draft.length === 0 : (live?.steps.length ?? 0) === 0) && name.trim() && (
         <button type="button" className="press lr-skill-chip" style={{ marginBottom: 10 }}
-          onClick={() => { hapticTap(); if (isNew) setDraft(starter.steps); else patch((k) => { k.steps = toSteps(starter.steps); }); }}>
+          onClick={() => { hapticTap(); if (isNew) { setDraft(starter.steps); setPathId(starter.pathId); } else patch((k) => { k.steps = toSteps(starter.steps); if (starter.pathId) k.pathId = starter.pathId; }); }}>
           <Icon name="Wand" size={13} /> {starter.fits ? `Use starter steps for ${name.trim()}` : 'Use simple first steps'}
+        </button>
+      )}
+      {live && nextStage(live).length > 0 && (
+        <button type="button" className="press lr-skill-chip" style={{ marginBottom: 10 }}
+          onClick={() => { hapticSuccess(); const more = nextStage(live); patch((k) => { k.steps.push(...toSteps(more)); }); }}>
+          <Icon name="Stairs" size={13} /> Add the next stage ({nextStage(live).length} steps)
         </button>
       )}
       <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
@@ -344,7 +371,7 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
             <div>
-              <p style={{ fontSize: 13.5, fontWeight: 500 }}>Set aside for now</p>
+              <p style={{ fontSize: 14, fontWeight: 500 }}>Set aside for now</p>
               <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Kept as it is, but not offered on Life or in "I'm bored".</p>
             </div>
             <Toggle checked={!!live.resting} label="Set aside for now" onChange={(v) => patch((k) => { if (v) k.resting = true; else delete k.resting; })} />
@@ -353,6 +380,39 @@ function SkillSheet({ skill, startName, onClose }: { skill: Skill | 'new' | null
         </>
       )}
     </Sheet>
+  );
+}
+
+// ==================== Ready-made paths ====================
+
+function PathPicker({ group, setGroup, picked, onPick }: {
+  group: PathGroup | null; setGroup: (g: PathGroup | null) => void; picked?: string; onPick: (p: SkillPath) => void;
+}) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <p className="eyebrow" style={{ marginBottom: 6 }}>Pick a ready-made path</p>
+      <div className="lr-path-groups" role="tablist" aria-label="Kinds of skill">
+        {PATH_GROUPS.map((g) => (
+          <button key={g.group} type="button" role="tab" aria-selected={group === g.group} className="press lr-path-group"
+            data-on={group === g.group ? '1' : undefined} onClick={() => { hapticTap(); setGroup(group === g.group ? null : g.group); }}>
+            {g.group}
+          </button>
+        ))}
+      </div>
+      <AnimatePresence initial={false} mode="wait">
+        {group && (
+          <motion.div key={group} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }} transition={springSnappy}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {pathsIn(group).map((p) => (
+              <button key={p.id} type="button" className="press lr-skill-chip" data-on={picked === p.id ? '1' : undefined} onClick={() => onPick(p)}>
+                <Icon name={p.icon} size={13} /> {p.name}
+                <span style={{ opacity: 0.6, fontWeight: 400 }}>{p.steps.length + p.next.length}</span>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 

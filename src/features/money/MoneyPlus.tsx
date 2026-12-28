@@ -33,7 +33,7 @@ export function ChoiceChip({ active, onClick, children, style }: { active: boole
       className="press"
       aria-pressed={active}
       style={{
-        padding: '7px 13px', borderRadius: 'var(--r-pill)', fontSize: 12.5, fontWeight: 500,
+        padding: '7px 13px', borderRadius: 'var(--r-pill)', fontSize: 12, fontWeight: 500,
         background: active ? 'var(--accent-soft)' : 'var(--surface-tint)',
         color: active ? 'var(--accent)' : 'var(--text-secondary)',
         border: `1.5px solid ${active ? 'var(--accent)' : 'transparent'}`,
@@ -135,7 +135,7 @@ export function UsualsRow({ onOther }: { onOther: () => void }) {
           onClick={() => add(u)}
           className="card press"
           aria-label={`Add ${u.title}, ${money(u.amountCents, cur)}`}
-          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 12.5, fontWeight: 500, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 12, fontWeight: 500, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}
         >
           <Icon name="Plus" size={13} style={{ color: 'var(--sand)' }} />
           {u.title}
@@ -147,7 +147,7 @@ export function UsualsRow({ onOther }: { onOther: () => void }) {
         transition={springSoft}
         onClick={onOther}
         className="press"
-        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 12.5, fontWeight: 500, flexShrink: 0, background: 'var(--surface-tint)', color: 'var(--text-secondary)' }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 'var(--r-pill)', fontSize: 12, fontWeight: 500, flexShrink: 0, background: 'var(--surface-tint)', color: 'var(--text-secondary)' }}
       >
         Something else
       </motion.button>
@@ -190,14 +190,14 @@ export function BillHeadsUp() {
             transition={springSnappy}
             style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderTop: i > 0 ? '1px solid var(--line)' : 'none' }}
           >
-            <span style={{ width: 34, height: 34, borderRadius: 12, flexShrink: 0, background: 'var(--sand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', flexShrink: 0, background: 'var(--sand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="CalendarCheck" size={16} style={{ color: 'var(--sand)' }} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 13.5, fontWeight: 500 }}>{b.name} <span className="num" style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>· {money(b.amountCents, cur)}</span></p>
-              <p style={{ fontSize: 11.5, color: b.daysUntil === 0 ? 'var(--warn)' : 'var(--text-muted)' }}>{dueLabel(b.daysUntil)}</p>
+              <p style={{ fontSize: 14, fontWeight: 500 }}>{b.name} <span className="num" style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>· {money(b.amountCents, cur)}</span></p>
+              <p style={{ fontSize: 12, color: b.daysUntil === 0 ? 'var(--warn)' : 'var(--text-muted)' }}>{dueLabel(b.daysUntil)}</p>
             </div>
-            <Button variant="ghost" onClick={() => markPaid(b.id, b.date.slice(0, 7))} style={{ padding: '6px 12px', fontSize: 12.5 }}>
+            <Button variant="ghost" onClick={() => markPaid(b.id, b.date.slice(0, 7))} style={{ padding: '6px 12px', fontSize: 12 }}>
               <Icon name="Check" size={13} /> Paid
             </Button>
           </motion.div>
@@ -263,9 +263,9 @@ export function BillsCard() {
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <p style={{ fontSize: 15, fontWeight: 500 }}>Bills</p>
-        <Button variant="ghost" onClick={openNew} style={{ padding: '6px 12px', fontSize: 12.5 }}><Icon name="Plus" size={13} /> Add bill</Button>
+        <Button variant="ghost" onClick={openNew} style={{ padding: '6px 12px', fontSize: 12 }}><Icon name="Plus" size={13} /> Add bill</Button>
       </div>
-      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 12 }}>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 12 }}>
         {bills.length
           ? <>Rent, phone, power and the like: <span className="num">{money(total, cur)}</span> a month, already taken out of what's safe to spend.</>
           : 'Add rent, phone, power and the like. The app gives you a heads-up before each one is due.'}
@@ -282,18 +282,18 @@ export function BillsCard() {
             style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '10px 0', borderTop: '1px solid var(--line)' }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 13.5, fontWeight: 500 }}>{b.name}</p>
-              <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              <p style={{ fontSize: 14, fontWeight: 500 }}>{b.name}</p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 {next ? (paid ? `Paid · next on ${prettyDate(nextBillDate(b.dayOfMonth!, addDays(next.date, 1)).date)}` : `${dueLabel(next.daysUntil)} · ${prettyDate(next.date)}`) : 'No day set, so no heads-up'}
               </p>
             </div>
-            <span className="num" style={{ fontSize: 13.5, fontWeight: 500 }}>{money(b.amountCents, cur)}</span>
+            <span className="num" style={{ fontSize: 14, fontWeight: 500 }}>{money(b.amountCents, cur)}</span>
             <Icon name="Pencil" size={13} style={{ color: 'var(--text-muted)' }} />
           </button>
         );
       })}
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, marginTop: bills.length ? 0 : 4 }}>
-        <p style={{ fontSize: 12.5, fontWeight: 500, marginBottom: 8 }}>Heads-up before a bill</p>
+        <p style={{ fontSize: 12, fontWeight: 500, marginBottom: 8 }}>Heads-up before a bill</p>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {HEADS_UP_OPTIONS.map((o) => (
             <ChoiceChip key={o.v} active={days === o.v} onClick={() => { hapticTap(); update((d) => { d.settings.billHeadsUpDays = o.v; }); }}>
@@ -302,7 +302,7 @@ export function BillsCard() {
           ))}
         </div>
         {days > 0 && (
-          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.5 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.5 }}>
             {data.settings.notificationsEnabled
               ? `Your phone reminds you at 9 in the morning, ${days === 1 ? 'the day before' : days === 7 ? 'a week before' : `${days} days before`}.`
               : 'Shown at the top of Money. Turn on reminders in Settings to get it on your phone too.'}
@@ -395,9 +395,9 @@ export function WantsReady() {
         return (
           <motion.div key={w.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.16 } }} transition={springSnappy}>
             <Card style={{ padding: 18 }}>
-              <p style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>You waited {waited}</p>
+              <p style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>You waited {waited}</p>
               <p style={{ fontSize: 17, fontWeight: 600, marginTop: 4 }}>Still want {w.name}?</p>
-              <p className="num" style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              <p className="num" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                 {money(w.priceCents, cur)} <LifeValueHint amountCents={w.priceCents} />
               </p>
               <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -443,23 +443,23 @@ export function WaitListCard() {
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <p style={{ fontSize: 15, fontWeight: 500 }}>Wait before buying</p>
-        <Button variant="ghost" onClick={() => setOpen(true)} style={{ padding: '6px 12px', fontSize: 12.5 }}><Icon name="Plus" size={13} /> Something I want</Button>
+        <Button variant="ghost" onClick={() => setOpen(true)} style={{ padding: '6px 12px', fontSize: 12 }}><Icon name="Plus" size={13} /> Something I want</Button>
       </div>
-      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 10 }}>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 10 }}>
         Put it here instead of buying it now. When the wait is over, the app asks if you still want it.
       </p>
       {waiting.map((w) => {
         const left = readyAt(w) - now;
         return (
           <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <span style={{ width: 32, height: 32, borderRadius: 11, flexShrink: 0, background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ width: 32, height: 32, borderRadius: 'var(--r-sm)', flexShrink: 0, background: 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="Clock" size={15} style={{ color: 'var(--text-secondary)' }} />
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.name}</p>
-              <p style={{ fontSize: 11.5, color: left <= 0 ? 'var(--accent)' : 'var(--text-muted)' }}>{left <= 0 ? 'Ready to decide' : timeLeft(left)}</p>
+              <p style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.name}</p>
+              <p style={{ fontSize: 12, color: left <= 0 ? 'var(--accent)' : 'var(--text-muted)' }}>{left <= 0 ? 'Ready to decide' : timeLeft(left)}</p>
             </div>
-            <span className="num" style={{ fontSize: 13.5, fontWeight: 500 }}>{money(w.priceCents, cur)}</span>
+            <span className="num" style={{ fontSize: 14, fontWeight: 500 }}>{money(w.priceCents, cur)}</span>
             <button type="button" className="icon-btn" aria-label={`Remove ${w.name}`} onClick={() => remove(w)}><Icon name="Trash" size={14} /></button>
           </div>
         );
@@ -467,7 +467,7 @@ export function WaitListCard() {
       {keptCount > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: waiting.length ? 8 : 4, padding: '10px 12px', borderRadius: 'var(--r-sm)', background: 'var(--good-soft)' }}>
           <Icon name="Leaf" size={15} style={{ color: 'var(--good)' }} />
-          <p style={{ fontSize: 12.5, color: 'var(--good)', fontWeight: 500 }}>
+          <p style={{ fontSize: 12, color: 'var(--good)', fontWeight: 500 }}>
             Waiting kept <span className="num">{money(keptCents, cur)}</span> with you ({keptCount} thing{keptCount === 1 ? '' : 's'} you let go)
           </p>
         </div>
@@ -513,23 +513,23 @@ export function OutingPotCard() {
     <Card style={{ padding: 20, height: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ width: 34, height: 34, borderRadius: 12, background: 'var(--sand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', background: 'var(--sand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="Trees" size={17} style={{ color: 'var(--sand)' }} />
           </span>
           <div>
             <p style={{ fontSize: 14, fontWeight: 500 }}>Going-out pot</p>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{set ? 'Fun this month, already paid for' : 'Set money aside for going out'}</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{set ? 'Fun this month, already paid for' : 'Set money aside for going out'}</p>
           </div>
         </div>
-        <button type="button" onClick={openEdit} className="press" style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>{set ? 'Change' : 'Set it up'}</button>
+        <button type="button" onClick={openEdit} className="press" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>{set ? 'Change' : 'Set it up'}</button>
       </div>
       {set ? (
         <>
-          <p className="num" style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', marginTop: 14 }}>
+          <p className="num" style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', marginTop: 14 }}>
             {money(pot.left, cur)} <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-muted)', letterSpacing: 0 }}>left of {money(pot.limit, cur)}</span>
           </p>
-          <div style={{ height: 8, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden', marginTop: 8 }}>
-            <motion.div initial={{ width: 0 }} animate={{ width: `${frac * 100}%` }} transition={{ ...springSnappy, delay: 0.1 }} style={{ height: '100%', borderRadius: 99, background: pot.over > 0 ? 'var(--warn)' : 'var(--sand)' }} />
+          <div style={{ height: 8, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', overflow: 'hidden', marginTop: 8 }}>
+            <motion.div initial={{ width: 0 }} animate={{ width: `${frac * 100}%` }} transition={{ ...springSnappy, delay: 0.1 }} style={{ height: '100%', borderRadius: 'var(--r-pill)', background: pot.over > 0 ? 'var(--warn)' : 'var(--sand)' }} />
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.5 }}>
             {pot.over > 0
@@ -540,14 +540,14 @@ export function OutingPotCard() {
           </p>
         </>
       ) : (
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 12, lineHeight: 1.5 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 12, lineHeight: 1.5 }}>
           Pick an amount for the month. When you go out, mark the payment as "from the pot" and it won't eat into your daily number.
         </p>
       )}
 
       <Sheet open={open} onClose={() => setOpen(false)} title="Going-out pot">
         <Field label={`Each month (${cur})`}><NumberInput placeholder="60" value={val} onChange={(e) => setVal(e.target.value)} autoFocus /></Field>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
           This money is set aside first, so going out with friends, a film or a day trip never feels like a slip. It starts fresh each month.
         </p>
         <Button onClick={save} style={{ width: '100%', justifyContent: 'center' }}>Save</Button>
@@ -561,6 +561,8 @@ export function OutingPotCard() {
 // Bill heads-ups use ids 2000-2999, "still want it?" uses 3000-3999.
 const BILL_BASE = 2000;
 const WANT_BASE = 3000;
+// The monthly money check-in: one reminder on the 1st of next month, 10:00.
+const CHECKIN_ID = 4001;
 
 /** The next 9:00 heads-up for a bill that is still in the future, or null. */
 export const billHeadsUpTime = (b: FixedBill, days: number, now: Date = new Date()): { at: Date; due: string } | null => {
@@ -580,7 +582,7 @@ export async function syncMoneyNotifications(data: AppData): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     const pending = await LocalNotifications.getPending();
-    const ours = pending.notifications.filter((n) => n.id >= BILL_BASE && n.id < WANT_BASE + 1000).map((n) => ({ id: n.id }));
+    const ours = pending.notifications.filter((n) => (n.id >= BILL_BASE && n.id < WANT_BASE + 1000) || n.id === CHECKIN_ID).map((n) => ({ id: n.id }));
     if (ours.length) await LocalNotifications.cancel({ notifications: ours });
   } catch {
     return;
@@ -622,6 +624,17 @@ export async function syncMoneyNotifications(data: AppData): Promise<void> {
       schedule: { at: afterQuiet(data, new Date(at)), allowWhileIdle: true },
     });
   });
+  if (featureOn(data, 'money.checkin')) {
+    const first = new Date();
+    first.setMonth(first.getMonth() + 1, 1);
+    first.setHours(10, 0, 0, 0);
+    notifications.push({
+      id: CHECKIN_ID,
+      title: 'Your five-minute money check-in',
+      body: 'A new month. Look at last month, your bills, and pick one line for this one.',
+      schedule: { at: afterQuiet(data, first), allowWhileIdle: true },
+    });
+  }
   if (!notifications.length) return;
   try {
     await LocalNotifications.schedule({ notifications });

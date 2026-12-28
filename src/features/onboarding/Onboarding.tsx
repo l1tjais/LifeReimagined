@@ -331,7 +331,7 @@ function SealHoldButton({ onComplete, reduced, minHeight }: { onComplete: () => 
         borderRadius: 'var(--r-pill)',
         padding: '10px 18px',
         minHeight,
-        fontSize: 13.5,
+        fontSize: 14,
         fontWeight: 500,
         background: 'var(--accent)',
         color: 'var(--accent-contrast)',
@@ -448,7 +448,7 @@ function MoneySplitBar({
               cursor={false}
               content={({ active }) =>
                 active ? (
-                  <div className="card-solid" style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', fontSize: 11.5, boxShadow: 'var(--shadow-lift)' }}>
+                  <div className="card-solid" style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', fontSize: 12, boxShadow: 'var(--shadow-lift)' }}>
                     <span style={{ color: 'var(--sand)', fontWeight: 500 }}>Fixed {money(fixedBillsCents, currency)}</span>
                     {' · '}
                     <span style={{ color: 'var(--accent)', fontWeight: 500 }}>Budgets {money(budgetsCents, currency)}</span>
@@ -1002,7 +1002,7 @@ export function Onboarding() {
                   style={{
                     width: 220 + Math.abs(idx) * 28,
                     height: 2,
-                    borderRadius: 99,
+                    borderRadius: 'var(--r-pill)',
                     background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent)',
                   }}
                 />
@@ -1131,7 +1131,7 @@ export function Onboarding() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 0.78, y: 0 }}
             transition={{ duration: reduced ? 0.01 : 0.7, delay: reduced ? 0 : 1.5 }}
-            style={{ fontSize: 14.5, marginTop: 12, lineHeight: 1.6 }}
+            style={{ fontSize: 14, marginTop: 12, lineHeight: 1.6 }}
           >
             Less noise. More life.<br />
             No fake numbers, no guessing — just where you actually are today.
@@ -1161,7 +1161,7 @@ export function Onboarding() {
             <button
               type="button"
               onClick={() => setRestoreOpen(true)}
-              style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.72)', textDecoration: 'underline', textUnderlineOffset: 3 }}
+              style={{ fontSize: 12, color: 'rgba(255,255,255,0.72)', textDecoration: 'underline', textUnderlineOffset: 3 }}
             >
               Restoring a backup or syncing from PC?
             </button>
@@ -1175,7 +1175,7 @@ export function Onboarding() {
         <Sheet open={restoreOpen} onClose={() => setRestoreOpen(false)} title="Restore your data">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
-              <p style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 6 }}>Import a backup file (.json)</p>
+              <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>Import a backup file (.json)</p>
               <Button onClick={() => fileRef.current?.click()} style={{ width: '100%', justifyContent: 'center' }}>
                 <Icon name="Upload" size={15} /> Choose backup file
               </Button>
@@ -1183,7 +1183,7 @@ export function Onboarding() {
             </div>
             <div style={{ height: 1, background: 'var(--line)' }} />
             <div>
-              <p style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 8 }}>Or pull from PC over Wi-Fi</p>
+              <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>Or pull from PC over Wi-Fi</p>
               <Button
                 onClick={() => { hapticTap(); setQrOpen(true); }}
                 style={{ width: '100%', justifyContent: 'center', marginBottom: 12, minHeight: compactScreen ? 44 : undefined }}
@@ -1262,11 +1262,11 @@ export function Onboarding() {
 
         {/* Continuous progress rail + clickable completed dots */}
         <div style={{ position: 'relative', marginBottom: 18, flexShrink: 0 }}>
-          <div style={{ height: 4, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden', marginBottom: 10 }}>
+          <div style={{ height: 4, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', overflow: 'hidden', marginBottom: 10 }}>
             <motion.div
               animate={{ width: `${progressPct}%` }}
               transition={springSoft}
-              style={{ height: '100%', borderRadius: 99, background: 'linear-gradient(90deg, var(--accent), var(--sand))' }}
+              style={{ height: '100%', borderRadius: 'var(--r-pill)', background: 'linear-gradient(90deg, var(--accent), var(--sand))' }}
             />
           </div>
           <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }}>
@@ -1289,7 +1289,7 @@ export function Onboarding() {
                         background: active ? 'var(--accent)' : done ? 'var(--sand)' : 'var(--surface-tint-strong)',
                       }}
                       transition={springSoft}
-                      style={{ height: 6, borderRadius: 99, display: 'block' }}
+                      style={{ height: 6, borderRadius: 'var(--r-pill)', display: 'block' }}
                     />
                   </button>
                 </Tip>
@@ -1300,7 +1300,7 @@ export function Onboarding() {
             <button
               type="button"
               onClick={() => goTo(SUMMARY_STEP)}
-              style={{ position: 'absolute', right: 0, bottom: -2, fontSize: 11.5, color: 'var(--text-muted)', padding: '4px 0 4px 8px' }}
+              style={{ position: 'absolute', right: 0, bottom: -2, fontSize: 12, color: 'var(--text-muted)', padding: '4px 0 4px 8px' }}
             >
               Skip to the end
             </button>
@@ -1318,7 +1318,7 @@ export function Onboarding() {
             >
               <div
                 style={{
-                  width: 48, height: 48, borderRadius: 16, margin: '0 auto 12px',
+                  width: 48, height: 48, borderRadius: 'var(--r-md)', margin: '0 auto 12px',
                   background: meta.soft, border: '1px solid var(--line)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: 'var(--shadow-card)',
@@ -1395,7 +1395,7 @@ export function Onboarding() {
                   </Field>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Light or dark</span>
+                  <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Light or dark</span>
                   <Segmented
                     value={data.settings.theme}
                     onChange={(v) => { hapticTick(); update((d) => { d.settings.theme = v; }); }}
@@ -1408,20 +1408,20 @@ export function Onboarding() {
                 </div>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
-                    <p style={{ fontSize: 13.5, fontWeight: 500 }}>Location (optional)</p>
-                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Powers exact Golden Hour &amp; GPS walks.</p>
+                    <p style={{ fontSize: 14, fontWeight: 500 }}>Location (optional)</p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Powers exact Golden Hour &amp; GPS walks.</p>
                   </div>
                   {draft.locationSet ? <Chip tone="good">Saved</Chip> : <Button variant="ghost" onClick={requestLocation}>Allow</Button>}
                 </div>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
-                    <p style={{ fontSize: 13.5, fontWeight: 500 }}>Gentle notifications (optional)</p>
-                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Only 3 pings: afternoon outside, sunset, Sunday review.</p>
+                    <p style={{ fontSize: 14, fontWeight: 500 }}>Gentle notifications (optional)</p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Only 3 pings: afternoon outside, sunset, Sunday review.</p>
                   </div>
                   {draft.notificationsSet ? <Chip tone="good">Enabled</Chip> : <Button variant="ghost" onClick={() => { void askNotifications(); }}>Allow</Button>}
                 </div>
                 {mobileWatch && (
-                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.45, padding: '0 4px' }}>
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45, padding: '0 4px' }}>
                     Android tip: to keep reminders right on time, set LifeReimagined to Unrestricted in App Info → Battery.
                   </p>
                 )}
@@ -1439,7 +1439,7 @@ export function Onboarding() {
                     ) : (
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                         <span className="num" style={{ fontSize: 14, fontWeight: 500 }}>{draft.screenHours.toFixed(1)}h</span>
-                        <button type="button" onClick={() => set('screenHours', null)} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Blank</button>
+                        <button type="button" onClick={() => set('screenHours', null)} style={{ fontSize: 12, color: 'var(--text-muted)' }}>Blank</button>
                       </div>
                     )}
                   </div>
@@ -1459,7 +1459,7 @@ export function Onboarding() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <span style={{ fontSize: 13, fontWeight: 500 }}>Current time outside / day</span>
                     {draft.outdoorNow !== null && (
-                      <button type="button" onClick={() => set('outdoorNow', null)} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Blank</button>
+                      <button type="button" onClick={() => set('outdoorNow', null)} style={{ fontSize: 12, color: 'var(--text-muted)' }}>Blank</button>
                     )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1489,7 +1489,7 @@ export function Onboarding() {
                     ) : (
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                         <span className="num" style={{ fontSize: 14, fontWeight: 500 }}>{draft.sleepNow.toFixed(1)}h</span>
-                        <button type="button" onClick={() => set('sleepNow', null)} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Blank</button>
+                        <button type="button" onClick={() => set('sleepNow', null)} style={{ fontSize: 12, color: 'var(--text-muted)' }}>Blank</button>
                       </div>
                     )}
                   </div>
@@ -1530,10 +1530,10 @@ export function Onboarding() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8, gap: 8 }}>
                         <span className="eyebrow">Your 24-hour day</span>
                         {used > 24 && (
-                          <span style={{ fontSize: 10.5, color: 'var(--warn)', fontWeight: 500 }}>Overlaps 24h</span>
+                          <span style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 500 }}>Overlaps 24h</span>
                         )}
                       </div>
-                      <div style={{ height: 10, borderRadius: 99, background: 'var(--surface-tint-strong)', display: 'flex', overflow: 'hidden' }}>
+                      <div style={{ height: 10, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', display: 'flex', overflow: 'hidden' }}>
                         {sleepH > 0 && (
                           <motion.div
                             animate={{ width: `${(sleepH / denom) * 100}%` }}
@@ -1570,7 +1570,7 @@ export function Onboarding() {
                         {otherH > 0 && <span>● Other {otherH.toFixed(1)}h</span>}
                       </div>
                       {fullDaysYear > 0 && (
-                        <p style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 7, lineHeight: 1.4 }}>
+                        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 7, lineHeight: 1.4 }}>
                           At {draft.screenHours!.toFixed(1)}h/day on screens, that&apos;s <strong style={{ color: 'var(--text)' }}>{fullDaysYear} full days a year</strong>.
                         </p>
                       )}
@@ -1614,7 +1614,7 @@ export function Onboarding() {
                         onClick={() => { set('outdoorGoal', m); set('outdoorCustom', ''); }}
                         className="press"
                         style={{
-                          padding: '8px 14px', borderRadius: 12, fontSize: 13, fontWeight: 500,
+                          padding: '8px 14px', borderRadius: 'var(--r-sm)', fontSize: 13, fontWeight: 500,
                           background: !draft.outdoorCustom && draft.outdoorGoal === m ? 'var(--accent)' : 'var(--surface-tint)',
                           color: !draft.outdoorCustom && draft.outdoorGoal === m ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                         }}
@@ -1630,7 +1630,7 @@ export function Onboarding() {
 
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
                   <p style={{ fontSize: 13, fontWeight: 500 }}>One small outing a day?</p>
-                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, marginBottom: 10, lineHeight: 1.45 }}>
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, marginBottom: 10, lineHeight: 1.45 }}>
                     A short trip out, picked from your saved places or ideas that work anywhere. You can change it later in Life.
                   </p>
                   <div style={{ display: 'flex', gap: 6 }}>
@@ -1642,7 +1642,7 @@ export function Onboarding() {
                         className="press"
                         aria-pressed={draft.dailyOuting === val}
                         style={{
-                          flex: 1, padding: '10px 0', borderRadius: 12, fontSize: 13, fontWeight: 500,
+                          flex: 1, padding: '10px 0', borderRadius: 'var(--r-sm)', fontSize: 13, fontWeight: 500,
                           background: draft.dailyOuting === val ? 'var(--accent)' : 'var(--surface-solid)',
                           color: draft.dailyOuting === val ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                         }}
@@ -1712,11 +1712,11 @@ export function Onboarding() {
                         </span>
                       </Tip>
                       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                        <span className="num voice" style={{ fontSize: 19, fontWeight: 500, color: freeToSpendCents < 0 ? '#f0a89d' : 'var(--hero-glow)' }}>
+                        <span className="num voice" style={{ fontSize: 20, fontWeight: 500, color: freeToSpendCents < 0 ? '#f0a89d' : 'var(--hero-glow)' }}>
                           <AnimatedNumber value={freeToSpendCents / 100} currency={draft.currency} /> free
                         </span>
                         {incomeCents > 0 && (
-                          <span className="num" style={{ fontSize: 11.5, color: 'var(--text-on-dark-secondary)' }}>
+                          <span className="num" style={{ fontSize: 12, color: 'var(--text-on-dark-secondary)' }}>
                             ≈ {money(Math.round(freeToSpendCents / 30), draft.currency)} / day
                           </span>
                         )}
@@ -1776,7 +1776,7 @@ export function Onboarding() {
                 >
                   <span>
                     More money details
-                    <span style={{ display: 'block', fontSize: 11.5, fontWeight: 400, color: 'var(--text-muted)', marginTop: 2 }}>
+                    <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: 'var(--text-muted)', marginTop: 2 }}>
                       Subscriptions, budgets, debts, value of your time
                     </span>
                   </span>
@@ -1788,7 +1788,7 @@ export function Onboarding() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                     <p style={{ fontSize: 13, fontWeight: 500 }}>Recurring subscriptions (optional)</p>
                     {subsCents > 0 && (
-                      <span className="num" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      <span className="num" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {money(subsCents, draft.currency)}/mo
                         {hourlyNum !== null && hourlyNum > 0 && (
                           <span style={{ color: 'var(--sand)', marginLeft: 5 }}>
@@ -1833,7 +1833,7 @@ export function Onboarding() {
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <p style={{ fontSize: 13, fontWeight: 500 }}>Flexible category budgets (optional)</p>
-                    {budgetsCents > 0 && <span className="num" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{money(budgetsCents, draft.currency)} allocated</span>}
+                    {budgetsCents > 0 && <span className="num" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{money(budgetsCents, draft.currency)} allocated</span>}
                   </div>
                   <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
                     {BUDGET_PRESETS.map((p) => (
@@ -1874,7 +1874,7 @@ export function Onboarding() {
                     <Button variant="ghost" onClick={addDebt}><Icon name="Plus" size={14} /></Button>
                   </div>
                   {draft.debts.length === 0 ? (
-                    <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>No debts added — debt-free or skipping for now.</p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>No debts added — debt-free or skipping for now.</p>
                   ) : (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {draft.debts.map((x) => (
@@ -1900,7 +1900,7 @@ export function Onboarding() {
                       type="button"
                       onClick={() => set('hourlyValue', suggestedHourly)}
                       className="press"
-                      style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 500, marginTop: 6 }}
+                      style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500, marginTop: 6 }}
                     >
                       Use {suggestedHourly} {draft.currency}/h (income ÷ 160h)
                     </button>
@@ -1979,7 +1979,7 @@ export function Onboarding() {
                         onClick={() => set('sleepGoal', h)}
                         className="press"
                         style={{
-                          flex: 1, padding: '9px 0', borderRadius: 12, fontSize: 13.5, fontWeight: 500,
+                          flex: 1, padding: '9px 0', borderRadius: 'var(--r-sm)', fontSize: 14, fontWeight: 500,
                           background: draft.sleepGoal === h ? 'var(--accent)' : 'var(--surface-tint)',
                           color: draft.sleepGoal === h ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                         }}
@@ -1999,7 +1999,7 @@ export function Onboarding() {
                         onClick={() => set('waterGoal', g)}
                         className="press"
                         style={{
-                          flex: 1, padding: '9px 0', borderRadius: 12, fontSize: 13.5, fontWeight: 500,
+                          flex: 1, padding: '9px 0', borderRadius: 'var(--r-sm)', fontSize: 14, fontWeight: 500,
                           background: draft.waterGoal === g ? 'var(--accent)' : 'var(--surface-tint)',
                           color: draft.waterGoal === g ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                         }}
@@ -2095,7 +2095,7 @@ export function Onboarding() {
             {draft.step === SUMMARY_STEP && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {draft.why.trim() && (
-                  <div style={{ background: 'var(--sand-soft)', borderRadius: 'var(--r-md)', padding: '12px 14px', fontStyle: 'italic', color: 'var(--sand)', fontSize: 13.5 }}>
+                  <div style={{ background: 'var(--sand-soft)', borderRadius: 'var(--r-md)', padding: '12px 14px', fontStyle: 'italic', color: 'var(--sand)', fontSize: 14 }}>
                     “{draft.why.trim()}”
                   </div>
                 )}
@@ -2151,7 +2151,7 @@ export function Onboarding() {
                   </div>
                 </div>
                 <div style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 12 }}>
-                  <p style={{ fontSize: 12.5, fontWeight: 500, marginBottom: 8 }}>First real-world win today (optional)</p>
+                  <p style={{ fontSize: 12, fontWeight: 500, marginBottom: 8 }}>First real-world win today (optional)</p>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {FIRST_WIN_OPTIONS.map((opt) => {
                       const active = draft.firstWin === opt.id;

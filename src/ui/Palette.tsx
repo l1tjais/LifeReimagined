@@ -100,11 +100,11 @@ export function Palette({
                 if (e.key === 'Escape') onClose();
               }}
             />
-            <kbd style={{ fontSize: 10.5, color: 'var(--text-muted)', border: '1px solid var(--line-strong)', borderRadius: 6, padding: '2px 7px' }}>esc</kbd>
+            <kbd style={{ fontSize: 11, color: 'var(--text-muted)', border: '1px solid var(--line-strong)', borderRadius: 6, padding: '2px 7px' }}>esc</kbd>
           </div>
           <div className="scroll-y" style={{ maxHeight: 340, padding: 6 }}>
             {filtered.length === 0 && (
-              <p style={{ padding: '18px', fontSize: 13.5, color: 'var(--text-muted)', textAlign: 'center' }}>Nothing matches "{q}".</p>
+              <p style={{ padding: '18px', fontSize: 14, color: 'var(--text-muted)', textAlign: 'center' }}>Nothing matches "{q}".</p>
             )}
             {filtered.map((a, i) => (
               <button
@@ -118,12 +118,12 @@ export function Palette({
                 }}
               >
                 <span style={{
-                  width: 30, height: 30, borderRadius: 10, background: 'var(--accent-soft)',
+                  width: 30, height: 30, borderRadius: 'var(--r-sm)', background: 'var(--accent-soft)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                 }}>
                   <Icon name={a.icon} size={15} style={{ color: 'var(--accent)' }} />
                 </span>
-                <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500 }}>{a.label}</span>
+                <span style={{ flex: 1, fontSize: 14, fontWeight: 500 }}>{a.label}</span>
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{a.group}</span>
               </button>
             ))}

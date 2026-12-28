@@ -73,8 +73,8 @@ export function MoodCard() {
   return (
     <Card style={{ padding: '16px 18px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
-        <p style={{ fontSize: 13.5, fontWeight: 500 }}>Check in · how do you feel?</p>
-        <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+        <p style={{ fontSize: 14, fontWeight: 500 }}>Check in · how do you feel?</p>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
           {last ? `${moodMeta(last.level).label} at ${last.at}${taps.length > 1 ? ` · ${taps.length} today` : ''}` : 'One tap'}
         </p>
       </div>
@@ -94,7 +94,7 @@ export function MoodCard() {
               aria-pressed={active}
               style={{
                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3,
-                padding: '8px 0 6px', borderRadius: 14,
+                padding: '8px 0 6px', borderRadius: 'var(--r-sm)',
                 background: active ? m.soft : 'var(--surface-tint)',
                 color: active ? m.color : 'var(--text-secondary)',
                 border: `1.5px solid ${active ? m.color : 'transparent'}`,
@@ -109,15 +109,15 @@ export function MoodCard() {
               >
                 <Face size={24} stroke={1.7} />
               </motion.span>
-              <span style={{ fontSize: 10.5, fontWeight: active ? 600 : 500 }}>{m.label}</span>
+              <span style={{ fontSize: 11, fontWeight: active ? 600 : 500 }}>{m.label}</span>
             </motion.button>
           );
         })}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginTop: 14 }}>
-        <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)' }}>Energy</p>
-        <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+        <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>Energy</p>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
           {lastEnergy ? `${ENERGY_LEVELS.find((l) => l.level === lastEnergy.level)?.label}${energyTaps.length > 1 ? ` · ${energyTaps.length} today` : ''}` : 'One tap'}
         </p>
       </div>
@@ -134,7 +134,7 @@ export function MoodCard() {
               aria-label={`Energy: ${l.label}`}
               aria-pressed={active}
               style={{
-                padding: '7px 0', borderRadius: 12, fontSize: 10.5, fontWeight: active ? 600 : 500,
+                padding: '7px 0', borderRadius: 'var(--r-sm)', fontSize: 11, fontWeight: active ? 600 : 500,
                 background: active ? l.soft : 'var(--surface-tint)',
                 color: active ? l.color : 'var(--text-secondary)',
                 border: `1.5px solid ${active ? l.color : 'transparent'}`,
@@ -149,8 +149,8 @@ export function MoodCard() {
       {(evening || rated) && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginTop: 14 }}>
-            <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)' }}>How was today?</p>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{rated ? `${rated.rating} of 5` : 'One honest tap'}</p>
+            <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>How was today?</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{rated ? `${rated.rating} of 5` : 'One honest tap'}</p>
           </div>
           <div role="group" aria-label="Rate today" style={{ display: 'flex', gap: 8, marginTop: 6 }}>
             {([1, 2, 3, 4, 5] as const).map((n) => {
@@ -165,7 +165,7 @@ export function MoodCard() {
                   aria-label={`${n} of 5`}
                   aria-pressed={rated?.rating === n}
                   style={{
-                    width: 36, height: 36, borderRadius: '50%', fontSize: 16,
+                    width: 36, height: 36, borderRadius: '50%', fontSize: 15,
                     background: on ? 'var(--sand)' : 'var(--surface-tint)',
                     color: on ? '#fff' : 'var(--text-muted)',
                   }}
@@ -196,7 +196,7 @@ export function MoodCard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
             {lifts.map((l, i) => (
               <div key={l.id}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12 }}>
                   <span>{l.label}</span>
                   <span className="num" style={{ color: 'var(--good)', fontWeight: 600 }}>+{l.lift.toFixed(1)}</span>
                 </div>

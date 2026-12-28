@@ -2,11 +2,19 @@ import { motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
-import { todayISO, lastNDays, addDays, prettyDate } from '../../lib/date';
+import { todayISO, lastNDays, addDays } from '../../lib/date';
 import { Button, Card, Chip, Icon, Ring } from '../../ui/bits';
-import { springSnappy, springSoft } from '../../ui/motion';
+import { springSnappy } from '../../ui/motion';
 import { Field, TextInput } from '../../ui/Sheet';
+import { ScrubLine, scrubDim, useScrub } from '../../ui/Scrub';
 import { openUsageAccess, pauseAvailable, pauseStatus } from '../../lib/pauseGuard';
+
+/** A sleep log is filed under the morning you woke up, so the night is the evening before. */
+function nightLabel(wakeDay: string): string {
+  if (wakeDay === todayISO()) return 'Last night';
+  const eve = new Date(addDays(wakeDay, -1) + 'T12:00:00');
+  return `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][eve.getDay()]} night`;
+}
 
 export function formatDuration(totalMin: number, compact = false): string {
   const rounded = Math.round(totalMin);
@@ -129,6 +137,9 @@ export function SleepCard() {
     return withData.reduce((s, x) => s + x.log!.minutes, 0) / withData.length;
   })();
 
+  const nightScrub = useScrub({ count: last7.length });
+  const night = nightScrub.active !== null ? last7[nightScrub.active] : null;
+
   return (
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -144,13 +155,13 @@ export function SleepCard() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <Ring value={Math.min(1, today.minutes / goal)} size={80} stroke={9} color={today.minutes >= goal - 30 ? 'var(--good)' : 'var(--warn)'}>
               <div style={{ textAlign: 'center' }}>
-                <p className="num" style={{ fontSize: 16, fontWeight: 500 }}>{formatDuration(today.minutes, true)}</p>
+                <p className="num" style={{ fontSize: 15, fontWeight: 500 }}>{formatDuration(today.minutes, true)}</p>
                 <p style={{ fontSize: 9, color: 'var(--text-muted)' }}>last night</p>
               </div>
             </Ring>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', flex: 1, lineHeight: 1.5 }}>
               Bed {today.bedTime} → up {today.wakeTime}. {today.minutes >= goal - 30 ? 'That\'s the foundation everything else stands on.' : 'A little short — tonight, protect the window.'}
-              {today.auto && <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>From your phone. Adjust it if it got something wrong.</span>}
+              {today.auto && <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>From your phone. Adjust it if it got something wrong.</span>}
             </p>
           </div>
         </>
@@ -163,12 +174,17 @@ export function SleepCard() {
         <Button variant="ghost" onClick={openEditor}>{today ? 'Adjust' : 'Log last night'}</Button>
       </div>
 
-      {/* 7-night mini bars */}
-      <div style={{ display: 'flex', gap: 5, marginTop: 14 }}>
-        {last7.map(({ day, log }) => {
+      {/* 7-night mini bars: slide along them to read each night */}
+      <ScrubLine
+        style={{ marginTop: 12 }}
+        text={night ? `${nightLabel(night.day)}: ${night.log ? `${formatDuration(night.log.minutes)}, bed ${night.log.bedTime} → up ${night.log.wakeTime}` : 'not logged'}` : null}
+        idle={avg !== null ? 'Slide along to read each night' : undefined}
+      />
+      <div {...nightScrub.bind} style={{ ...nightScrub.bind.style, display: 'flex', gap: 5, marginTop: 4 }} aria-label="The last 7 nights. Slide along to read each one.">
+        {last7.map(({ day, log }, i) => {
           const frac = log ? Math.min(1, log.minutes / goal) : 0;
           return (
-            <div key={day} style={{ flex: 1, textAlign: 'center' }} title={log ? formatDuration(log.minutes, true) : 'no data'}>
+            <div key={day} style={{ flex: 1, textAlign: 'center', ...scrubDim(nightScrub.active, i) }} title={log ? formatDuration(log.minutes, true) : 'no data'}>
               <div style={{ height: 34, borderRadius: 7, background: 'var(--surface-tint)', position: 'relative', overflow: 'hidden' }}>
                 <motion.div
                   initial={{ height: 0 }}
@@ -294,12 +310,12 @@ export function ScreenCard() {
             <span className="num" style={{ fontSize: 30, fontWeight: 500 }}>{today ? `${today.hours.toFixed(1)}h` : '0h'}</span>
             <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>on your phone today</span>
           </div>
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
             Your phone counts this for you and it updates as the day goes.
           </p>
           <button
             type="button" className="press" onClick={() => setEditing(true)}
-            style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, marginTop: 10 }}
+            style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500, marginTop: 10 }}
           >
             Add time on other screens
           </button>
@@ -307,7 +323,7 @@ export function ScreenCard() {
       )}
 
       {source === 'phone' && today && !today.auto && !editing && (
-        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
           You set today to {today.hours}h by hand.{' '}
           <button type="button" className="press" onClick={usePhone} style={{ color: 'var(--accent)', fontWeight: 500 }}>
             Use the phone&apos;s count instead
@@ -317,15 +333,15 @@ export function ScreenCard() {
 
       {showSlider && (
         <>
-          {today && source !== 'phone' && <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>Logged today: {today.hours}h — adjust below if the evening changed things.</p>}
-          {editing && source === 'phone' && <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8 }}>Set your whole day, PC and TV included. The phone&apos;s count won&apos;t change it after this.</p>}
+          {today && source !== 'phone' && <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>Logged today: {today.hours}h — adjust below if the evening changed things.</p>}
+          {editing && source === 'phone' && <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>Set your whole day, PC and TV included. The phone&apos;s count won&apos;t change it after this.</p>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <input
               type="range" min={0} max={max} step={0.5} value={hours}
               onChange={(e) => { setEditing(true); setHours(parseFloat(e.target.value)); }}
               style={{ flex: 1, accentColor: 'var(--accent)' }}
             />
-            <span className="num" style={{ fontSize: 19, fontWeight: 500, minWidth: 52, textAlign: 'right' }}>{hours.toFixed(1)}h</span>
+            <span className="num" style={{ fontSize: 20, fontWeight: 500, minWidth: 52, textAlign: 'right' }}>{hours.toFixed(1)}h</span>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <Button
@@ -345,102 +361,14 @@ export function ScreenCard() {
       {source === 'ask' && (
         <button
           type="button" className="press" onClick={() => void openUsageAccess()}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--accent)', fontWeight: 500, marginTop: 12 }}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--accent)', fontWeight: 500, marginTop: 12 }}
         >
           <Icon name="DeviceDesktop" size={14} /> Let your phone fill this in (turn on usage access)
         </button>
       )}
 
-      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 10 }}>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
         No judgment here — the number is just information. Seeing it daily is what changes it.
-      </p>
-    </Card>
-  );
-}
-
-// ==================== Year-in-pixels mosaic ====================
-export function YearMosaic() {
-  const { data } = useStore();
-  const t = todayISO();
-  const [offset, setOffset] = useState(0); // 0 = current month, -1 = last month...
-  const [selected, setSelected] = useState<string | null>(null);
-
-  const now = new Date();
-  const view = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-  const y = view.getFullYear();
-  const m = view.getMonth();
-  const firstDay = new Date(y, m, 1).getDay(); // 0 Sun
-  const dim = new Date(y, m + 1, 0).getDate();
-  const monthName = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m];
-
-  const cells: (string | null)[] = [];
-  for (let i = 0; i < firstDay; i++) cells.push(null);
-  for (let d = 1; d <= dim; d++) cells.push(`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
-
-  const dayInfo = (iso: string) => {
-    const r = data.ratings.find((x) => x.date === iso);
-    return { rating: r?.rating ?? 0, note: r?.note };
-  };
-
-  const sel = selected ? dayInfo(selected) : null;
-
-  return (
-    <Card style={{ padding: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-        <button onClick={() => { setOffset((o) => o - 1); setSelected(null); }} className="press lr-monthnav" aria-label="Previous month"><Icon name="ChevronRight" size={16} style={{ transform: 'rotate(180deg)' }} /></button>
-        <p style={{ fontSize: 15, fontWeight: 500 }}>{monthName} {y}</p>
-        <button
-          onClick={() => { setOffset((o) => Math.min(0, o + 1)); setSelected(null); }}
-          className="press lr-monthnav"
-          disabled={offset >= 0}
-          aria-label="Next month"
-        >
-          <Icon name="ChevronRight" size={16} />
-        </button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 5 }}>
-        {cells.map((iso, i) => {
-          if (!iso) return <div key={`e${i}`} />;
-          const info = dayInfo(iso);
-          const isToday = iso === t;
-          const isFuture = iso > t;
-          return (
-            <motion.button
-              key={iso}
-              whileHover={{ scale: 1.18 }}
-              whileTap={{ scale: 0.92 }}
-              onClick={() => setSelected(iso === selected ? null : iso)}
-              disabled={isFuture}
-              title={`${iso}: ${info.rating ? `${info.rating}/5` : 'not logged'}`}
-              style={{
-                aspectRatio: '1', borderRadius: 8,
-                background: info.rating === 0 ? 'var(--surface-tint)'
-                  : info.rating <= 2 ? 'var(--bad-soft)' : info.rating === 3 ? 'var(--warn-soft)' : 'var(--good-soft)',
-                border: isToday ? '1.5px solid var(--accent)' : selected === iso ? '1.5px solid var(--text)' : '1px solid transparent',
-                color: info.rating >= 4 ? 'var(--good)' : info.rating === 3 ? 'var(--warn)' : info.rating > 0 ? 'var(--bad)' : 'var(--text-muted)',
-                fontSize: 10.5, fontWeight: 500, cursor: isFuture ? 'default' : 'pointer', opacity: isFuture ? 0.35 : 1,
-              }}
-            >
-              {info.rating > 0 ? info.rating : new Date(iso + 'T12:00:00').getDate()}
-            </motion.button>
-          );
-        })}
-      </div>
-      {sel && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={springSoft}
-          style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}
-        >
-          <p style={{ fontSize: 13, fontWeight: 500 }}>{prettyDate(selected!)} {sel.rating > 0 && <span style={{ color: 'var(--sand)' }}>· {'★'.repeat(sel.rating)}</span>}</p>
-          {sel.note
-            ? <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4, fontStyle: 'italic' }}>“{sel.note}”</p>
-            : <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>No note that day.</p>}
-        </motion.div>
-      )}
-      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 12 }}>
-        Your remake, one pixel per day. Tap any day for the story.
       </p>
     </Card>
   );

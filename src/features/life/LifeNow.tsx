@@ -13,6 +13,7 @@ import { markVisitedById } from '../../lib/places';
 import { hapticSuccess, hapticTap } from '../../lib/native';
 import { getPhotos, photoKeyFromRef, savePhoto, toPhotoRef, isPhotoRef } from '../../lib/photoStore';
 import type { AppData } from '../../types';
+import { nudgeWords } from '../people/peopleLogic';
 import { boredThings, nextOuting, nextSaturday, outingToday, personToMiss, pickThree } from './lifeIdeas';
 import type { BoredThing } from './lifeIdeas';
 import { startSkillPractice } from '../skills/Skills';
@@ -74,12 +75,12 @@ export function BoredButton({ onGo, onFocus5 }: { onGo: (title: string) => void;
         className="card press"
         style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px', textAlign: 'left', width: '100%' }}
       >
-        <span style={{ width: 42, height: 42, borderRadius: 14, background: 'var(--sand-soft)', color: 'var(--sand)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <span style={{ width: 42, height: 42, borderRadius: 'var(--r-sm)', background: 'var(--sand-soft)', color: 'var(--sand)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <Icon name="Smile" size={22} />
         </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>I'm bored</span>
-          <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>Three real things you could do right now</span>
+          <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Three real things you could do right now</span>
         </span>
         <Icon name="ChevronRight" size={18} style={{ color: 'var(--text-muted)' }} />
       </motion.button>
@@ -100,7 +101,7 @@ export function BoredButton({ onGo, onFocus5 }: { onGo: (title: string) => void;
                 transition={{ ...springSnappy, delay: i * 0.05 }}
                 style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '12px 14px', borderRadius: 'var(--r-md)', background: 'var(--surface-tint)' }}
               >
-                <span style={{ width: 36, height: 36, borderRadius: 12, background: 'var(--surface-solid)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <span style={{ width: 36, height: 36, borderRadius: 'var(--r-sm)', background: 'var(--surface-solid)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <Icon name={t.icon} size={18} />
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -236,12 +237,12 @@ export function OutingCard({ onGo }: { onGo: (title: string) => void }) {
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={pick.title + String(done)} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={springSoft}
           style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <span style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, background: done ? 'var(--good-soft)' : 'var(--accent-soft)', color: done ? 'var(--good)' : 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 44, height: 44, borderRadius: 'var(--r-sm)', flexShrink: 0, background: done ? 'var(--good-soft)' : 'var(--accent-soft)', color: done ? 'var(--good)' : 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={done ? 'Check' : pick.icon} size={22} />
           </span>
           <div style={{ minWidth: 0 }}>
-            <p style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>{pick.title}</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+            <p style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3 }}>{pick.title}</p>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
               {done ? 'You went out today. That counts.' : pick.line || 'Small on purpose. Ten minutes is enough.'}
             </p>
           </div>
@@ -257,7 +258,7 @@ export function OutingCard({ onGo }: { onGo: (title: string) => void }) {
       )}
       {!done && askMin && (
         <div style={{ marginTop: 14 }}>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 8 }}>About how long were you out?</p>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>About how long were you out?</p>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {[10, 20, 30, 60].map((m) => (
               <button key={m} type="button" className="press" onClick={() => went(m)}
@@ -279,11 +280,11 @@ export function OutingCard({ onGo }: { onGo: (title: string) => void }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         {todayPhoto ? (
           <button type="button" className="press" onClick={() => setBigPhoto(todayPhoto)} aria-label="Today's photo"
-            style={{ width: 56, height: 56, borderRadius: 14, overflow: 'hidden', flexShrink: 0, padding: 0 }}>
+            style={{ width: 56, height: 56, borderRadius: 'var(--r-sm)', overflow: 'hidden', flexShrink: 0, padding: 0 }}>
             <img src={todayPhoto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           </button>
         ) : (
-          <span style={{ width: 56, height: 56, borderRadius: 14, flexShrink: 0, border: '1.5px dashed var(--line-strong)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 56, height: 56, borderRadius: 'var(--r-sm)', flexShrink: 0, border: '1.5px dashed var(--line-strong)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="Camera" size={20} />
           </span>
         )}
@@ -300,10 +301,10 @@ export function OutingCard({ onGo }: { onGo: (title: string) => void }) {
           {strip.map((s) => (
             <div key={s.date} style={{ flex: 1, textAlign: 'center' }}>
               <button type="button" className="press" disabled={!s.url} onClick={() => s.url && setBigPhoto(s.url)} aria-label={`Photo from ${s.date}`}
-                style={{ width: '100%', aspectRatio: '1', borderRadius: 10, overflow: 'hidden', padding: 0, background: s.done ? 'var(--good-soft)' : 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--good)' }}>
+                style={{ width: '100%', aspectRatio: '1', borderRadius: 'var(--r-sm)', overflow: 'hidden', padding: 0, background: s.done ? 'var(--good-soft)' : 'var(--surface-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--good)' }}>
                 {s.url ? <img src={s.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : s.done ? <Icon name="Check" size={14} /> : null}
               </button>
-              <p style={{ fontSize: 9.5, color: 'var(--text-muted)', marginTop: 3 }}>{weekdayShort(s.date)[0]}</p>
+              <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3 }}>{weekdayShort(s.date)[0]}</p>
             </div>
           ))}
         </div>
@@ -325,7 +326,7 @@ export function OutingSetting() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
         <div>
           <p style={{ fontSize: 15, fontWeight: 500 }}>One small outing a day</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5, maxWidth: 380 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.5, maxWidth: 380 }}>
             Each day, one short trip out: a place you saved, or something that works anywhere. It comes with a photo a day from outside. Up to you.
           </p>
         </div>
@@ -351,7 +352,8 @@ export function PeopleNudge() {
   const [snoozed, setSnoozed] = useState<string[]>(readSnoozed);
   const due = personToMiss(data, snoozed);
   if (!due) return null;
-  const { person, days } = due;
+  const { person, days, seen } = due;
+  const words = nudgeWords(person, days, seen);
 
   const notToday = () => {
     hapticTap();
@@ -366,6 +368,12 @@ export function PeopleNudge() {
     toast(`Good. ${person.name} will be glad you did.`);
   };
 
+  const metUp = () => {
+    hapticSuccess();
+    update((d) => { const p = d.people.find((x) => x.id === person.id); if (p) { p.lastMet = todayISO(); p.lastContact = todayISO(); } });
+    toast('The best kind of catching up.');
+  };
+
   const planMeet = () => {
     hapticSuccess();
     const date = nextSaturday();
@@ -373,20 +381,18 @@ export function PeopleNudge() {
     toast(`Added to your plans for ${date === todayISO() ? 'today' : 'Saturday'}`);
   };
 
-  const how = person.contact === 'call' ? 'A quick call?' : person.contact === 'text' ? 'A quick message?' : 'Time to see each other?';
-
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={springSoft}>
       <Card style={{ padding: 18 }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <span style={{ width: 42, height: 42, borderRadius: 14, flexShrink: 0, background: 'var(--sand-soft)', color: 'var(--sand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 16 }}>
+          <span style={{ width: 42, height: 42, borderRadius: 'var(--r-sm)', flexShrink: 0, background: 'var(--sand-soft)', color: 'var(--sand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 15 }}>
             {person.name.slice(0, 1).toUpperCase()}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <p className="eyebrow" style={{ margin: 0 }}>Someone you miss</p>
             <p style={{ fontSize: 15, fontWeight: 600, marginTop: 2 }}>{person.name}</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 1 }}>
-              {days === 1 ? 'A day' : `${days} days`} since you were in touch. {how}
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 1 }}>
+              {words.line} {words.ask}
             </p>
           </div>
         </div>
@@ -394,7 +400,7 @@ export function PeopleNudge() {
           {person.contact === 'meet' ? (
             <>
               <Button onClick={planMeet}><Icon name="CalendarCheck" size={15} /> Plan a meetup</Button>
-              <Button variant="ghost" onClick={reached}>We talked</Button>
+              <Button variant="ghost" onClick={metUp}>We met up</Button>
             </>
           ) : (
             <Button onClick={reached}>

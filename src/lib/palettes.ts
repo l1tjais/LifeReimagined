@@ -121,6 +121,8 @@ export function cleanLook(v: unknown): LookSettings | undefined {
     canvas: pick(o.canvas, ['cool', 'warm'] as const),
     dark: pick(o.dark, ['blue', 'black'] as const),
     evening: pick(o.evening, ['off', 'dark', 'grey'] as const),
+    sky: typeof o.sky === 'boolean' ? o.sky : undefined,
+    dayLine: typeof o.dayLine === 'boolean' ? o.dayLine : undefined,
   };
   return out;
 }

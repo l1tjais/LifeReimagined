@@ -40,6 +40,30 @@ export interface Transaction {
   recurring?: 'monthly' | 'weekly';
   tag?: 'stuff' | 'experience'; // buy-vs-experience tracker
   pot?: 'outing'; // paid from the going-out pot, so it doesn't eat into "safe to spend"
+  /** Name of the bank app whose notification this came from (added by itself). */
+  fromApp?: string;
+  /** Added from a bank notification and not looked over yet. Missing means looked over. */
+  toCheck?: boolean;
+}
+
+/** The five-minute monthly money check-in, one per month. */
+export interface MoneyCheckin {
+  month: string; // YYYY-MM the check-in was for (the month starting)
+  doneOn: string; // YYYY-MM-DD
+  line?: string; // "What do you want your money to do this month?"
+  lastSpentCents: number; // what last month came to, kept so the line still makes sense later
+  lastIncomeCents: number;
+}
+
+/**
+ * Payments from bank notifications (Android). Off until switched on. Only the
+ * amount, the shop name and the time are kept from a notification; the rest is dropped.
+ */
+export interface BankNotesSettings {
+  enabled: boolean;
+  apps: { pkg: string; label: string }[]; // the only apps whose notifications are read
+  /** Recent payments already added (amount|shop|minute), so the same one shown twice is added once. */
+  seen?: string[];
 }
 
 export interface Budget {
@@ -71,6 +95,23 @@ export interface ShoppingItem {
   name: string;
   checked: boolean;
   addedFrom?: string; // recipeId
+}
+
+/** Something you have in the kitchen right now (Meals → Kitchen). */
+export interface KitchenItem {
+  id: string;
+  name: string;
+  addedOn: string; // YYYY-MM-DD
+}
+
+/** Gentle body nudges: a glass of water at home, and a stretch after long sitting. */
+export interface BodyNudges {
+  /** Remind you to drink only while you're at home and nothing is logged yet today. Missing means on. */
+  water?: boolean;
+  /** Android: a nudge to stand and stretch when the phone has counted no steps for a while. Missing means off. */
+  stretch?: boolean;
+  /** Minutes without moving before the stretch nudge (45, 60 or 90; unset = 60). */
+  stretchMin?: number;
 }
 
 /** One class in the weekly school timetable. It repeats every week on its day. */
@@ -183,6 +224,31 @@ export interface Person {
   lastContact?: string; // YYYY-MM-DD
   lastMet?: string; // YYYY-MM-DD — last time seen in person (friendship radar)
   cadence: 'weekly' | 'monthly';
+  /** How many days until a gentle nudge (7, 14, 30, 60 or 90). Missing means 7 for weekly, 30 for monthly. */
+  everyDays?: number;
+  /** false = never nudge about this person. Missing means on. */
+  nudge?: boolean;
+  /** Phone numbers linked to this person, only used to count calls and texts (Android, when that's on). */
+  phones?: string[];
+  /** Calls and texts with this person, one row a day, from the phone. Kept about six months. */
+  talks?: TalkDay[];
+  /** Up to when (ms) the phone's calls and texts were already counted for this person. */
+  talksUpTo?: number;
+}
+
+/** One day of calls and texts with a person. Only counts: never message text, never other numbers. */
+export interface TalkDay {
+  date: string; // YYYY-MM-DD
+  callMin: number; // minutes on answered calls
+  calls: number; // answered calls
+  texts: number; // texts sent and received
+}
+
+export interface PeopleSettings {
+  /** A gentle phone notification when someone is due. Missing means on. */
+  nudges?: boolean;
+  /** Count calls and texts with your people as people time (Android). Missing means off. */
+  fromPhone?: boolean;
 }
 
 export interface WeeklyReview {
@@ -211,6 +277,10 @@ export interface LookSettings {
   dark?: 'blue' | 'black';
   /** After digital sunset: no change (default), go dark, or go dark and fade the colors. */
   evening?: 'off' | 'dark' | 'grey';
+  /** Today follows the sky: a soft sky above Today and a sun in the big tile that follow the real sun. Missing means on. */
+  sky?: boolean;
+  /** The slim line under the greeting showing how far your day is. Missing means on. */
+  dayLine?: boolean;
 }
 
 export interface ContextCard {
@@ -353,6 +423,11 @@ export interface Book {
   totalPages: number;
   currentPage: number;
   finishedAt?: string; // YYYY-MM-DD
+  /** The book's number from its barcode (ISBN-13), when it was scanned or typed. */
+  isbn?: string;
+  startedAt?: string; // YYYY-MM-DD
+  /** Pages read, one entry per day you moved the bookmark forward. */
+  reads?: { date: string; pages: number }[];
 }
 
 export interface FixedBill {
@@ -499,10 +574,28 @@ export interface Skill {
   createdAt: string; // YYYY-MM-DD
   /** Set aside for now: kept, but not offered. */
   resting?: boolean;
+  /** The ready-made path it came from, so the next stage can be offered. */
+  pathId?: string;
 }
 
 /** What a chapter leans toward. Today pushes the matching things up. */
 export type ChapterLean = 'outside' | 'move' | 'sleep' | 'screens' | 'people' | 'money' | 'calm' | 'learn' | 'own';
+
+/** What a chapter goal counts. Every one of them is something you do away from the screen. */
+export type ChapterGoalKind =
+  | 'outsideMin' | 'daysOut' | 'newPlaces' | 'moveDays' | 'stepGoalDays' | 'goodNights'
+  | 'lowScreenDays' | 'pausesChose' | 'peopleMet' | 'noSpendDays' | 'goodDays' | 'calmMoods'
+  | 'practiceMin' | 'practiceDays' | 'smallSteps';
+
+/** One goal of a chapter. The target is fixed when the chapter starts. */
+export interface ChapterGoal {
+  id: string;
+  kind: ChapterGoalKind;
+  target: number;
+}
+
+/** How hard a chapter's goals are. */
+export type ChapterPace = 'gentle' | 'steady' | 'stretch';
 
 /** A chapter: a theme for about three months, like "Winter: get outside more". */
 export interface Chapter {
@@ -521,6 +614,46 @@ export interface Chapter {
     felt?: 'better' | 'okay' | 'didnt'; // how it went, in your words
     keep?: string; // what you keep from it
   };
+  /** Three goals, reached by living. Two of three clear the chapter and open the next one. */
+  goals?: ChapterGoal[];
+  pace?: ChapterPace;
+  /** Goal id → the day it was reached. Reached goals stay reached. */
+  reached?: Record<string, string>;
+  /** The day the second goal was reached: the chapter is cleared and the next one is open. */
+  clearedOn?: string;
+  /** You've seen the "chapter cleared" moment on Today. */
+  clearSeen?: boolean;
+}
+
+/** One of the three small things on a rough day. */
+export interface RoughThing {
+  id: string;
+  title: string;
+  /** What ticking it does: a habit's tiny version, a glass of water, five minutes outside, or just a tick. */
+  kind: 'habit' | 'water' | 'outside' | 'task' | 'person' | 'plain';
+  ref?: string; // habit, task or person id
+  done?: boolean;
+  /** What ticking it logged (the water or outside entry), so unticking takes it back. */
+  logId?: string;
+  /** A person's last contact before you ticked "send one message", to put back on untick. */
+  prev?: string;
+}
+
+/** "Rough day": today is cut down to three small things. Only today's is kept. */
+export interface RoughDay {
+  date: string; // YYYY-MM-DD
+  things: RoughThing[];
+  /** You chose to see the rest of Today anyway. */
+  showAll?: boolean;
+}
+
+/** A big win: something you did that you can be proud of. Shown back to you on hard days. */
+export interface Win {
+  id: string;
+  date: string; // YYYY-MM-DD it happened
+  text: string;
+  /** Where it came from when the app spotted it; missing means you wrote it yourself. */
+  from?: 'bigThing' | 'place' | 'book' | 'chapter' | 'skill' | 'experiment' | 'review';
 }
 
 export interface AppData {
@@ -533,6 +666,7 @@ export interface AppData {
   recipes: Recipe[];
   mealPlan: MealPlanEntry[];
   shopping: ShoppingItem[];
+  kitchen: KitchenItem[]; // what you have in the kitchen (Meals → Kitchen)
   tasks: Task[];
   ratings: DayRating[];
   focusSessions: FocusSession[];
@@ -562,7 +696,10 @@ export interface AppData {
   skills: Skill[]; // skills you're building in tiny practice steps (Life → Skills)
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
   about?: AboutYou; // what you told the app about yourself (Life → About you)
+  noSpendDays: string[]; // YYYY-MM-DD days you marked "no-spend day" with the button
+  moneyCheckins: MoneyCheckin[]; // the monthly money check-in
   chapters: Chapter[]; // three-month themes (Life → Chapter); at most one open at a time
+  wins: Win[]; // big win journal (Life → Looking back), shown back on rough days
   settings: {
     theme: 'system' | 'light' | 'dark';
     accentPalette: AccentPalette;
@@ -572,8 +709,16 @@ export interface AppData {
     look?: LookSettings;
     reducedMotion: boolean;
     tinyDay?: string; // YYYY-MM-DD: "rough day" is on, so habits show their tiny versions
+    /** Today cut down to three small things (the rough day button on Today). */
+    roughDay?: RoughDay;
+    /** Wins the app spotted that you said no to, by their key, so they aren't offered again. */
+    winSkips?: string[];
     /** Soft sounds on taps, switches and finished things. Missing means on. */
     sounds?: boolean;
+    /** Different little buzzes for taps, done things and big wins (phone only). Missing means on. */
+    vibration?: boolean;
+    /** A few snowflakes, leaves or petals drifting on Today for a moment. Missing means on. */
+    seasonal?: boolean;
     /** A backup file saved to the phone once a week. Missing means on. */
     weeklyBackup?: boolean;
     immersiveMode: boolean; // time-of-day ambient tinting (morning / afternoon / night)
@@ -595,6 +740,7 @@ export interface AppData {
     automationsEnabled: boolean; // master switch for quiet automations (rollover, shopping digest)
     waterGoal: number; // glasses per day (hydration pace bell)
     radarDays: number; // friendship radar window (days since last met)
+    people?: PeopleSettings; // gentle nudges, and calls and texts from the phone (off until switched on)
     hourlyValueCents: number; // "my time is worth X/h" — powers the real-life value converter
     // Subscriptions you said you cancelled (lower-case title + the day you said so).
     // Past payments stay in your history; a payment after that day brings it back.
@@ -609,6 +755,8 @@ export interface AppData {
     dailyOutingGoal?: boolean; // one small outing a day (Life); missing means off
     appPause?: AppPauseSettings; // the pause before games and apps you picked (Android)
     quiet?: QuietSettings; // phone-free mornings and bedtimes; missing means on, with times from your sleep log
+    bedsideClock?: boolean; // a dim clock that stays on while the phone charges at night; missing means on
+    appIcon?: 'same' | 'season' | 'chapter'; // the home screen icon (Android); missing means always the same
     billHeadsUpDays?: number; // remind this many days before a bill (0 = off; unset = 2)
     outingPotCents?: number; // money set aside each month for going out (0/unset = no pot)
     weekPlannedFor?: string; // Monday (YYYY-MM-DD) of the last week planned with "Plan the week"
@@ -617,9 +765,39 @@ export interface AppData {
     /** Parts of the app you switched off (Settings > What you use). Missing means on; nothing is deleted. */
     features?: Partial<Record<string, boolean>>;
     phoneHealth?: PhoneHealthSettings; // steps, sleep and workouts from the phone (Android)
+    /** The monthly "what to drop" look at what you don't use (src/lib/dropReview.ts). */
+    dropReview?: DropReviewState;
+    /** Try new features early (src/lib/early.ts). Missing means off. */
+    early?: EarlySettings;
     stepGoal?: number; // steps a day (unset = 8000)
+    bankNotes?: BankNotesSettings; // payments from bank notifications (Android); missing means off
+    /** YYYY-MM of a month whose check-in you said "not this month" to. */
+    checkinSkipped?: string;
+    /** Fill in a scanned book's title and pages by sending only its ISBN to Open Library. Missing means on. */
+    bookLookup?: boolean;
+    bodyNudges?: BodyNudges; // water at home and stretch after long sitting
     phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Life, +, Health, Money (new) or Today, Health, +, Money, Plans
   };
+}
+
+/** The monthly "what to drop" look (src/lib/dropReview.ts). */
+export interface DropReviewState {
+  /** The first day the app started noticing which screens you open. */
+  since?: string;
+  /** The last day you opened each screen, by screen id (health, money, meals, plans, life). */
+  opened?: Partial<Record<string, string>>;
+  /** Things you said to keep (a part id, or habit:<id>), and the day you said so. */
+  kept?: Record<string, string>;
+  /** The month (YYYY-MM) the monthly tidy was last looked at, so it shows once a month. */
+  seen?: string;
+}
+
+/** Try new features early (src/lib/early.ts). */
+export interface EarlySettings {
+  /** The main switch. Missing means off. */
+  on?: boolean;
+  /** Early features you switched off one by one, by id. */
+  off?: Record<string, boolean>;
 }
 
 export interface SavedPlace { lat: number; lon: number }

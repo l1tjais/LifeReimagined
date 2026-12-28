@@ -346,8 +346,12 @@ export const energyQuest = (d: AppData): EnergyQuest => {
 export interface NoSpendSummary {
   streak: number;
   noSpendToday: boolean;
-  daysLast7: { date: string; spentCents: number }[];
+  /** You pressed "No-spend day" today and nothing has been spent since. */
+  markedToday: boolean;
+  daysLast7: { date: string; spentCents: number; marked: boolean }[];
   countLast7: number;
+  /** Days this month you marked as no-spend (and really spent nothing). */
+  markedThisMonth: number;
 }
 
 export const noSpendSummary = (d: AppData): NoSpendSummary => {
@@ -360,16 +364,26 @@ export const noSpendSummary = (d: AppData): NoSpendSummary => {
   }
 
   const today = todayISO();
+  // A marked day only counts while nothing was spent that day.
+  const marked = new Set((d.noSpendDays ?? []).filter((x) => !spentByDate.get(x)));
   const daysLast7 = lastNDays(7).map((date) => ({
     date,
     spentCents: spentByDate.get(date) ?? 0,
+    marked: marked.has(date),
   }));
   const countLast7 = daysLast7.filter((x) => x.spentCents === 0).length;
   const noSpendToday = (spentByDate.get(today) ?? 0) === 0;
+  const markedToday = marked.has(today);
+  const month = today.slice(0, 7);
+  const markedThisMonth = [...marked].filter((x) => x.slice(0, 7) === month).length;
 
   // Brand-new account with no recorded expenses shouldn't report a fake 365-day streak.
   if (earliestExpense === null) {
-    return { streak: 0, noSpendToday: true, daysLast7, countLast7 };
+    // Days you marked still make a streak.
+    let streak = 0;
+    let day = markedToday ? today : addDays(today, -1);
+    while (marked.has(day) && streak < 365) { streak += 1; day = addDays(day, -1); }
+    return { streak, noSpendToday: true, markedToday, daysLast7, countLast7, markedThisMonth };
   }
 
   let streak = 0;
@@ -380,5 +394,5 @@ export const noSpendSummary = (d: AppData): NoSpendSummary => {
     if (day <= earliestExpense) break;
     day = addDays(day, -1);
   }
-  return { streak, noSpendToday, daysLast7, countLast7 };
+  return { streak, noSpendToday, markedToday, daysLast7, countLast7, markedThisMonth };
 };

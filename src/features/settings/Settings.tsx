@@ -1,3 +1,6 @@
+import { DropReviewCard, EarlyFeaturesCard, dropSummary } from './DropReview';
+import { dropIdeas } from '../../lib/dropReview';
+import { earlyEnabled } from '../../lib/early';
 import { Fold } from '../../ui/Fold';
 import { setSoundsEnabled } from '../../lib/sound';
 import { useEffect, useRef, useState } from 'react';
@@ -11,7 +14,7 @@ import { getSavedSyncUrl, ingestTransferData, prepareTransferData, pullFromSyncH
 import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
 import { listPreSyncSnapshots, loadPreSyncSnapshot, savePreSyncSnapshot, SNAPSHOT_REASON_LABEL } from '../../lib/syncBackup';
 import type { SnapshotInfo } from '../../lib/syncBackup';
-import { isAndroidNative } from '../../lib/native';
+import { isAndroidNative, setVibrationEnabled } from '../../lib/native';
 import { backupFilesAvailable, backupPlace, KEEP_WEEKLY, lastWeeklyBackup, lastWeeklyBackupFailed, listBackupFiles, readBackupFile, saveBackupFile, WEEKLY_PREFIX } from '../../lib/weeklyBackup';
 import type { BackupFile } from '../../lib/weeklyBackup';
 import { APP_VERSION, GITHUB_RELEASES_URL } from '../../lib/version';
@@ -23,7 +26,9 @@ import { AutomationsCard } from '../automations/Automations';
 import { PlaceSettingsCard } from './PlaceSettings';
 import { PauseSettingsCard } from '../pause/PauseSettings';
 import { QuietSettingsCard, quietSummary } from '../quiet/QuietSettings';
+import { AppIconSetting } from '../calm/AppIcon';
 import { FeatureSettingsCard, featuresSummary } from './FeatureSettings';
+import { BodyNudgeSettingsCard, bodyNudgesSummary } from '../health/BodyNudgeSettings';
 import { parseHHMM, todayISO } from '../../lib/date';
 import { MAIN_COLORS, RING_SETS } from '../../lib/palettes';
 import type { LookSettings } from '../../types';
@@ -255,9 +260,12 @@ export function Settings() {
           <h1 className="lr-page-title">Settings</h1>
         </StaggerItem>
 
-        <Fold id="set-features" icon="Sliders" title="What you use" summary={featuresSummary(data.settings.features)}>
+        <Fold id="set-features" icon="Sliders" title="What you use" summary={`${featuresSummary(data.settings.features)}${dropSummary(dropIdeas(data).length)}`}>
           <StaggerItem>
-            <FeatureSettingsCard />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <DropReviewCard />
+              <FeatureSettingsCard />
+            </div>
           </StaggerItem>
         </Fold>
 
@@ -266,7 +274,7 @@ export function Settings() {
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>Appearance</p>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Theme</span>
+              <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Theme</span>
               <Segmented
                 value={data.settings.theme}
                 onChange={(v) => update((d) => { d.settings.theme = v; })}
@@ -279,10 +287,11 @@ export function Settings() {
             </div>
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <LookPicker />
+            <AppIconSetting />
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Reduced motion</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Reduced motion</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   Calms every animation in the app — springs become fades. Also follows your
                   system's reduce-motion setting automatically.
@@ -297,7 +306,7 @@ export function Settings() {
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Sounds</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Sounds</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   Soft taps when you press things, and a small chime when you finish something.
                 </p>
@@ -308,11 +317,43 @@ export function Settings() {
                 label="Sounds"
               />
             </div>
+            {isAndroidNative() && (
+              <>
+                <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+                  <div>
+                    <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Vibration</p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
+                      A light tick for taps, a short buzz when you finish something, and a bigger one for big wins.
+                    </p>
+                  </div>
+                  <Toggle
+                    checked={data.settings.vibration !== false}
+                    onChange={(v) => { setVibrationEnabled(v); update((d) => { d.settings.vibration = v; }); }}
+                    label="Vibration"
+                  />
+                </div>
+              </>
+            )}
+            <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+              <div>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Seasonal touches</p>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
+                  A few snowflakes, leaves or petals drift across Today for a moment when you open the app.
+                </p>
+              </div>
+              <Toggle
+                checked={data.settings.seasonal !== false}
+                onChange={(v) => update((d) => { d.settings.seasonal = v; })}
+                label="Seasonal touches"
+              />
+            </div>
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 12 }}>Layout</p>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Bottom bar on the phone</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Bottom bar on the phone</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   {(data.settings.phoneBar ?? 'life') === 'life'
                     ? 'Today, Life, Health, Money. Plans opens from Today, Meals sits in Health.'
@@ -330,7 +371,7 @@ export function Settings() {
             </div>
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Card density</span>
+              <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Card density</span>
               <Segmented
                 value={data.settings.layoutDensity}
                 onChange={(v) => update((d) => { d.settings.layoutDensity = v; })}
@@ -342,7 +383,7 @@ export function Settings() {
             </div>
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Content width</span>
+              <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Content width</span>
               <Segmented
                 value={data.settings.contentWidth}
                 onChange={(v) => update((d) => { d.settings.contentWidth = v; })}
@@ -368,12 +409,12 @@ export function Settings() {
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Daily energy quest</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
               The energy graph, gamified gently: one check-in a day, a streak for showing up.
               Your goal is the level a "good day" means for you.
             </p>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Goal level (1–5)</span>
+              <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Goal level (1–5)</span>
               <Segmented
                 value={String(data.settings.energyGoal)}
                 onChange={(v) => update((d) => { d.settings.energyGoal = Math.max(1, Math.min(5, parseInt(v, 10) || 4)); })}
@@ -450,11 +491,17 @@ export function Settings() {
         </StaggerItem>
         </Fold>
 
+        <Fold id="set-body" icon="Stretching" title="Body nudges" summary={bodyNudgesSummary(data)}>
+        <StaggerItem>
+          <BodyNudgeSettingsCard />
+        </StaggerItem>
+        </Fold>
+
         <Fold id="set-rhythms" icon="MoonStars" title="Life rhythms" summary="Digital sunset, outdoor goal, reminders">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Life rhythms</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
               The quiet guardrails: when the tech day ends, and how much time outside you're aiming for.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
@@ -482,7 +529,7 @@ export function Settings() {
             <div style={{ height: 1, background: 'var(--line)', margin: '6px 0 14px' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Outside reminder</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Outside reminder</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   After 14:00, one quiet nudge if the outside goal is still open. Never more than once a day.
                 </p>
@@ -496,7 +543,7 @@ export function Settings() {
             <div style={{ height: 1, background: 'var(--line)', margin: '14px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Evening wind-down guard</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Evening wind-down guard</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   After your digital sunset, shows a gentle full-screen pause once per evening asking what you came for.
                 </p>
@@ -510,7 +557,7 @@ export function Settings() {
             <div style={{ height: 1, background: 'var(--line)', margin: '14px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Evening soft curtain</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Evening soft curtain</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
                   After sunset, tucks Money and Plans away on the Today screen so you can wind down peacefully.
                 </p>
@@ -524,9 +571,9 @@ export function Settings() {
             <div style={{ height: 1, background: 'var(--line)', margin: '14px 0' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Gentle notifications</p>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Gentle notifications</p>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 }}>
-                  On Android and desktop, sends quiet reminders for your afternoon outside goal, digital sunset, and Sunday review.
+                  On Android and desktop, sends quiet reminders for your afternoon outside goal, digital sunset, Sunday review, and body nudges.
                 </p>
                 <button
                   type="button"
@@ -567,7 +614,7 @@ export function Settings() {
               <Icon name="Wifi" size={16} style={{ color: 'var(--accent)' }} />
               <p style={{ fontSize: 14, fontWeight: 500 }}>Local Wi-Fi sync</p>
             </div>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
               Sync PC and phone directly over your home Wi-Fi with a temporary 6-digit PIN — zero cloud accounts.
             </p>
             {canHostSync && (
@@ -576,7 +623,7 @@ export function Settings() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: 180 }}>
                       <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Scan the QR code on your phone, or enter these manually:</p>
-                      <p className="num" style={{ fontSize: 14.5, fontWeight: 500, marginTop: 4 }}>{hostInfo.url}</p>
+                      <p className="num" style={{ fontSize: 14, fontWeight: 500, marginTop: 4 }}>{hostInfo.url}</p>
                       <p className="num" style={{ fontSize: 22, fontWeight: 500, color: 'var(--accent)', letterSpacing: '0.12em', marginTop: 4 }}>
                         PIN {hostInfo.pin}
                       </p>
@@ -629,11 +676,17 @@ export function Settings() {
         <UpdatesCard />
         </Fold>
 
+        <Fold id="set-early" icon="Sparkles" title="Try new things early" summary={earlyEnabled(data) ? 'On · new things show before they’re finished' : 'Off · see new features before they’re finished'}>
+          <StaggerItem>
+            <EarlyFeaturesCard />
+          </StaggerItem>
+        </Fold>
+
         <Fold id="set-data" icon="Download" title="Your data" summary={data.settings.weeklyBackup === false || !backupFilesAvailable() ? 'Backups and the tour' : 'Weekly backup on'}>
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Your data</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
               Everything lives on this device. Export a backup to move it to another device, or keep it safe.
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -714,7 +767,7 @@ function ResetCard() {
   return (
     <Card style={{ padding: 20 }}>
       <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Setup and reset</p>
-      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
         Set up again walks through the setup with your answers already filled in; anything you add is kept next to what you have. Start clean clears your entries but keeps your profile and settings. Load demo data swaps everything for made-up sample entries. Each one saves a safety copy first, which you can bring back under Your data.
       </p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -905,7 +958,7 @@ function UpdatesCard() {
           </Chip>
         </div>
 
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
           {android
             ? 'Checks GitHub Releases and updates inside the app. Small updates apply in seconds; bigger ones download here and Android asks you to confirm the install.'
             : hasElectronUpdater
@@ -914,20 +967,20 @@ function UpdatesCard() {
         </p>
 
         {status === 'up-to-date' && (
-          <p style={{ fontSize: 12.5, color: 'var(--good)', marginBottom: 12 }}>
+          <p style={{ fontSize: 12, color: 'var(--good)', marginBottom: 12 }}>
             You’re on the latest version (v{APP_VERSION}).
           </p>
         )}
 
         {status === 'error' && errorMsg && (
-          <p style={{ fontSize: 12.5, color: 'var(--bad)', marginBottom: 12, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+          <p style={{ fontSize: 12, color: 'var(--bad)', marginBottom: 12, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
             {errorMsg}
           </p>
         )}
 
         {(status === 'available' || status === 'downloading') && availableVersion && (
           <div style={{ background: 'var(--accent-soft)', borderRadius: 'var(--r-md)', padding: 12, marginBottom: 12 }}>
-            <p style={{ fontSize: 13.5, fontWeight: 500 }}>Version v{availableVersion} is available</p>
+            <p style={{ fontSize: 14, fontWeight: 500 }}>Version v{availableVersion} is available</p>
             {latest?.notes && !usingElectronLive && (
               <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                 {latest.notes.replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 240)}
@@ -942,14 +995,14 @@ function UpdatesCard() {
               <span>Downloading update…</span>
               <span className="num">{progress}%</span>
             </div>
-            <div style={{ height: 6, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
-              <div style={{ width: `${progress}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg, var(--accent), var(--sand))', transition: 'width 180ms ease' }} />
+            <div style={{ height: 6, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+              <div style={{ width: `${progress}%`, height: '100%', borderRadius: 'var(--r-pill)', background: 'linear-gradient(90deg, var(--accent), var(--sand))', transition: 'width 180ms ease' }} />
             </div>
           </div>
         )}
 
         {status === 'installing' && installNote && (
-          <p style={{ fontSize: 12.5, color: 'var(--good)', marginBottom: 12, lineHeight: 1.45 }}>
+          <p style={{ fontSize: 12, color: 'var(--good)', marginBottom: 12, lineHeight: 1.45 }}>
             {installNote}
           </p>
         )}
@@ -1186,7 +1239,8 @@ function LookPicker() {
   const main = look.main ?? 'navy';
   const rings = look.rings ?? 'bright';
   const row = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' as const, gap: 10 };
-  const label = { fontSize: 13.5, color: 'var(--text-secondary)' };
+  const switchRow = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 };
+  const label = { fontSize: 14, color: 'var(--text-secondary)' };
   const hint = { fontSize: 12, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.5, maxWidth: 340 };
   const gap = <div style={{ height: 12 }} />;
   return (
@@ -1204,13 +1258,13 @@ function LookPicker() {
               onClick={() => set({ main: c.id })}
               style={{
                 display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: 6,
-                borderRadius: 14, cursor: 'pointer', background: 'var(--surface-tint)',
+                borderRadius: 'var(--r-sm)', cursor: 'pointer', background: 'var(--surface-tint)',
                 border: on ? '2px solid var(--text)' : '2px solid transparent',
                 font: 'inherit', color: 'var(--text)',
               }}
             >
-              <span style={{ position: 'relative', height: 40, borderRadius: 10, background: c.tile, display: 'block' }}>
-                <span style={{ position: 'absolute', right: 7, bottom: 7, width: 14, height: 14, borderRadius: 999, background: c.accent, boxShadow: '0 0 0 2px rgba(255,255,255,0.85)' }} />
+              <span style={{ position: 'relative', height: 40, borderRadius: 'var(--r-sm)', background: c.tile, display: 'block' }}>
+                <span style={{ position: 'absolute', right: 7, bottom: 7, width: 14, height: 14, borderRadius: 'var(--r-pill)', background: c.accent, boxShadow: '0 0 0 2px rgba(255,255,255,0.85)' }} />
               </span>
               <span style={{ fontSize: 12, fontWeight: on ? 600 : 500 }}>{c.label}</span>
             </button>
@@ -1230,9 +1284,9 @@ function LookPicker() {
                 aria-checked={on}
                 onClick={() => set({ rings: r.id })}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999, cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 'var(--r-pill)', cursor: 'pointer',
                   background: on ? 'var(--surface-tint-strong)' : 'var(--surface-tint)',
-                  border: on ? '1.5px solid var(--text)' : '1.5px solid transparent', font: 'inherit', color: 'var(--text)', fontSize: 12.5,
+                  border: on ? '1.5px solid var(--text)' : '1.5px solid transparent', font: 'inherit', color: 'var(--text)', fontSize: 12,
                 }}
               >
                 <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -1280,6 +1334,22 @@ function LookPicker() {
           onChange={(v) => set({ evening: v })}
           options={[{ value: 'off', label: 'No change' }, { value: 'dark', label: 'Dark' }, { value: 'grey', label: 'Dark and grey' }]}
         />
+      </div>
+      {gap}
+      <div style={switchRow}>
+        <div>
+          <span style={label}>Today follows the sky</span>
+          <p style={hint}>A soft glow at sunrise, clear days, golden hour and a dim evening, from the real sun where you are. Only the top of Today changes.</p>
+        </div>
+        <Toggle checked={look.sky ?? true} onChange={(v) => set({ sky: v })} label="Today follows the sky" />
+      </div>
+      {gap}
+      <div style={switchRow}>
+        <div>
+          <span style={label}>Day line</span>
+          <p style={hint}>A slim line under the greeting showing how far your day is, from waking up to bedtime.</p>
+        </div>
+        <Toggle checked={look.dayLine ?? true} onChange={(v) => set({ dayLine: v })} label="Day line" />
       </div>
     </div>
   );

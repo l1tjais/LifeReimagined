@@ -10,6 +10,7 @@ import { isoOf, lastNDays, todayISO, weekdayShort, prettyDate } from '../../lib/
 import { Button, Card, Chip, Icon, Ring, Toggle } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
 import { springSnappy } from '../../ui/motion';
+import { ScrubLine, scrubDay, scrubDim, useScrub } from '../../ui/Scrub';
 import { NumberInput } from '../../ui/Sheet';
 import { hapticSuccess, hapticTap } from '../../lib/native';
 import {
@@ -115,7 +116,7 @@ export function MovingCard() {
         )}
         {state === 'needsApp' && (
           <>
-            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.45 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.45 }}>
               This phone needs the Health Connect app first (or an update to it).
             </p>
             <Button variant="ghost" onClick={() => { void openHealthConnect(); }} style={{ marginTop: 10 }}>
@@ -124,7 +125,7 @@ export function MovingCard() {
           </>
         )}
         {state === 'notHere' && (
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.45 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.45 }}>
             Connect it in the app on your Android phone.{hasAny ? ' What your phone already sent shows below.' : ''}
           </p>
         )}
@@ -151,12 +152,12 @@ export function MovingCard() {
       <div style={{ borderTop: '1px solid var(--line)', marginTop: 16, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div>
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Outdoor workouts count as time outside</p>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Walks, runs, rides and hikes fill your Outside ring.</p>
+            <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Outdoor workouts count as time outside</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Walks, runs, rides and hikes fill your Outside ring.</p>
           </div>
           <Toggle checked={ph?.outdoor !== false} onChange={setOutdoor} label="Outdoor workouts count as time outside" />
         </div>
-        <p style={{ fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
           From Health Connect{ph?.lastSync ? `, updated ${ago(ph.lastSync)}` : ''}.{' '}
           {state === 'ready' && (
             <button type="button" className="press" onClick={() => { hapticTap(); window.dispatchEvent(new Event('lr:phone-health-sync')); }} style={{ color: 'var(--accent)', fontWeight: 500 }}>
@@ -184,6 +185,9 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
 }) {
   const t = todayISO();
   const reached = today >= goal;
+  const scrub = useScrub({ count: weekSteps.length });
+  const picked = scrub.active !== null ? weekSteps[scrub.active] : null;
+  const pickedWorkouts = picked ? recent.filter((w) => w.date === picked.day) : [];
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: onGoal ? 0 : 16 }}>
@@ -191,7 +195,7 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
         {avg !== null && <Chip tone={avg >= goal ? 'good' : 'neutral'}>avg {avg.toLocaleString()}</Chip>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <Ring value={Math.min(1, today / goal)} size={80} stroke={9} color={reached ? 'var(--good)' : 'var(--accent)'}>
+        <Ring celebrate="steps" value={Math.min(1, today / goal)} size={80} stroke={9} color={reached ? 'var(--good)' : 'var(--accent)'}>
           <div style={{ textAlign: 'center' }}>
             <p className="num" style={{ fontSize: 15, fontWeight: 600 }}><AnimatedNumber value={today} /></p>
             <p style={{ fontSize: 9, color: 'var(--text-muted)' }}>today</p>
@@ -209,13 +213,18 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
         </div>
       </div>
 
-      {/* The week as small bars */}
-      <div style={{ display: 'flex', gap: 5, marginTop: 14 }} aria-label="Steps this week">
-        {weekSteps.map(({ day, steps }) => {
+      {/* The week as small bars: slide along them to read each day */}
+      <ScrubLine
+        style={{ marginTop: 12 }}
+        text={picked ? `${scrubDay(picked.day)}: ${picked.steps !== null ? `${picked.steps.toLocaleString()} steps` : 'no steps from your phone'}${pickedWorkouts.length ? ` · ${pickedWorkouts.map((w) => workoutName(w.type).toLowerCase()).join(', ')}` : ''}` : null}
+        idle={avg !== null ? `About ${avg.toLocaleString()} a day this week` : undefined}
+      />
+      <div {...scrub.bind} style={{ ...scrub.bind.style, display: 'flex', gap: 5, marginTop: 4 }} aria-label="Steps this week. Slide along to read each day.">
+        {weekSteps.map(({ day, steps }, i) => {
           const frac = steps ? Math.min(1, steps / goal) : 0;
           const isToday = day === t;
           return (
-            <div key={day} style={{ flex: 1, textAlign: 'center' }} title={steps !== null ? `${weekdayShort(day)}: ${steps.toLocaleString()}` : `${weekdayShort(day)}: no data`}>
+            <div key={day} style={{ flex: 1, textAlign: 'center', ...scrubDim(scrub.active, i) }} title={steps !== null ? `${weekdayShort(day)}: ${steps.toLocaleString()}` : `${weekdayShort(day)}: no data`}>
               <div style={{ height: 34, borderRadius: 7, background: 'var(--surface-tint)', position: 'relative', overflow: 'hidden', outline: isToday ? '1.5px solid var(--accent)' : 'none', outlineOffset: 1 }}>
                 <motion.div
                   initial={{ height: 0 }}
@@ -239,7 +248,7 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {recent.slice(0, 6).map((w, i) => (
             <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-              <div style={{ width: 34, height: 34, borderRadius: 11, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isOutdoorWorkout(w.type) ? 'var(--good-soft)' : 'var(--accent-soft)', color: isOutdoorWorkout(w.type) ? 'var(--good)' : 'var(--accent)' }}>
+              <div style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isOutdoorWorkout(w.type) ? 'var(--good-soft)' : 'var(--accent-soft)', color: isOutdoorWorkout(w.type) ? 'var(--good)' : 'var(--accent)' }}>
                 <Icon name={isOutdoorWorkout(w.type) ? 'Shoe' : 'Activity'} size={17} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -250,7 +259,7 @@ function StepsAndWorkouts({ today, goal, avg, weekSteps, recent, onGoal }: {
               </div>
               <p className="num" style={{ fontSize: 13, color: 'var(--text-secondary)', textAlign: 'right' }}>
                 {w.minutes >= 60 ? formatDuration(w.minutes) : `${w.minutes} min`}
-                {w.km ? <><br /><span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{w.km} km</span></> : null}
+                {w.km ? <><br /><span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{w.km} km</span></> : null}
               </p>
             </div>
           ))}

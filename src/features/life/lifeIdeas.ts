@@ -2,13 +2,12 @@
 // to do when you're bored, and who you've been missing. Like the pause, it
 // only suggests what the app actually knows (your places, people, plans,
 // books and recipes) or things that are true anywhere. It never makes up a place.
-import type { AppData, OutingDay, Person } from '../../types';
+import type { AppData, OutingDay } from '../../types';
 import type { IconName } from '../../ui/bits';
 import { addDays, isPastSunset, todayISO } from '../../lib/date';
 import { buildDay } from '../../lib/dayplan';
 import { moreLikeThis } from '../about/learnMore';
 import { lightLeft, outsideMinutesToday, peopleToReach, placeIcon, placesToGo } from '../pause/logic';
-import { featureOn } from '../../lib/features';
 import { skillForBored } from '../skills/skillLogic';
 
 // ---------- One small outing a day ----------
@@ -165,20 +164,8 @@ export function pickThree(all: BoredThing[], skip: Set<string>): BoredThing[] {
 export const daysSinceISO = (iso: string | undefined, today = todayISO()): number | null =>
   iso ? Math.round((new Date(today + 'T12:00:00').getTime() - new Date(iso + 'T12:00:00').getTime()) / 86400000) : null;
 
-/** The person most overdue for a call, message or meetup, if anyone is. */
-export function personToMiss(data: AppData, skipIds: string[] = [], today = todayISO()): { person: Person; days: number } | null {
-  if (!featureOn(data, 'life.people')) return null; // switched off in Settings > What you use
-  const due = data.people
-    .filter((p) => !skipIds.includes(p.id))
-    .map((p) => {
-      const since = daysSinceISO(p.lastContact, today);
-      const target = p.cadence === 'weekly' ? 7 : 30;
-      return { person: p, days: since ?? 0, over: since === null ? -1 : since - target };
-    })
-    .filter((x) => x.over >= 0)
-    .sort((a, b) => b.over - a.over);
-  return due[0] ? { person: due[0].person, days: due[0].days } : null;
-}
+// Who's due now lives with the rest of People (it also knows "last seen" and each person's own gap).
+export { personToMiss } from '../people/peopleLogic';
 
 /** The next Saturday (today if it is one), for planning a meetup. */
 export function nextSaturday(today = todayISO()): string {

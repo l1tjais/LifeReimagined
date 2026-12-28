@@ -19,6 +19,8 @@ import { Field, NumberInput, Sheet, TextInput } from '../../ui/Sheet';
 import { useAddEffect } from '../../lib/useAddEffect';
 import { VelocityCard, SubscriptionRadar, BinsCard, SnowballCard, ExperienceRatioCard, NoSpendCard, LifeValueSettingsRow, LifeValueHint } from './MoneyEngine';
 import { BillHeadsUp, BillsCard, ChoiceChip, OutingPotCard, WaitListCard, WantsReady, useAddUsual, useAddWant, useUsuals } from './MoneyPlus';
+import { BankNotesCard, CheckAdded, CheckinCard, CheckinPrompt, CheckinSheet, NoSpendButton } from './MoneySelf';
+import { checkinFor } from './checkin';
 import type { Budget, Transaction } from '../../types';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -30,6 +32,7 @@ export function Money() {
   const { data, update } = useStore();
   const toast = useToast();
   const [showAllTx, setShowAllTx] = useState(false);
+  const [checkinOpen, setCheckinOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -169,21 +172,22 @@ export function Money() {
         {/* What needs you: a bill coming up, or something you waited on */}
         {on('money.bills') && <BillHeadsUp />}
         {on('money.beforeBuy') && <WantsReady />}
+        {on('money.checkin') && <CheckinPrompt onStart={() => setCheckinOpen(true)} />}
 
 
         {/* Safe to spend: one number, one bar, two small facts */}
         <StaggerItem>
           <Card style={{ padding: '20px 20px 18px' }}>
-            <p style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted)' }}>Safe to spend today</p>
-            <p className="num" style={{ fontSize: 44, fontWeight: 760, letterSpacing: '-0.03em', lineHeight: 1.1, margin: '2px 0 14px' }}>
+            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-muted)' }}>Safe to spend today</p>
+            <p className="num" style={{ fontSize: 44, fontWeight: 680, letterSpacing: '-0.03em', lineHeight: 1.1, margin: '2px 0 14px' }}>
               <AnimatedNumber value={safe / 100} currency={currency} />
             </p>
-            <div style={{ height: 8, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+            <div style={{ height: 8, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
               <motion.div
                 initial={{ width: 0 }}
                 animate={{ width: `${Math.min(1, safeRing) * 100}%` }}
                 transition={{ ...springSnappy, delay: 0.1 }}
-                style={{ height: '100%', borderRadius: 99, background: 'var(--ring-money)' }}
+                style={{ height: '100%', borderRadius: 'var(--r-pill)', background: 'var(--ring-money)' }}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 9, fontSize: 13, color: 'var(--text-muted)' }}>
@@ -194,14 +198,16 @@ export function Money() {
             </div>
           </Card>
         </StaggerItem>
+        {on('money.noSpend') && <NoSpendButton />}
+        {on('money.bankNotes') && <CheckAdded />}
 
         {/* Lately: the last few, swipe one left to delete it */}
         <StaggerItem>
-          <Card style={{ padding: '6px 0 4px' }}>
+          <Card style={{ padding: '6px 0 4px', overflow: 'hidden' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px 4px' }}>
-              <p style={{ fontSize: 15.5, fontWeight: 650 }}>Lately</p>
+              <p style={{ fontSize: 15, fontWeight: 600 }}>Lately</p>
               {tx.length > 3 && (
-                <button type="button" className="press" onClick={() => setShowAllTx((v) => !v)} style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--accent)' }}>
+                <button type="button" className="press" onClick={() => setShowAllTx((v) => !v)} style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent)' }}>
                   {showAllTx ? 'Show fewer' : 'See all'}
                 </button>
               )}
@@ -225,8 +231,8 @@ export function Money() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 18px', padding: '11px 0', borderBottom: i < list.length - 1 ? '1px solid var(--line)' : 'none' }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <p style={{ fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</p>
-                          <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                            {t.category} · {prettyDate(t.date)}{t.pot === 'outing' ? ' · from the pot' : ''}
+                          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                            {t.category} · {prettyDate(t.date)}{t.pot === 'outing' ? ' · from the pot' : ''}{t.fromApp ? ` · from ${t.fromApp}` : ''}
                           </p>
                         </div>
                         <span className="num" style={{ fontSize: 15, fontWeight: 600, color: isIncome ? 'var(--good)' : 'var(--text)' }}>
@@ -255,7 +261,7 @@ export function Money() {
                 <div className="lr-fold-stack">
                   <BudgetsCard categories={categories} currency={currency} onEdit={openBudgetsEditor} />
                   <VelocityCard />
-                  <NoSpendCard />
+                  {on('money.noSpend') && <NoSpendCard />}
                 </div>
               ),
             },
@@ -273,10 +279,22 @@ export function Money() {
                 </div>
               ),
             },
+            {
+              id: 'checkin', part: 'money.checkin', title: 'Monthly check-in',
+              status: checkinFor(data) ? 'done this month' : 'five minutes',
+              children: <CheckinCard onStart={() => setCheckinOpen(true)} />,
+            },
+            {
+              id: 'bankNotes', part: 'money.bankNotes', title: 'From bank notifications',
+              status: data.settings.bankNotes?.enabled ? 'on' : 'off',
+              children: <BankNotesCard />,
+            },
           ] as (FoldListItem & { part: Parameters<typeof on>[0] })[]).filter((it) => on(it.part))} />
         </StaggerItem>
         <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
+
+      <CheckinSheet open={checkinOpen} onClose={() => setCheckinOpen(false)} />
 
       <Sheet open={open} onClose={resetSheet} title="Add expense">
         {usuals.length > 0 && (
@@ -340,7 +358,7 @@ export function Money() {
             <Icon name="Trees" size={16} style={{ color: 'var(--sand)' }} />
             <div style={{ flex: 1 }}>
               <p style={{ fontSize: 13, fontWeight: 500 }}>From the going-out pot</p>
-              <p className="num" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{money(pot.left, currency)} left this month</p>
+              <p className="num" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{money(pot.left, currency)} left this month</p>
             </div>
             <Toggle checked={fromPot} onChange={setFromPot} label="Pay from the going-out pot" />
           </div>
@@ -351,7 +369,7 @@ export function Money() {
           onClick={waitFirst}
           disabled={amountCents <= 0}
           className="press"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', marginTop: 10, padding: '8px 0', fontSize: 12.5, fontWeight: 500, color: amountCents > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', marginTop: 10, padding: '8px 0', fontSize: 12, fontWeight: 500, color: amountCents > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
         >
           <Icon name="Clock" size={14} /> Not bought yet? Wait a day first
         </button>}
@@ -361,7 +379,7 @@ export function Money() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
           {budgetDrafts.map((b, idx) => (
             <div key={`${b.category}-${idx}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500 }}>{b.category}</span>
+              <span style={{ flex: 1, fontSize: 14, fontWeight: 500 }}>{b.category}</span>
               <NumberInput
                 style={{ width: 110 }}
                 value={b.limit}
@@ -405,7 +423,7 @@ function BudgetsCard({ categories, currency, onEdit }: {
     <Card style={{ padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <p style={{ fontSize: 14, fontWeight: 500 }}>Category budgets</p>
-        <button type="button" onClick={onEdit} className="press" style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
+        <button type="button" onClick={onEdit} className="press" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>
           Edit budgets
         </button>
       </div>
@@ -424,17 +442,17 @@ function BudgetsCard({ categories, currency, onEdit }: {
           return (
             <div key={c.category}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 500 }}>{c.category}</span>
-                <span className="num" style={{ fontSize: 11.5, color: over ? 'var(--bad)' : 'var(--text-muted)' }}>
+                <span style={{ fontSize: 12, fontWeight: 500 }}>{c.category}</span>
+                <span className="num" style={{ fontSize: 12, color: over ? 'var(--bad)' : 'var(--text-muted)' }}>
                   {money(c.spent, currency)} / {money(c.limitCents, currency)}
                 </span>
               </div>
-              <div style={{ height: 6, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+              <div style={{ height: 6, borderRadius: 'var(--r-pill)', background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${frac * 100}%` }}
                   transition={{ ...springSnappy, delay: 0.1 }}
-                  style={{ height: '100%', borderRadius: 99, background: over ? 'var(--bad)' : colorVar(c.color) }}
+                  style={{ height: '100%', borderRadius: 'var(--r-pill)', background: over ? 'var(--bad)' : colorVar(c.color) }}
                 />
               </div>
             </div>

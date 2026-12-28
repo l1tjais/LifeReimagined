@@ -41,7 +41,7 @@ export function PlaceSettingsCard() {
     <StaggerItem>
       <Card style={{ padding: 20 }}>
         <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Where you are</p>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
           Today changes what it shows for Home, Work, Commute and Outdoors. The app can switch by itself using your
           work hours, and on your phone also your saved spots. Your location is only checked while the app is open and
           never leaves this device.
@@ -49,8 +49,8 @@ export function PlaceSettingsCard() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <div>
-            <p style={{ fontSize: 13.5, fontWeight: 500 }}>Switch automatically</p>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1 }}>
+            <p style={{ fontSize: 14, fontWeight: 500 }}>Switch automatically</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
               {!p.enabled
                 ? 'Off — you pick on Today.'
                 : manual && until
@@ -61,13 +61,13 @@ export function PlaceSettingsCard() {
           <Toggle checked={p.enabled} label="Switch automatically" onChange={(v) => set({ enabled: v, manualUntil: undefined })} />
         </div>
         {manual && p.enabled && (
-          <Button variant="ghost" style={{ marginBottom: 14, padding: '6px 12px', fontSize: 12.5 }} onClick={() => resumeAutoPlace(update)}>
+          <Button variant="ghost" style={{ marginBottom: 14, padding: '6px 12px', fontSize: 12 }} onClick={() => resumeAutoPlace(update)}>
             Back to automatic now
           </Button>
         )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Work days</span>
+          <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Work days</span>
           <div style={{ display: 'flex', gap: 4 }}>
             {DAYS.map((label, i) => {
               const on = p.workDays.includes(i);
@@ -80,7 +80,7 @@ export function PlaceSettingsCard() {
                   onClick={() => set({ workDays: on ? p.workDays.filter((x) => x !== i) : [...p.workDays, i].sort() })}
                   className="press"
                   style={{
-                    width: 32, height: 32, borderRadius: 10, fontSize: 12.5, fontWeight: 600,
+                    width: 32, height: 32, borderRadius: 'var(--r-sm)', fontSize: 12, fontWeight: 600,
                     background: on ? 'var(--accent)' : 'var(--surface-tint)', color: on ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                   }}
                 >
@@ -105,8 +105,8 @@ export function PlaceSettingsCard() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
           <div>
-            <p style={{ fontSize: 13.5, fontWeight: 500 }}>Use my location</p>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 1 }}>Best on your phone. Away from both spots counts as Outdoors.</p>
+            <p style={{ fontSize: 14, fontWeight: 500 }}>Use my location</p>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>Best on your phone. Away from both spots counts as Outdoors.</p>
           </div>
           <Toggle checked={p.useLocation} label="Use my location" onChange={(v) => set({ useLocation: v })} />
         </div>
@@ -120,7 +120,7 @@ export function PlaceSettingsCard() {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Where are you now?</span>
+          <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Where are you now?</span>
           <Segmented
             value={data.settings.contextMode}
             onChange={(v) => setPlaceManually(update, v as ContextMode)}

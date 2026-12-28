@@ -33,3 +33,31 @@ export const onReviewRequest = (l: Listener): (() => void) => {
     reviewListeners.delete(l);
   };
 };
+
+// ---- Life › People (from the gentle "someone you miss" notification) ----
+let pendingPeople = false;
+const peopleListeners = new Set<Listener>();
+
+/** Ask the Life screen to open People. */
+export const requestPeople = () => {
+  pendingPeople = true;
+  if (peopleListeners.size > 0) {
+    peopleListeners.forEach((l) => l());
+    pendingPeople = false;
+  }
+};
+
+export const consumePeopleRequest = (): boolean => {
+  if (pendingPeople) {
+    pendingPeople = false;
+    return true;
+  }
+  return false;
+};
+
+export const onPeopleRequest = (l: Listener): (() => void) => {
+  peopleListeners.add(l);
+  return () => {
+    peopleListeners.delete(l);
+  };
+};

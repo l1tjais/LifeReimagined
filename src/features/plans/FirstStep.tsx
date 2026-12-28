@@ -59,7 +59,7 @@ export function FirstStepSheet({ task, onClose }: { task: Task | null; onClose: 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
             <p className="eyebrow">For</p>
-            <p style={{ fontSize: 17, fontWeight: 650, marginTop: 2 }}>{task.title}</p>
+            <p style={{ fontSize: 17, fontWeight: 600, marginTop: 2 }}>{task.title}</p>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.45 }}>
               Big things are easier when the first move is tiny. You don't have to finish anything.
             </p>
@@ -83,7 +83,7 @@ export function FirstStepSheet({ task, onClose }: { task: Task | null; onClose: 
           <p className="num" style={{ fontSize: 52, fontWeight: 680, letterSpacing: '-0.02em' }}>
             {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
           </p>
-          <p style={{ fontSize: 16, fontWeight: 600 }}>{step}</p>
+          <p style={{ fontSize: 15, fontWeight: 600 }}>{step}</p>
           <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             {left === 0 ? 'Five minutes done. Keep going if you like, or stop here.' : 'You can stop when the time is up, and it still counts.'}
           </p>

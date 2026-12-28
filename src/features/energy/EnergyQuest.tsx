@@ -9,6 +9,7 @@ import type { IconName } from '../../ui/bits';
 import { StaggerItem, springControl, springSoft, springBouncy } from '../../ui/motion';
 import { ENERGY_LEVELS, EnergySheet } from './EnergyLog';
 import { weekdayShort, todayISO } from '../../lib/date';
+import { ScrubLine, scrubDay, scrubDim, useScrub } from '../../ui/Scrub';
 import { hapticTick, useIsCompact } from '../../lib/native';
 import type { ContextMode } from '../../types';
 
@@ -89,7 +90,7 @@ export function ContextCard() {
                     gap: compact ? 4 : 5,
                     padding: compact ? '7px 4px' : '6px 11px',
                     borderRadius: 'var(--r-pill)',
-                    fontSize: compact ? 11.5 : 12,
+                    fontSize: compact ? 12 : 12,
                     fontWeight: 500,
                     color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
                     whiteSpace: 'nowrap',
@@ -121,7 +122,7 @@ export function ContextCard() {
         </div>
         <div>
           <p style={{ fontSize: 15, fontWeight: 500 }}>{title}</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.48 }}>{body}</p>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.48 }}>{body}</p>
         </div>
       </div>
     </StaggerItem>
@@ -152,6 +153,8 @@ export function EnergyQuestCard() {
   const { data } = useStore();
   const [open, setOpen] = useState(false);
   const q = energyQuest(data);
+  const trailScrub = useScrub({ count: q.series.length });
+  const trailDay = trailScrub.active !== null ? q.series[trailScrub.active] : null;
   const todayMeta = q.today !== null
     ? ENERGY_LEVELS.find((l) => l.level === Math.round(q.today!)) ?? ENERGY_LEVELS[2]
     : null;
@@ -200,21 +203,21 @@ export function EnergyQuestCard() {
             <div style={{ flex: 1, minWidth: 0 }}>
               {q.today === null ? (
                 <>
-                  <p style={{ fontSize: 13.5, fontWeight: 500 }}>One check-in clears today</p>
+                  <p style={{ fontSize: 14, fontWeight: 500 }}>One check-in clears today</p>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.45 }}>
                     Not how you should feel — how you actually feel. That's the whole quest.
                   </p>
                 </>
               ) : q.met ? (
                 <>
-                  <p style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--good)' }}>Quest cleared — {todayMeta?.label.toLowerCase()}</p>
+                  <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--good)' }}>Quest cleared — {todayMeta?.label.toLowerCase()}</p>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                     You aimed for {q.goal}, you're at {q.today}. Come back tomorrow.
                   </p>
                 </>
               ) : (
                 <>
-                  <p style={{ fontSize: 13.5, fontWeight: 500 }}>Logged: {todayMeta?.label.toLowerCase()} ({q.today})</p>
+                  <p style={{ fontSize: 14, fontWeight: 500 }}>Logged: {todayMeta?.label.toLowerCase()} ({q.today})</p>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                     Below your {q.goal} goal — logging it still counts. Honesty is the streak.
                   </p>
@@ -224,13 +227,13 @@ export function EnergyQuestCard() {
           </div>
 
           {/* 7-day mini trail — the "graph" of the quest */}
-          <div style={{ display: 'flex', gap: 5, marginTop: 14, alignItems: 'flex-end' }}>
+          <div {...trailScrub.bind} style={{ ...trailScrub.bind.style, display: 'flex', gap: 5, marginTop: 14, alignItems: 'flex-end' }} aria-label="Your energy this week. Slide along to read each day.">
             {q.series.map((p, i) => {
               const isToday = i === q.series.length - 1;
               const meta = p.level !== null ? ENERGY_LEVELS.find((l) => l.level === Math.round(p.level!)) : null;
               const h = p.level !== null ? Math.max(14, (p.level / 5) * 40) : 6;
               return (
-                <div key={p.date} style={{ flex: 1, textAlign: 'center' }} title={`${weekdayShort(p.date)}: ${p.level ?? 'not logged'}`}>
+                <div key={p.date} style={{ flex: 1, textAlign: 'center', ...scrubDim(trailScrub.active, i) }} title={`${weekdayShort(p.date)}: ${p.level ?? 'not logged'}`}>
                   <div style={{ height: 42, display: 'flex', alignItems: 'flex-end' }}>
                     <motion.div
                       initial={{ height: 0 }}
@@ -252,13 +255,15 @@ export function EnergyQuestCard() {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-            <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {q.logged}/7 days · goal ≥ {q.goal}
-            </p>
+            <ScrubLine
+              style={{ fontSize: 12, flex: 1, minWidth: 0 }}
+              text={trailDay ? `${scrubDay(trailDay.date)}: ${trailDay.level !== null ? `energy ${Math.round(trailDay.level * 10) / 10}${trailDay.level >= q.goal ? ', goal met' : ''}` : 'not logged'}` : null}
+              idle={`${q.logged}/7 days · goal ≥ ${q.goal}`}
+            />
             <button
               onClick={() => setOpen(true)}
               className="press"
-              style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}
+              style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}
             >
               {q.today === null ? 'Check in' : 'Log again'}
             </button>

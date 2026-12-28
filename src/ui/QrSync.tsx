@@ -36,7 +36,7 @@ export function SyncQrCode({ url, pin }: { url: string; pin: string }) {
         gap: 6,
         background: '#ffffff',
         padding: 10,
-        borderRadius: 14,
+        borderRadius: 'var(--r-sm)',
         boxShadow: 'var(--shadow-card)',
         flexShrink: 0,
       }}
@@ -48,7 +48,7 @@ export function SyncQrCode({ url, pin }: { url: string; pin: string }) {
         height={152}
         style={{ display: 'block', borderRadius: 6 }}
       />
-      <span style={{ fontSize: 10.5, fontWeight: 500, color: '#33405c' }}>
+      <span style={{ fontSize: 11, fontWeight: 500, color: '#33405c' }}>
         Scan with phone
       </span>
     </div>
@@ -164,7 +164,7 @@ export function QrScannerSheet({
             background: 'var(--surface-tint)',
             borderRadius: 'var(--r-md)',
             padding: 16,
-            fontSize: 13.5,
+            fontSize: 14,
             lineHeight: 1.5,
             color: 'var(--text-secondary)',
             textAlign: 'center',
@@ -197,7 +197,7 @@ export function QrScannerSheet({
               style={{
                 position: 'absolute',
                 inset: '18%',
-                borderRadius: 16,
+                borderRadius: 'var(--r-md)',
                 border: '2px solid rgba(244, 217, 181, 0.85)',
                 boxShadow: '0 0 0 999px rgba(0, 0, 0, 0.32)',
                 pointerEvents: 'none',
@@ -205,7 +205,7 @@ export function QrScannerSheet({
             />
           </div>
           <canvas ref={canvasRef} style={{ display: 'none' }} />
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.5 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.5 }}>
             On Windows, open Settings → Local Wi-Fi sync → Start hosting, then point your camera at the QR code.
           </p>
         </div>

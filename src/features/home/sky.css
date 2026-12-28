@@ -1,0 +1,80 @@
+/* ============================================================
+   Today follows the sky, the day line, finished items that fade
+   down, and the calm "all done" moment.
+   ============================================================ */
+
+/* ---------- The sky above Today ---------- */
+.lr-sky-scope { position: relative; isolation: isolate; }
+.lr-sky-wash {
+  position: absolute;
+  z-index: -1;
+  top: -220px;
+  left: -50vw;
+  right: -50vw;
+  height: 560px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--sky-wash) 0%, var(--sky-wash) 30%, var(--sky-wash2) 62%, transparent 100%);
+  animation: lr-sky-in 1.2s ease both;
+}
+[data-theme='dark'] .lr-sky-wash { opacity: 0.7; }
+@keyframes lr-sky-in { from { opacity: 0; } }
+
+/* The big tile's glow becomes the sun (or the moon), crossing the tile through the day. */
+.lr-sky-scope .lr-hero-glow {
+  background: radial-gradient(circle, var(--sky-glow), transparent 66%);
+  opacity: 0.75;
+  right: auto;
+  left: calc(var(--sun-x) * 100% - 190px);
+  top: calc(30px - var(--sun-y) * 200px);
+  transition: left 1.2s var(--ease), top 1.2s var(--ease), background 1.2s ease;
+}
+/* Evenings go a little dimmer in the tile too. */
+.lr-sky-scope[data-sky='night'] .lr-hero { box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.36); }
+.lr-sky-scope[data-sky='night'] .lr-hero-cta { filter: saturate(0.8) brightness(0.94); }
+
+/* ---------- The day line ---------- */
+.lr-dayline { display: flex; align-items: center; gap: 10px; margin-top: 10px; max-width: 520px; }
+.lr-dayline-track { position: relative; flex: 1; height: 4px; border-radius: var(--r-pill); background: var(--surface-tint-strong); }
+.lr-dayline-fill {
+  position: absolute; inset: 0 auto 0 0; border-radius: var(--r-pill);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sand) 70%, transparent), var(--accent));
+  transition: width 1s var(--ease);
+}
+.lr-dayline.is-after .lr-dayline-fill { background: var(--text-muted); opacity: 0.5; }
+.lr-dayline-tick {
+  position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 2px;
+  background: var(--sand); opacity: 0.7;
+}
+.lr-dayline-now {
+  position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2.5px var(--bg);
+  transition: left 1s var(--ease);
+}
+.lr-dayline-label { flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+
+/* ---------- Finished items fade down ---------- */
+.lr-later-row.is-done .lr-later-title { text-decoration: line-through; text-decoration-color: var(--text-muted); color: var(--text-secondary); }
+.lr-later-row.is-done .lr-later-check { color: #fff; }
+.lr-later-row.is-done .lr-later-time { font-weight: 500; }
+
+.lr-task-row.is-done .lr-task-title { text-decoration: line-through; text-decoration-color: var(--text-muted); color: var(--text-secondary); }
+
+/* ---------- All done ---------- */
+.lr-alldone { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 8px 10px; }
+.lr-alldone.is-compact { padding: 8px 8px 12px; }
+.lr-alldone-art { display: block; margin-bottom: 8px; }
+.lr-alldone-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.lr-alldone-body { font-size: 13px; color: var(--text-muted); margin-top: 4px; line-height: 1.5; max-width: 300px; }
+.lr-alldone-action {
+  margin-top: 12px; padding: 8px 16px; border-radius: var(--r-pill); font-size: 13px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lr-sky-wash { animation: none; }
+  .lr-sky-scope .lr-hero-glow, .lr-dayline-fill, .lr-dayline-now { transition: none; }
+}
+[data-reduced-motion='true'] .lr-sky-wash { animation: none; }
+[data-reduced-motion='true'] .lr-sky-scope .lr-hero-glow,
+[data-reduced-motion='true'] .lr-dayline-fill,
+[data-reduced-motion='true'] .lr-dayline-now { transition: none; }

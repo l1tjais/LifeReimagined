@@ -13,45 +13,45 @@
 
 .lr-firststep {
   display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; max-width: 100%;
-  font-size: 12px; font-weight: 550; color: var(--accent); text-align: left;
+  font-size: 12px; font-weight: 500; color: var(--accent); text-align: left;
 }
 .lr-firststep.is-ask { color: var(--text-secondary); }
-.lr-step-tile { background: var(--surface-tint); border-radius: 18px; padding: 14px; }
-.lr-step-label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.lr-step-tile { background: var(--surface-tint); border-radius: var(--r-md); padding: 14px; }
+.lr-step-label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
 
 /* Move on, no guilt */
 .lr-moveon { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 .lr-myday .lr-moveon { margin-bottom: 16px; }
-.lr-moveon-icon { width: 34px; height: 34px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.lr-moveon-icon { width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .lr-moveon-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .lr-moveon-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 9px 0; border-top: 1px solid var(--line); }
-.lr-moveon-title { flex: 1 1 140px; min-width: 0; font-size: 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-moveon-title { flex: 1 1 140px; min-width: 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) { .lr-moveon-title { flex-basis: 100%; } }
 
 /* Plan the week */
 .lr-weekprompt {
-  min-height: 0; padding: 18px 20px; border-radius: 22px; gap: 14px; text-align: left; width: 100%;
+  min-height: 0; padding: 18px 20px; border-radius: var(--r-lg); gap: 14px; text-align: left; width: 100%;
   flex-direction: row !important; align-items: center !important;
 }
 .lr-weekdots { display: flex; gap: 6px; margin-bottom: 14px; }
 .lr-weekdots span { flex: 1; height: 4px; border-radius: 4px; background: var(--surface-tint-strong); transition: background var(--dur-base) var(--ease); }
 .lr-weekdots span.on { background: var(--accent); }
 .lr-weekstep { display: flex; flex-direction: column; gap: 14px; }
-.lr-weekstep-title { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.lr-weekstep-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .lr-weekstep-sub { font-size: 13px; color: var(--text-muted); line-height: 1.45; margin-top: -8px; }
 .lr-weekbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 100px; }
 .lr-weekbar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }
-.lr-weekbar-n { font-size: 11.5px; font-weight: 650; color: var(--text-muted); min-height: 14px; }
+.lr-weekbar-n { font-size: 12px; font-weight: 600; color: var(--text-muted); min-height: 14px; }
 .lr-weekbar-fill { width: 100%; max-width: 34px; border-radius: 8px; background: var(--accent-soft); transition: height 300ms var(--ease); }
-.lr-weekbar-day { font-size: 11.5px; font-weight: 600; }
+.lr-weekbar-day { font-size: 12px; font-weight: 600; }
 .lr-weekbar.is-past { opacity: 0.4; }
 .lr-weeklist { display: flex; flex-direction: column; }
-.lr-weeklist > div { display: flex; gap: 10px; font-size: 13.5px; padding: 7px 0; border-top: 1px solid var(--line); }
+.lr-weeklist > div { display: flex; gap: 10px; font-size: 14px; padding: 7px 0; border-top: 1px solid var(--line); }
 .lr-weeklist > div > span { width: 76px; flex-shrink: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .lr-daychips { display: flex; gap: 6px; flex-wrap: wrap; }
-.lr-daychip { padding: 6px 11px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 600; background: var(--surface-tint); color: var(--text-secondary); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.lr-daychip { padding: 6px 11px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; background: var(--surface-tint); color: var(--text-secondary); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .lr-daychip.on { background: var(--accent); color: var(--accent-contrast); }
-.lr-idea { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid var(--line); color: var(--text); transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.lr-idea { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); border: 1.5px solid var(--line); color: var(--text); transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
 .lr-idea > svg { color: var(--accent); flex-shrink: 0; }
 .lr-idea.on { border-color: var(--accent); background: var(--accent-soft); }
 .lr-weekdone { width: 56px; height: 56px; border-radius: 50%; background: var(--good); color: #fff; display: flex; align-items: center; justify-content: center; }
@@ -59,7 +59,7 @@
 /* Free time in My day */
 .lr-tl-row.is-free .lr-tl-node { border-style: dashed; }
 .lr-tl-free { background: var(--good-soft); border: 1.5px dashed color-mix(in oklab, var(--good) 45%, transparent); box-shadow: none; }
-.lr-tl-free-icon { width: 30px; height: 30px; border-radius: 10px; background: var(--surface-solid); color: var(--good); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.lr-tl-free-icon { width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--surface-solid); color: var(--good); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .lr-tl-smaller { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--accent); flex-shrink: 0; }
 .lr-tl-sub svg { vertical-align: -1px; }
 .lr-tl-hint { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-top: 14px; }
@@ -80,7 +80,7 @@
 /* School block in My day: the day's classes as small chips */
 .lr-tl-classes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .lr-tl-class {
-  font-size: 11.5px; font-weight: 550; padding: 3px 8px; border-radius: var(--r-pill);
+  font-size: 12px; font-weight: 500; padding: 3px 8px; border-radius: var(--r-pill);
   background: color-mix(in oklab, var(--cc) 12%, transparent); color: var(--text-secondary); white-space: nowrap;
 }
 .lr-tl-class.is-on { background: var(--cc); color: #fff; }
@@ -88,20 +88,20 @@
 
 /* Plans → School: the weekly timetable */
 .lr-school { display: flex; flex-direction: column; gap: 14px; }
-.lr-hero.lr-school-hero { padding: 18px 20px; border-radius: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 0; }
+.lr-hero.lr-school-hero { padding: 18px 20px; border-radius: var(--r-lg); display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 0; }
 .lr-school-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .lr-school-hero .lr-pill { background: rgba(255,255,255,0.14); color: #fff; }
 .lr-school-hero .lr-pill:hover { background: rgba(255,255,255,0.22); }
 
 .lr-school-empty { padding: 30px 22px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
-.lr-school-empty-icon { width: 54px; height: 54px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+.lr-school-empty-icon { width: 54px; height: 54px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
 
 .lr-school-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.lr-school-total { font-size: 12.5px; color: var(--text-muted); }
+.lr-school-total { font-size: 12px; color: var(--text-muted); }
 .lr-school-days { display: none; gap: 6px; width: 100%; }
 .lr-school-day {
   flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 8px 0; border-radius: 14px; background: var(--surface-tint); font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+  padding: 8px 0; border-radius: var(--r-sm); background: var(--surface-tint); font-size: 12px; font-weight: 600; color: var(--text-secondary);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .lr-school-day-n { font-size: 11px; font-weight: 500; color: var(--text-muted); }
@@ -113,30 +113,30 @@
 .lr-school-col { padding: 14px 12px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .lr-school-col.is-today { box-shadow: var(--shadow-card), inset 0 0 0 2px var(--accent); }
 .lr-school-col-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; padding: 0 4px; }
-.lr-school-off { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sand); }
+.lr-school-off { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sand); }
 .lr-school-list { display: flex; flex-direction: column; gap: 6px; }
-.lr-school-add { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px; border-radius: 12px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.lr-school-add { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--accent); }
 .lr-school-add:hover { background: var(--surface-tint); }
-.lr-school-weekend { align-self: center; font-size: 12.5px; font-weight: 600; color: var(--text-muted); padding: 6px 10px; }
+.lr-school-weekend { align-self: center; font-size: 12px; font-weight: 600; color: var(--text-muted); padding: 6px 10px; }
 
 .lr-class {
   display: flex; align-items: stretch; gap: 10px; width: 100%; text-align: left;
-  padding: 9px 10px; border-radius: 14px; background: var(--surface-tint);
+  padding: 9px 10px; border-radius: var(--r-sm); background: var(--surface-tint);
   transition: background var(--dur-fast) var(--ease);
 }
 .lr-class:hover { background: var(--surface-tint-strong); }
 .lr-class.is-now { background: color-mix(in oklab, var(--c) 14%, var(--surface-solid)); box-shadow: inset 0 0 0 1.5px var(--c); }
-.lr-class-time { display: flex; flex-direction: column; font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 40px; }
+.lr-class-time { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 40px; }
 .lr-class-end { font-size: 11px; font-weight: 500; color: var(--text-muted); }
 .lr-class-bar { width: 4px; border-radius: 4px; background: var(--c); flex-shrink: 0; }
 .lr-class-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .lr-class-subject { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lr-class-sub { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lr-class-now { align-self: center; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c); }
+.lr-class-now { align-self: center; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c); }
 
 .lr-school-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lr-school-chip {
-  padding: 6px 12px; border-radius: var(--r-pill); font-size: 13px; font-weight: 550;
+  padding: 6px 12px; border-radius: var(--r-pill); font-size: 13px; font-weight: 500;
   background: var(--surface-tint); color: var(--text);
 }
 .lr-school-chip[style*='--c']::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 1px; }
@@ -144,7 +144,7 @@
 .lr-school-chip.is-on { background: var(--accent); color: var(--accent-contrast); }
 .lr-school-swatch { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }
 .lr-school-swatch.is-on { border-color: var(--surface-solid); box-shadow: 0 0 0 2px var(--text); }
-.lr-school-note { font-size: 12.5px; color: var(--text-muted); margin: -4px 0 12px; }
+.lr-school-note { font-size: 12px; color: var(--text-muted); margin: -4px 0 12px; }
 .lr-school-note.is-warn { color: var(--bad); }
 
 /* Phone and narrow windows: one day at a time, picked from the row of days. */

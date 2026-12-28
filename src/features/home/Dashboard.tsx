@@ -27,24 +27,30 @@ import { ReadingCard } from '../life/ReadingCard';
 import { TimeBackCard } from '../timeback/TimeBackCard';
 import { SleepCard } from '../health/HealthExtras';
 import { AnimatedNumber, Celebration } from '../../ui/Animate';
+import { SeasonalTouch } from './Seasonal';
 import { WeekGlanceCard } from './WeekGlanceCard';
+import { DayLine, SkyScope } from './TodaySky';
 import { nowHHMM } from '../../lib/dayplan';
 import { openAboutYou } from '../about/learn';
 import { countTile, finishExperiment } from '../about/learnMore';
 import { openFold } from '../../ui/Fold';
+import { dropIdeas, dropReviewDue } from '../../lib/dropReview';
 import { chapterWeek, currentChapter, endedChapter, openChapterCard } from '../chapters/chapterLogic';
+import { TO_CLEAR, chapterNumber, goalStates, hasNewlyReached, recordReached, starText } from '../chapters/chapterGoals';
 import '../chapters/chapters.css';
 import { FocusHero, GlanceLine, LaterTodayCard, MonthSpendCard, PlaceSwitch, SlimRingRow, TonightCard, pickFocus, pickGlanceTab } from './TodayFocus';
 import type { HeroRing } from './TodayFocus';
 import { EnergySheet } from '../energy/EnergyLog';
 import { useAddEffect } from '../../lib/useAddEffect';
-import { Button, Card, Icon } from '../../ui/bits';
+import { Button, Card, HeaderButton, Icon } from '../../ui/bits';
 import type { IconName } from '../../ui/bits';
 import { Stagger, StaggerItem, springSoft } from '../../ui/motion';
 import { useToast } from '../../ui/Toast';
 import { useIsDesktop } from '../../app/Shell';
 import type { TabId } from '../../app/Shell';
 import { hapticSuccess, hapticTap, useIsCompact } from '../../lib/native';
+import { RoughDayCard, RoughDaySheet, WinsReminderCard, openRoughDay, openWins } from '../rough/RoughDay';
+import { roughSignal, roughToday, whenAgo, winsToShow } from '../rough/roughDay';
 
 export function Dashboard({
   onTab,
@@ -156,6 +162,12 @@ export function Dashboard({
     });
   };
 
+  const reopenTask = (taskId: string, title: string) => {
+    hapticTap();
+    update((d) => { const x = d.tasks.find((k) => k.id === taskId); if (x) x.done = false; });
+    toast(`Reopened ${title}`, () => update((d) => { const x = d.tasks.find((k) => k.id === taskId); if (x) x.done = true; }));
+  };
+
   const [curtainLifted, setCurtainLifted] = useState(false);
   const curtainActive = pastSunset && data.settings.softCurtainEnabled && !curtainLifted;
 
@@ -225,6 +237,11 @@ export function Dashboard({
   }
 
   const bigThing = bigThingToday(data);
+  // A rough day cuts Today down to three small things (and your wins), unless you ask for the rest.
+  const rough = roughToday(data, t);
+  const roughOnly = !!rough && !rough.showAll;
+  const lowDay = !rough ? roughSignal(data, now) : null;
+  const winToday = lowDay && featureOn(data, 'life.wins') ? winsToShow(data, 1)[0] : undefined;
   // Whatever the big tile shows is left out of Next up and the big-thing ideas, so it shows once.
   const [heroTitle, setHeroTitle] = useState<string | null>(null);
   const skipTitle = layout.includes('focus') ? heroTitle : null;
@@ -304,6 +321,7 @@ export function Dashboard({
     },
     say: (msg) => toast(msg),
     openChapter: (lookBack) => { hapticTap(); openChapterCard(() => onTab('life'), lookBack); },
+    markChapterSeen: () => update((d) => { const c = d.chapters.find((x) => !x.closedOn); if (c) c.clearSeen = true; }),
     doChapterStep: (step) => {
       const ch = currentChapter(data, t);
       if (!ch) return;
@@ -315,6 +333,35 @@ export function Dashboard({
     },
     extra: [
       ...pauseTiles,
+      // A low mood or energy today, or a low forecast: offer to make the day small.
+      ...(lowDay ? [{
+        key: 'rough-offer', label: 'Go easy', icon: 'Umbrella' as IconName, score: lowDay === 'forecast' ? 64 : 84,
+        title: 'Rough day? Make it three small things',
+        body: lowDay === 'forecast'
+          ? 'Today might be a lower one. You can cut it down to three small things and let the rest wait.'
+          : 'You said you feel low. Cut today down to three small things and let the rest wait.',
+        cta: 'Make today small', onAction: openRoughDay,
+      }] : []),
+      ...(winToday ? [{
+        key: 'win-remind', label: 'You did this', icon: 'Trophy' as IconName, score: lowDay === 'forecast' ? 50 : 77,
+        title: winToday.text,
+        body: `That was ${whenAgo(winToday.date, t)}. Hard days pass, and that was you.`,
+        cta: 'See your wins', onAction: () => openWins(() => onTab('life')),
+      }] : []),
+      // Once a month: the things you haven't used lately, with an offer to hide them.
+      ...(dropReviewDue(data, t) ? [{
+        key: 'drop-review', label: 'Monthly tidy', icon: 'Leaf' as IconName, score: 44,
+        title: dropTitle(dropIdeas(data, t).length),
+        body: 'Hide them to keep the app light. Nothing gets deleted, and you can bring them back any time.',
+        cta: 'Have a look',
+        onAction: () => {
+          hapticTap();
+          update((d) => { d.settings.dropReview = { ...d.settings.dropReview, seen: t.slice(0, 7) }; });
+          openFold('set-features');
+          onTab('settings');
+          window.setTimeout(() => document.getElementById('drop-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450);
+        },
+      }] : []),
       ...(bigThing && !bigThing.doneAt && !layout.includes('bigThing') ? [{
         key: 'big-thing', label: 'Your big thing', icon: 'Flame' as IconName, score: now.getHours() < 15 ? 130 : 75,
         title: bigThing.text,
@@ -361,6 +408,7 @@ export function Dashboard({
     ...(!curtainActive
       ? [{
           key: 'spend',
+          celebrate: false, // starts the month full, so closing isn't a win
           label: 'Safe to spend',
           color: 'var(--ring-money)',
           value: safeSummary.source === 'unset' || safeSummary.limit <= 0 ? 0 : safeSummary.remaining / safeSummary.limit,
@@ -393,7 +441,7 @@ export function Dashboard({
     { key: 'water', value: waterToday / waterGoal, color: '#3aa6e0', label: 'Water', text: <><AnimatedNumber value={waterToday} /><small>/{waterGoal}</small></>, onClick: quickAddWater },
     { key: 'weight', value: weightProgress, color: 'var(--good)', label: 'Weight', text: weight !== null ? <AnimatedNumber value={weight} decimals={1} /> : '—', onClick: () => { hapticTap(); onTab('health'); } },
     { key: 'streak', value: streak / streakGoal, color: 'var(--sand)', label: 'Streak', text: <><AnimatedNumber value={streak} /><small>d</small></>, onClick: () => { hapticTap(); onTab('health'); } },
-    { key: 'energy', value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <><AnimatedNumber value={energyNow} decimals={1} /><small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
+    { key: 'energy', celebrate: false, value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <><AnimatedNumber value={energyNow} decimals={1} /><small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
   ].filter((r) => ringOn(data, r.key));
   const evening = pastSunset || now.getHours() >= 18;
 
@@ -406,7 +454,7 @@ export function Dashboard({
       case 'bigThing': return <BigThingCard onDone={() => setCelebrate((c) => c + 1)} skipTitle={skipTitle} />;
       case 'nextUp':
         if (curtainActive && !preview) return null;
-        return <LaterTodayCard onToggleHabit={toggleHabitById} onCompleteTask={completeTask} onOpenDay={openMyDay} onTab={onTab} limit={isDesktop ? 4 : 3} skipTitle={skipTitle} />;
+        return <LaterTodayCard onToggleHabit={toggleHabitById} onCompleteTask={completeTask} onReopenTask={reopenTask} onOpenDay={openMyDay} onTab={onTab} limit={isDesktop ? 4 : 3} skipTitle={skipTitle} />;
       case 'glance': return !(on('meals') || on('life.outside') || on('money.bills')) ? null : <GlanceLine tab={glanceTab} hideMoney={curtainActive} onTab={onTab} />;
       case 'rings': return slimRings.length ? <SlimRingRow rings={slimRings} /> : null;
       case 'week': return <WeekGlanceCard />;
@@ -426,59 +474,53 @@ export function Dashboard({
     }
   };
 
+  // A chapter goal reached by living since last time: save it and cheer, once.
+  const chapterOn = featureOn(data, 'life.chapters');
+  const newlyReached = chapterOn && hasNewlyReached(data, t);
+  useEffect(() => {
+    if (!newlyReached) return;
+    const c = data.chapters.find((x) => !x.closedOn);
+    if (!c) return;
+    const fresh = goalStates(data, c, t).filter((g) => g.value >= g.goal.target && !c.reached?.[g.goal.id]);
+    const before = Object.keys(c.reached ?? {}).length;
+    update((d) => { recordReached(d, t); });
+    if (!fresh.length) return;
+    const n = chapterNumber(data, c);
+    const nowStars = before + fresh.length;
+    hapticSuccess();
+    setCelebrate((x) => x + 1);
+    toast(!c.clearedOn && nowStars >= TO_CLEAR
+      ? `Chapter ${n} cleared ${starText(nowStars)} Chapter ${n + 1} is open.`
+      : `Goal reached ${starText(nowStars)} ${fresh[0].label}.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newlyReached]);
+
   // Your chapter sits under the greeting while it runs (it takes the place of your "why").
   const chapterLine = (() => {
     if (!featureOn(data, 'life.chapters')) return null;
     const ended = endedChapter(data, t);
-    if (ended) return { title: ended.title, meta: 'time to look back', ended: true };
+    if (ended) return { title: ended.title, meta: 'time to look back', stars: '', ended: true };
     const c = currentChapter(data, t);
     if (!c) return null;
     const w = chapterWeek(c, t);
-    return { title: c.title, meta: `week ${w.week} of ${w.weeks}`, ended: false };
+    const stars = goalStates(data, c, t).filter((g) => g.done).length;
+    return { title: c.title, meta: `Chapter ${chapterNumber(data, c)} · week ${w.week} of ${w.weeks}`, stars: starText(stars), ended: false };
   })();
 
   return (
-    <div style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--today-max)', margin: '0 auto' }}>
+    <SkyScope style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--today-max)', margin: '0 auto' }}>
       <Stagger style={{ display: 'flex', flexDirection: 'column', gap: compact ? 10 : 'var(--page-gap)' }}>
         {/* Header */}
         <StaggerItem>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <p className="eyebrow">
+              <p className="eyebrow" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {prettyDate(t)} · {partOfDay(now)}
                 {dayNum !== null && <span style={{ color: 'var(--sand)', marginLeft: 6 }}>· Day {dayNum}</span>}
               </p>
               <h1 className="lr-page-title" style={{ marginTop: 2 }}>
                 {isDesktop ? `${greeting()}, ${data.profile.name || 'friend'}` : `Hi, ${data.profile.name || 'friend'}`}
               </h1>
-              {chapterLine ? (
-                <button
-                  type="button"
-                  className="press lr-today-chapter"
-                  onClick={() => { hapticTap(); openChapterCard(() => onTab('life'), chapterLine.ended); }}
-                  title={`${chapterLine.title} · ${chapterLine.meta}`}
-                >
-                  <Icon name="Compass" size={13} style={{ flexShrink: 0 }} />
-                  <span>{chapterLine.title}</span>
-                  {(isDesktop || chapterLine.ended) && <small>· {chapterLine.meta}</small>}
-                </button>
-              ) : data.baseline?.why && (
-                <p
-                  style={{
-                    fontSize: 12.5,
-                    fontStyle: 'italic',
-                    color: 'var(--sand)',
-                    marginTop: 4,
-                    lineHeight: 1.4,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                  title={data.baseline.why}
-                >
-                  “{data.baseline.why}”
-                </p>
-              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               {isDesktop && onOpenPalette && (
@@ -492,18 +534,18 @@ export function Dashboard({
                     gap: 8,
                     height: 36,
                     padding: '0 12px',
-                    borderRadius: 12,
+                    borderRadius: 'var(--r-sm)',
                     background: 'var(--surface-tint)',
                     border: '1px solid var(--line)',
                     color: 'var(--text-secondary)',
-                    fontSize: 12.5,
+                    fontSize: 12,
                   }}
                 >
                   <Icon name="Search" size={14} />
                   <span>Search…</span>
                   <kbd
                     style={{
-                      fontSize: 10.5,
+                      fontSize: 11,
                       padding: '1px 6px',
                       borderRadius: 6,
                       background: 'var(--surface-solid)',
@@ -518,70 +560,45 @@ export function Dashboard({
               )}
               {!isDesktop && plansFromToday && (
                 // When Plans has no place in the bottom bar, it opens from here.
-                <motion.button
-                  type="button"
-                  onClick={() => { hapticTap(); onTab('plans'); }}
-                  whileTap={{ scale: 0.92 }}
-                  aria-label="Plans"
-                  title="Plans"
-                  className="press"
-                  style={{
-                    height: 38, padding: '0 12px', gap: 6, borderRadius: 12,
-                    background: 'var(--surface-solid)', boxShadow: 'var(--shadow-card)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500,
-                  }}
-                >
-                  <Icon name="CalendarCheck" size={18} /> Plans
-                </motion.button>
+                <HeaderButton icon="CalendarCheck" label="Plans" onClick={() => onTab('plans')} />
               )}
-              <motion.button
-                type="button"
-                onClick={() => { hapticTap(); setEditing((v) => !v); }}
-                whileTap={{ scale: 0.92 }}
-                aria-label={editing ? 'Done editing Today' : 'Edit Today'}
-                aria-pressed={editing}
-                title="Edit Today"
-                className="press"
-                style={{
-                  width: isDesktop ? 36 : 38,
-                  height: isDesktop ? 36 : 38,
-                  borderRadius: 12,
-                  background: 'var(--surface-solid)',
-                  boxShadow: 'var(--shadow-card)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <Icon name="Sliders" size={18} />
-              </motion.button>
-              {!isDesktop && (
-                <motion.button
-                  type="button"
-                  onClick={() => { hapticTap(); onTab('settings'); }}
-                  whileTap={{ scale: 0.92 }}
-                  aria-label="Settings"
-                  title="Settings"
-                  className="press"
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 12,
-                    background: 'var(--surface-solid)',
-                    boxShadow: 'var(--shadow-card)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <Icon name="Settings" size={18} />
-                </motion.button>
+              {!rough && !editing && (
+                <HeaderButton icon="Umbrella" label="Rough day? Make today three small things" onClick={openRoughDay} />
               )}
+              <HeaderButton icon="Sliders" label={editing ? 'Done editing Today' : 'Edit Today'} pressed={editing} onClick={() => setEditing((v) => !v)} />
+              {!isDesktop && <HeaderButton icon="Settings" label="Settings" onClick={() => onTab('settings')} />}
             </div>
           </div>
+          {chapterLine ? (
+            <button
+              type="button"
+              className="press lr-today-chapter"
+              onClick={() => { hapticTap(); openChapterCard(() => onTab('life'), chapterLine.ended); }}
+              title={`${chapterLine.title} · ${chapterLine.meta}`}
+            >
+              <Icon name="Compass" size={13} style={{ flexShrink: 0 }} />
+              <span>{chapterLine.title}</span>
+              {chapterLine.stars && <small className="lr-today-chapter-stars">{chapterLine.stars}</small>}
+              {(isDesktop || chapterLine.ended) && <small>· {chapterLine.meta}</small>}
+            </button>
+          ) : data.baseline?.why && (
+            <p
+              style={{
+                fontSize: 12,
+                fontStyle: 'italic',
+                color: 'var(--sand)',
+                marginTop: 4,
+                lineHeight: 1.4,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+              title={data.baseline.why}
+            >
+              “{data.baseline.why}”
+            </p>
+          )}
+          <DayLine />
         </StaggerItem>
 
         {/* Soft curtain banner (after digital sunset) */}
@@ -601,7 +618,17 @@ export function Dashboard({
           </StaggerItem>
         )}
 
-        {editing ? (
+        {rough && !editing && (
+          <StaggerItem>
+            {/* On a wide screen the three things and your wins sit side by side, so the width is used. */}
+            <div className={roughOnly && isDesktop ? 'lr-rough-pair' : 'lr-rough-stack'}>
+              <RoughDayCard showingAll={!roughOnly} onAllDone={() => setCelebrate((c) => c + 1)} />
+              {roughOnly && <WinsReminderCard onOpenWins={() => openWins(() => onTab('life'))} />}
+            </div>
+          </StaggerItem>
+        )}
+
+        {roughOnly && !editing ? null : editing ? (
           <TodayEditor
             list={layout}
             mine={cleanList(data.settings.todayLayout?.mine)}
@@ -636,16 +663,18 @@ export function Dashboard({
           })
         )}
 
-        {!editing && layout.length === 0 && (
+        {!editing && !roughOnly && layout.length === 0 && (
           <button type="button" className="card press lr-edit-empty" onClick={() => { hapticTap(); setEditing(true); }}>
             Today is empty. Tap to add some cards back.
           </button>
         )}
 
         <EnergySheet open={energyOpen} onClose={() => setEnergyOpen(false)} />
+        <RoughDaySheet />
         <Celebration trigger={celebrate} />
+        <SeasonalTouch />
       </Stagger>
-    </div>
+    </SkyScope>
   );
 }
 
@@ -791,7 +820,7 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
             style={{
               width: 40,
               height: 40,
-              borderRadius: 14,
+              borderRadius: 'var(--r-sm)',
               flexShrink: 0,
               background: 'var(--good-soft)',
               display: 'flex',
@@ -803,7 +832,7 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
           </motion.span>
           <div>
             <p style={{ fontSize: 14, fontWeight: 500 }}>The day is sealed.</p>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 1 }}>{sealed.summary}</p>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 1 }}>{sealed.summary}</p>
           </div>
         </Card>
       </StaggerItem>
@@ -828,7 +857,7 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
             background: 'var(--surface-tint)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 12.5 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 12 }}>
             <Icon name="MoonStars" size={15} style={{ color: 'var(--sand)' }} />
             <span>Done for the day?</span>
           </div>
@@ -866,7 +895,7 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
           style={{
             width: 40,
             height: 40,
-            borderRadius: 14,
+            borderRadius: 'var(--r-sm)',
             flexShrink: 0,
             background: 'var(--sand-soft)',
             display: 'flex',
@@ -878,7 +907,7 @@ function DaySealCard({ pastSunset, nowHour }: { pastSunset: boolean; nowHour: nu
         </span>
         <div style={{ flex: 1, minWidth: 160 }}>
           <p style={{ fontSize: 14, fontWeight: 500 }}>Done for the day?</p>
-          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 1 }}>{summary}</p>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 1 }}>{summary}</p>
         </div>
         <DaySealHoldButton reduced={Boolean(reduced)} onComplete={seal} />
       </Card>
@@ -981,3 +1010,6 @@ function useWideCols(): number {
   }, []);
   return wide ? 3 : 2;
 }
+
+/** "3 things you haven't used in a month" */
+const dropTitle = (n: number) => (n === 1 ? 'One thing you haven’t used in a month' : `${n} things you haven’t used in a month`);

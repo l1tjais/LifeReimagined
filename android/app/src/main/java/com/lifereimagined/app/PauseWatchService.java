@@ -95,7 +95,7 @@ public class PauseWatchService extends Service {
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
-        Intent open = new Intent(this, MainActivity.class);
+        Intent open = new Intent(this, AppActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, CHANNEL)
@@ -153,7 +153,7 @@ public class PauseWatchService extends Service {
         if (pkg.equals(lastShownPkg) && now - lastShownAt < 2500L) return;
         lastShownPkg = pkg;
         lastShownAt = now;
-        Intent i = new Intent(this, MainActivity.class);
+        Intent i = new Intent(this, AppActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         i.putExtra(PauseGuard.EXTRA_PKG, pkg);
         i.putExtra(PauseGuard.EXTRA_LABEL, PauseGuard.labelOf(this, pkg));

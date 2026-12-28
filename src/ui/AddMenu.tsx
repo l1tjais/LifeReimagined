@@ -67,7 +67,7 @@ export function AddMenu({ open, onPick, onClose, centered = false, shown = () =>
                 onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
               >
                 <span style={{
-                  width: 30, height: 30, borderRadius: 10, background: 'var(--accent-soft)',
+                  width: 30, height: 30, borderRadius: 'var(--r-sm)', background: 'var(--accent-soft)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Icon name={it.icon} size={16} style={{ color: 'var(--accent)' }} />
