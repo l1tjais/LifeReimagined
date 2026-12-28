@@ -19,10 +19,13 @@ import { useUI } from '../../lib/ui';
 import { uid } from '../../lib/format';
 import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
 import { WeightChart } from './WeightChart';
+import { MovingCard, movingSummary } from './PhoneHealth';
 import { EnergyQuestCard } from '../energy/EnergyQuest';
 import { MoodCard } from './Mood';
 import { WaterCard } from '../life/PlacesWaterJar';
 import { ReadingCard } from '../life/ReadingCard';
+import { TimeBackCard } from '../timeback/TimeBackCard';
+import { hoursAndMinutes, timeBack } from '../timeback/timeBack';
 import type { Habit, WeighIn } from '../../types';
 import type { IconName } from '../../ui/bits';
 
@@ -58,8 +61,11 @@ export function Health() {
 
   // Parts you switched off in Settings > What you use stay hidden; their data stays.
   const on = featureCheck(data);
+  // The Screen time fold says how much time came back this week, once there's something to compare.
+  const tbMin = timeBack(data).minutes;
+  const screenSummary = tbMin !== null && tbMin >= 10 ? `${hoursAndMinutes(tbMin)} back this week` : 'One honest number a day';
   const { navigate } = useUI();
-  const anyMore = (['health.weight', 'health.water', 'health.sleep', 'health.screens', 'health.reading', 'health.patterns'] as const).some(on);
+  const anyMore = (['health.moving', 'health.weight', 'health.water', 'health.sleep', 'health.screens', 'health.reading', 'health.patterns'] as const).some(on);
   const nothingOn = !anyMore && !on('health.habits') && !on('health.checkin');
 
   const habits = habitsToday(data);
@@ -461,6 +467,11 @@ export function Health() {
         {/* The rest folds away: one line each, open the one you need */}
         {anyMore && <FoldLabel>More</FoldLabel>}
         {nothingOn && <EmptyState icon="Heart" title="Nothing here right now" body="You switched off every part of Health. Turn on the ones you want under What you use." />}
+        {on('health.moving') && (
+        <Fold id="health-moving" icon="Shoe" tone="var(--accent)" title="Steps and workouts" summary={movingSummary(data.stepDays, data.workouts, !!data.settings.phoneHealth?.on)}>
+          <MovingCard />
+        </Fold>
+        )}
         {on('health.weight') && (
         <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)}${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
           <WeightChart />
@@ -485,8 +496,11 @@ export function Health() {
         </Fold>
         )}
         {on('health.screens') && (
-        <Fold id="health-screens" icon="DeviceDesktop" tone="var(--bad)" title="Screen time" summary="One honest number a day">
-          <ScreenCard />
+        <Fold id="health-screens" icon="DeviceDesktop" tone="var(--bad)" title="Screen time" summary={screenSummary}>
+          <div className="lr-fold-stack">
+            <TimeBackCard />
+            <ScreenCard />
+          </div>
         </Fold>
         )}
         {on('health.reading') && (

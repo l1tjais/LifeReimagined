@@ -24,6 +24,7 @@ import { WindDownGuard } from './features/onboarding/WindDownGuard';
 import { EnoughScreen, daySealedToday } from './features/home/EnoughScreen';
 import { PauseFlow } from './features/pause/PauseFlow';
 import { usePause } from './features/pause/usePause';
+import { QuietClockHost, useQuietTime } from './features/quiet/QuietClock';
 import { useAutomations } from './features/automations/Automations';
 import { useNotifications } from './lib/notifications';
 import { isPhotoRef, savePhoto, toPhotoRef } from './lib/photoStore';
@@ -31,10 +32,12 @@ import { ingestTransferData } from './lib/sync';
 import { savePreSyncSnapshot } from './lib/syncBackup';
 import { isAndroidNative, syncSystemBars, useAndroidBackButton } from './lib/native';
 import { checkForGitHubUpdate, notifyOtaReady } from './lib/updater';
+import { runWeeklyBackupIfDue } from './lib/weeklyBackup';
 import { daypart } from './lib/date';
 import { usePlaceAuto } from './lib/place';
 import { installTapSounds, setSoundsEnabled } from './lib/sound';
 import { useScreenTimeAuto } from './lib/screenTimeAuto';
+import { usePhoneHealthAuto } from './lib/phoneHealth';
 import { addOn } from './lib/features';
 import type { AreaId } from './lib/features';
 import { CUSTOM_VARS, DEFAULT_CUSTOM_ACCENT, canvasColor, customAccentVars, isEveningNow, migratePalette } from './lib/palettes';
@@ -235,6 +238,8 @@ function Main() {
   const toast = useToast();
   const [tab, setTab] = useState<TabId>('home');
   const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['home']);
+  // Screens stay mounted when you switch tabs; this tells them when you've left.
+  useEffect(() => { window.dispatchEvent(new CustomEvent('lr:tab', { detail: tab })); }, [tab]);
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const isDesktop = useIsDesktop();
@@ -261,6 +266,8 @@ function Main() {
   usePlaceAuto(data, update);
   // Screen time filled in from the phone (Android, once usage access is on).
   useScreenTimeAuto(data, update);
+  // Steps, sleep and workouts filled in from the phone (Android, once Health Connect is connected).
+  usePhoneHealthAuto(data, update);
   // The pause before games and apps you picked (Android only).
   const goHome = useCallback(() => setTab('home'), []);
   const pause = usePause(data, goHome);
@@ -269,6 +276,10 @@ function Main() {
     window.addEventListener('lr:try-pause', onTry);
     return () => window.removeEventListener('lr:try-pause', onTry);
   }, [pause.tryIt]);
+
+  // Phone-free mornings and bedtimes: the app is only a clock then.
+  const quiet = useQuietTime(data);
+  const openSettings = useCallback(() => setTab('settings'), []);
 
   // Android hardware Back button post-onboarding: close overlays or return to Today.
   useAndroidBackButton(() => {
@@ -287,6 +298,20 @@ function Main() {
   useEffect(() => {
     notifyOtaReady();
   }, []);
+
+  // Weekly backup file on the phone: checked a few seconds after opening and
+  // whenever the app comes back, so it happens without anyone thinking about it.
+  useEffect(() => {
+    if (!data.settings.onboarded || data.settings.weeklyBackup === false) return;
+    const tryNow = () => { void runWeeklyBackupIfDue(dataRef.current); };
+    const timer = window.setTimeout(tryNow, 6000);
+    const onVis = () => { if (!document.hidden) window.setTimeout(tryNow, 3000); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [data.settings.onboarded, data.settings.weeklyBackup]);
 
   // Quiet background update check once per session after startup.
   useEffect(() => {
@@ -429,15 +454,16 @@ function Main() {
           shownTab={tabShown}
           shownAdd={(t) => addOn(data, t)}
         />
-        {data.settings.onboarded && data.settings.guardEnabled && !daySealedToday(data.seals) && <WindDownGuard sunset={data.settings.sunsetTime} />}
-        {data.settings.onboarded && <EnoughScreen />}
-        {data.settings.onboarded && !data.settings.tourSeen && <Tour />}
+        {data.settings.onboarded && !quiet && data.settings.guardEnabled && !daySealedToday(data.seals) && <WindDownGuard sunset={data.settings.sunsetTime} />}
+        {data.settings.onboarded && !quiet && <EnoughScreen />}
+        {data.settings.onboarded && !quiet && !data.settings.tourSeen && <Tour />}
+        <QuietClockHost quiet={pause.trigger ? null : quiet} onSettings={openSettings} />
         <AnimatePresence>
           {pause.trigger && data.settings.onboarded && (
             <PauseFlow key={pause.trigger.n} trigger={pause.trigger} onClose={pause.close} onGoToday={goHome} />
           )}
         </AnimatePresence>
-        {data.settings.onboarded && <LaunchSplash name={data.profile.name} skip={Boolean(pause.trigger)} />}
+        {data.settings.onboarded && <LaunchSplash name={data.profile.name} skip={Boolean(pause.trigger) || Boolean(quiet)} />}
         {!data.settings.onboarded && <Suspense fallback={null}><Onboarding /></Suspense>}
         {DevAgentation && (
           <Suspense fallback={null}>

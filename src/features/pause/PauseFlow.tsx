@@ -14,10 +14,12 @@ import { springSoft } from '../../ui/motion';
 import { addDays, todayISO } from '../../lib/date';
 import { buildDay, fmtMinute, nowHHMM } from '../../lib/dayplan';
 import { uid } from '../../lib/format';
+import { markVisitedById } from '../../lib/places';
 import { hapticSuccess, hapticTap, useAndroidBackButton } from '../../lib/native';
 import { letMeIn } from '../../lib/pauseGuard';
 import type { PauseTrigger } from '../../lib/pauseGuard';
 import type { AppData, AppPauseEntry, PauseNeed } from '../../types';
+import { pauseContext } from '../about/learnMore';
 import { OTHER_STEP, isLateAgain, peopleToReach, placeIcon, placesToGo, realThingNow, stepTopics } from './logic';
 import { isFeedLike } from './appKinds';
 import './pause.css';
@@ -72,7 +74,7 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
       }
       const id = uid();
       entryId.current = id;
-      d.appPauses.push({ id, date: todayISO(), at: nowHHMM(), app: appName, need, ...extra });
+      d.appPauses.push({ id, date: todayISO(), at: nowHHMM(), app: appName, need, ...pauseContext(d), ...extra });
       // Keep a year of history at most; the look back only reads the last week.
       if (d.appPauses.length > 1500) d.appPauses.splice(0, d.appPauses.length - 1500);
     });
@@ -110,10 +112,7 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
       s.outingTitle = title;
       s.outingFrom = 'pause';
       d.settings.appPause = s;
-      if (placeId) {
-        const p = d.places.find((x) => x.id === placeId);
-        if (p) { p.visits += 1; p.lastVisit = todayISO(); }
-      }
+      markVisitedById(d, placeId);
     });
     toast('Enjoy it. Tap "I\'m back" on Today when you return.');
     onGoToday();

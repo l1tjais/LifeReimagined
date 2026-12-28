@@ -125,6 +125,33 @@ export interface SleepLog {
   bedTime: string; // HH:mm
   wakeTime: string; // HH:mm
   minutes: number; // computed sleep minutes
+  auto?: boolean; // filled in from the phone's health data; a night you set by hand leaves this off
+}
+
+/** Steps for one day, from the phone's health data (Health Connect). */
+export interface StepDay {
+  date: string; // YYYY-MM-DD
+  steps: number;
+}
+
+/** A workout from the phone's health data (Health Connect). */
+export interface Workout {
+  id: string; // Health Connect's own id, so a workout is never saved twice
+  date: string; // YYYY-MM-DD it started
+  start: string; // HH:mm
+  minutes: number;
+  type: string; // e.g. 'running', 'walking', 'strengthTraining'
+  km?: number; // distance, when the phone measured one
+}
+
+/** Steps, sleep and workouts filled in from the phone (Android, Health Connect). */
+export interface PhoneHealthSettings {
+  on: boolean; // you connected it; turning it off stops reading (what was saved stays)
+  /** Walks, runs and rides outdoors count as time outside. Missing means on. */
+  outdoor?: boolean;
+  /** Workouts already turned into time outside, so one you delete there doesn't come back. */
+  added?: string[];
+  lastSync?: number; // epoch ms of the last read
 }
 
 export interface ScreenLog {
@@ -146,6 +173,7 @@ export interface OutdoorEntry {
   minutes: number;
   kind: 'walk' | 'errand' | 'nature' | 'sport';
   note?: string;
+  workoutId?: string; // added from a phone workout (Health Connect)
 }
 
 export interface Person {
@@ -231,9 +259,24 @@ export interface AppPauseEntry {
   need: PauseNeed;
   avoiding?: string; // what was waiting, when you said you were avoiding something
   helped?: 'went' | 'rested' | 'step' | 'reached' | 'stopped' | 'noted' | 'back';
+  // What was going on just before, so the app can learn what sets off the pull.
+  place?: ContextMode; // Home / Work / Commute / Outdoors at the time
+  mood?: number; // your last mood check-in, if it was in the last 3 hours
+  afterSchool?: boolean; // within 2 hours after school ended
 }
 
 export interface PauseApp { pkg: string; label: string; game: boolean }
+
+/** Phone-free mornings and bedtimes: the app is only a clock from bedtime until a little after you wake. */
+export interface QuietSettings {
+  enabled: boolean;
+  morning: boolean; // the first minutes after waking
+  night: boolean; // from bedtime until you wake
+  wake: string; // HH:mm
+  weekendWake?: string; // HH:mm on Saturday and Sunday; missing means the same as weekdays
+  bed: string; // HH:mm
+  morningMin: number; // how long the morning lasts
+}
 
 export interface AppPauseSettings {
   enabled: boolean;
@@ -249,9 +292,17 @@ export interface AppPauseSettings {
 export interface Place {
   id: string;
   name: string;
-  kind: 'park' | 'library' | 'gym' | 'market' | 'cafe' | 'other';
+  kind: 'park' | 'library' | 'gym' | 'market' | 'cafe' | 'food' | 'sight' | 'other';
   visits: number;
   lastVisit?: string; // YYYY-MM-DD
+  /** 'want' = on your want-to-try list, not been yet. Missing means a place you've been. */
+  status?: 'been' | 'want';
+  firstVisit?: string; // YYYY-MM-DD, the day you first went
+  addedOn?: string; // YYYY-MM-DD
+  /** Where it is, for your private map. Only ever stored on this device. */
+  lat?: number;
+  lon?: number;
+  note?: string; // why you want to go, or what you liked
 }
 
 export interface WaterEntry {
@@ -350,7 +401,7 @@ export interface DashboardCards {
 /** A card that can sit on Today. */
 export type TodayWidgetId =
   | 'place' | 'focus' | 'bigThing' | 'nextUp' | 'glance' | 'rings' | 'week' | 'spend'
-  | 'tonight' | 'energy' | 'water' | 'sleep' | 'reading' | 'daySeal';
+  | 'tonight' | 'energy' | 'water' | 'sleep' | 'reading' | 'daySeal' | 'timeBack';
 
 /** Which cards are on Today, top to bottom. Phone and wide screens keep their own list. */
 export interface TodayLayout {
@@ -385,6 +436,91 @@ export interface AboutYou {
   skipped?: Record<string, string>;
   /** Offers you took or waved off, so they stay quiet for a while: key → day. */
   snoozed?: Record<string, string>;
+  /** How often you took or skipped each kind of suggestion in Today's big tile. */
+  tiles?: Record<string, { took: number; skipped: number }>;
+  /** The 7-day experiment you're trying now. */
+  experiment?: Experiment;
+  /** Experiments you finished, oldest first. */
+  experiments?: ExperimentResult[];
+  /** Things you said you loved: an outing, a place, a book. */
+  loved?: { title: string; kind: 'outing' | 'place' | 'book' | 'other'; date: string }[];
+  /** The last month you looked at "then and now" (YYYY-MM). */
+  thenNowSeen?: string;
+}
+
+/** A small test: do one thing for 7 days and see if your days change. */
+export interface Experiment {
+  id: string; // which idea it is ('morning-walk', …) or 'own'
+  title: string;
+  start: string; // YYYY-MM-DD
+  days: number; // usually 7
+  done: string[]; // days you said you did it
+}
+
+export interface ExperimentResult {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  doneDays: number;
+  days: number;
+  /** How your days went (1–5) on the days you did it, and in the two weeks before. Null when there wasn't enough logged. */
+  during: number | null;
+  before: number | null;
+}
+
+/** One tiny practice step toward a skill: small enough to do in one short session. */
+export interface SkillStep {
+  id: string;
+  title: string;
+  /** The day it was ticked off (YYYY-MM-DD). */
+  doneAt?: string;
+}
+
+/** One time you practiced a skill. */
+export interface SkillPractice {
+  id: string;
+  date: string; // YYYY-MM-DD
+  minutes: number;
+  /** The step you ticked off that time, if you finished one. */
+  stepId?: string;
+}
+
+/** A skill you're building (Life → Skills), in tiny practice steps. */
+export interface Skill {
+  id: string;
+  name: string;
+  /** Why you want it, in your words. Shown back to you now and then. */
+  why?: string;
+  /** How long one practice is, in minutes. */
+  minutes: number;
+  steps: SkillStep[];
+  practice: SkillPractice[];
+  createdAt: string; // YYYY-MM-DD
+  /** Set aside for now: kept, but not offered. */
+  resting?: boolean;
+}
+
+/** What a chapter leans toward. Today pushes the matching things up. */
+export type ChapterLean = 'outside' | 'move' | 'sleep' | 'screens' | 'people' | 'money' | 'calm' | 'learn' | 'own';
+
+/** A chapter: a theme for about three months, like "Winter: get outside more". */
+export interface Chapter {
+  id: string;
+  title: string; // "Winter: get outside more"
+  lean: ChapterLean;
+  why?: string; // one line on why it matters to you
+  steps: string[]; // up to three small things this chapter looks like ("Walk after school")
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD, the last day (about three months after start)
+  /** Days you did one of its small things: day → the step. */
+  done?: Record<string, string>;
+  /** Set when you closed it: early, or after the look back. */
+  closedOn?: string; // YYYY-MM-DD
+  lookBack?: {
+    felt?: 'better' | 'okay' | 'didnt'; // how it went, in your words
+    keep?: string; // what you keep from it
+  };
 }
 
 export interface AppData {
@@ -421,8 +557,12 @@ export interface AppData {
   fixedBills: FixedBill[]; // exact recurring monthly commitments
   wants: WantItem[]; // "wait a day before buying" list
   schoolClasses: SchoolClass[]; // the weekly school timetable (Plans → School)
+  stepDays: StepDay[]; // steps a day, from the phone (Health Connect)
+  workouts: Workout[]; // workouts, from the phone (Health Connect)
+  skills: Skill[]; // skills you're building in tiny practice steps (Life → Skills)
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
   about?: AboutYou; // what you told the app about yourself (Life → About you)
+  chapters: Chapter[]; // three-month themes (Life → Chapter); at most one open at a time
   settings: {
     theme: 'system' | 'light' | 'dark';
     accentPalette: AccentPalette;
@@ -434,6 +574,8 @@ export interface AppData {
     tinyDay?: string; // YYYY-MM-DD: "rough day" is on, so habits show their tiny versions
     /** Soft sounds on taps, switches and finished things. Missing means on. */
     sounds?: boolean;
+    /** A backup file saved to the phone once a week. Missing means on. */
+    weeklyBackup?: boolean;
     immersiveMode: boolean; // time-of-day ambient tinting (morning / afternoon / night)
     sunsetTime: string; // HH:mm digital sunset
     outdoorGoalMin: number;
@@ -466,6 +608,7 @@ export interface AppData {
     placeAuto?: PlaceAuto; // automatic Home / Work / Commute / Outdoors switching
     dailyOutingGoal?: boolean; // one small outing a day (Life); missing means off
     appPause?: AppPauseSettings; // the pause before games and apps you picked (Android)
+    quiet?: QuietSettings; // phone-free mornings and bedtimes; missing means on, with times from your sleep log
     billHeadsUpDays?: number; // remind this many days before a bill (0 = off; unset = 2)
     outingPotCents?: number; // money set aside each month for going out (0/unset = no pot)
     weekPlannedFor?: string; // Monday (YYYY-MM-DD) of the last week planned with "Plan the week"
@@ -473,6 +616,8 @@ export interface AppData {
     schoolOff?: { until?: string; days?: string[] };
     /** Parts of the app you switched off (Settings > What you use). Missing means on; nothing is deleted. */
     features?: Partial<Record<string, boolean>>;
+    phoneHealth?: PhoneHealthSettings; // steps, sleep and workouts from the phone (Android)
+    stepGoal?: number; // steps a day (unset = 8000)
     phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Life, +, Health, Money (new) or Today, Health, +, Money, Plans
   };
 }

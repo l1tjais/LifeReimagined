@@ -11,6 +11,8 @@ import type { AboutYou, AppData, Habit, PauseNeed } from '../../types';
 import type { IconName } from '../../ui/bits';
 import { addDays, lastNDays, parseHHMM, todayISO } from '../../lib/date';
 import { buildDay, fmtMinute, habitMinute, learnedHabitMinute, isSleepHabit } from '../../lib/dayplan';
+import { openFold } from '../../ui/Fold';
+import { bestHours, hoursLine, tileHabits, triggers, whatHelped } from './learnMore';
 
 // ---------- What you told it ----------
 
@@ -430,6 +432,52 @@ function work(d: AppData, today: string): Learning {
     }
   }
 
+  // 12. What sets off the pull: place, mood, after school.
+  const ts = triggers(d, today);
+  if (ts.length) {
+    insights.push({
+      id: 'triggers', icon: 'Bolt', tone: 'var(--bad)',
+      title: `The pull usually comes ${ts[0].label}`,
+      body: ts.map((t) => `${t.label[0].toUpperCase()}${t.label.slice(1)}: ${t.n} of ${t.of} pauses.`).join(' '),
+      use: ts.some((t) => t.id === 'afterSchool' || t.id === 'lowMood') ? 'Today steps in with something better right when that happens.' : undefined,
+    });
+  } else if (d.appPauses.length > 0 && d.appPauses.filter((p) => p.place).length < 5) {
+    waiting.push({ icon: 'Bolt', text: 'What sets off the pull: a few more pauses' });
+  }
+
+  // 13. What helped on low days that got better.
+  const h = whatHelped(d, today);
+  if (h) {
+    insights.push({
+      id: 'helped-low', icon: 'Heart', tone: 'var(--good)',
+      title: `On low days, ${h.label} helps`,
+      body: `${h.days} of the ${h.of} days that started low and got better had ${h.label} in them, more than the low days that stayed low.`,
+      use: 'When you log a low mood, Today reminds you of it.',
+    });
+  }
+
+  // 14. Your best hours for hard things.
+  const bh = bestHours(d, today);
+  if (bh.length) {
+    insights.push({
+      id: 'best-hours', icon: 'Bolt', tone: 'var(--accent)',
+      title: `Your best hours: ${hoursLine(bh)}`,
+      body: `Your mood check-ins are highest then (${bh.map((b) => `${Math.round(b.avg * 10) / 10} of 5`).join(' and ')}).`,
+      use: 'Tasks that feel hard are pushed up in those hours, and small ones come first outside them.',
+    });
+  }
+
+  // 15. What you take and skip on Today.
+  const th = tileHabits(d);
+  if (th.take.length || th.skip.length) {
+    insights.push({
+      id: 'tiles', icon: 'Sliders', tone: 'var(--sand)',
+      title: 'What you take from Today',
+      body: [th.take.length ? `You usually go for ${th.take.slice(0, 3).join(', ')}.` : '', th.skip.length ? `You usually skip ${th.skip.slice(0, 3).join(', ')}.` : ''].filter(Boolean).join(' '),
+      use: 'What you skip shows up less, what you take a little more.',
+    });
+  }
+
   const dismissed = new Set(d.about?.dismissed ?? []);
   return { insights: insights.filter((i) => !dismissed.has(i.id)), waiting };
 }
@@ -486,9 +534,8 @@ export const ABOUT_FOLD = 'life-g-about';
 
 /** Opens Life with "About you" unfolded and scrolled into view. */
 export function openAboutYou(navigate: (tab: 'life') => void): void {
-  try { localStorage.setItem(`lr-fold-${ABOUT_FOLD}`, '1'); } catch { /* private mode */ }
+  openFold(ABOUT_FOLD);
   navigate('life');
-  window.setTimeout(() => document.getElementById('about-you')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450);
 }
 
 // ---------- A habit you keep skipping ----------

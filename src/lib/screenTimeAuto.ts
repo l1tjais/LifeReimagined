@@ -43,7 +43,8 @@ export async function syncPhoneScreenTime(
   current: () => ScreenLog[],
   update: (fn: (d: AppData) => void) => void,
 ): Promise<boolean> {
-  const days = await phoneScreenTime(7);
+  // Ten days (the most the phone hands over) so last week is there to compare with.
+  const days = await phoneScreenTime(10);
   if (!days) return false;
   if (!mergePhoneDays(current(), days)) return true;
   update((d) => {

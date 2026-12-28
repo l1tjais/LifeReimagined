@@ -28,6 +28,7 @@ export const TODAY_WIDGETS: TodayWidget[] = [
   { id: 'energy', name: 'Energy', desc: 'Check in how you feel and keep the 7-day trail.', icon: 'Battery4', size: 'col' },
   { id: 'water', name: 'Water', desc: 'Glasses today, with a one-tap +1.', icon: 'GlassFilled', size: 'col' },
   { id: 'sleep', name: 'Sleep', desc: 'Last night’s sleep and a quick log.', icon: 'Bed', size: 'col' },
+  { id: 'timeBack', name: 'Time you got back', desc: 'Less screen time this week, and what you did instead.', icon: 'Clock', size: 'col' },
   { id: 'reading', name: 'Reading', desc: 'The book you’re on and your page.', icon: 'Book', size: 'col' },
   { id: 'daySeal', name: 'Evening wrap-up', desc: 'Close the day with a press-and-hold.', icon: 'MoonStars', size: 'full', whenHidden: 'Shows up from 6 pm' },
 ];

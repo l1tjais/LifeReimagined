@@ -7,6 +7,7 @@ import { parseHHMM, reviewWeekOf, todayISO } from './date';
 import { syncMoneyNotifications } from '../features/money/MoneyPlus';
 import { featureOn } from './features';
 import { learningOn, pullWindow } from '../features/about/learn';
+import { quietAtMinute } from '../features/quiet/quietLogic';
 
 // Repeating reminders from earlier versions. Still cancelled so they stop.
 const OLD_OUTSIDE_ID = 1001;
@@ -124,7 +125,8 @@ export async function syncNotifications(data: AppData): Promise<void> {
   }
 
   const heads = headsUpMinute(data);
-  if (heads !== null) {
+  // No heads-up during a phone-free morning or bedtime.
+  if (heads !== null && !quietAtMinute(data, heads)) {
     const thing = data.about?.pulls?.[0]?.toLowerCase() ?? 'games and apps';
     notifications.push({
       id: HEADS_UP_ID,
@@ -211,6 +213,7 @@ export function useNotifications() {
     data.settings.outsideNotify,
     data.settings.guardEnabled,
     data.settings.sunsetTime,
+    JSON.stringify(data.settings.quiet ?? null),
     data.settings.outdoorGoalMin,
     data.settings.features,
     headsUp,

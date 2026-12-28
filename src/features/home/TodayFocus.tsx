@@ -21,6 +21,8 @@ import { placeSettings, resumeAutoPlace, setPlaceManually } from '../../lib/plac
 import type { ContextMode } from '../../types';
 import type { TabId } from '../../app/Shell';
 import { featureOn, suggestionOn } from '../../lib/features';
+import { energyForecast, experimentDay, hoursLine, bestHours, inBestHours, isHardTask, thenAndNow, tileNudge, triggerNow, whatHelped } from '../about/learnMore';
+import { chapterBoost, chapterName, currentChapter, endedChapter, openChapter, stepForToday } from '../chapters/chapters';
 import { freeStretch, goalBoosts, hardMoment, inBestTime, inLowPart, learn, liftFor, likedPlace, nextQuestion, slipDay, slippingHabits, spendDay } from '../about/learn';
 
 // ---------- Rings ----------
@@ -93,8 +95,10 @@ export interface FocusSuggestion {
 
 export interface HeroRing extends RingSpec { label: string; value: number; text: ReactNode; sub?: string; onClick?: () => void }
 
-export function FocusHero({ suggestions, rings, onOpenDay, onShown }: {
+export function FocusHero({ suggestions, rings, onOpenDay, onShown, onSkip }: {
   suggestions: FocusSuggestion[];
+  /** "Something else" was tapped on this suggestion. */
+  onSkip?: (key: string) => void;
   rings: HeroRing[];
   onOpenDay: () => void;
   /** Tells Today what the big tile shows, so the same thing isn't listed again below. */
@@ -139,7 +143,7 @@ export function FocusHero({ suggestions, rings, onOpenDay, onShown }: {
               whileTap={{ scale: 0.96 }}
               transition={springControl}
               className="lr-hero-ghost"
-              onClick={() => { hapticTap(); if (many) setIdx((i) => (i + 1) % suggestions.length); else onOpenDay(); }}
+              onClick={() => { hapticTap(); if (many) { if (s) onSkip?.(s.key); setIdx((i) => (i + 1) % suggestions.length); } else onOpenDay(); }}
             >
               {many ? 'Something else' : featureOn(data, 'plans.myDay') ? 'See my day' : 'See my list'}
             </motion.button>
@@ -416,8 +420,18 @@ export function pickFocus(opts: {
   goOut?: (title: string, placeId?: string) => void;
   /** Fix a habit you keep skipping: give it a smaller version or a better time. */
   fixHabit?: (habitId: string, change: { tiny?: string; at?: string }) => void;
+  /** You did today's experiment step. */
+  experimentDone?: () => void;
+  /** The experiment's days are over: close it and show what it showed. */
+  experimentFinish?: () => void;
+  /** Life → Looking back, where "then and now" lives. */
+  openThenNow?: () => void;
   /** A short message at the bottom of the screen. */
   say?: (msg: string) => void;
+  /** Opens Life → Chapter; with lookBack, its look back too. */
+  openChapter?: (lookBack: boolean) => void;
+  /** Ticks one of the open chapter's small steps for today. */
+  doChapterStep?: (step: string) => void;
   extra?: Scored[];
 }): FocusSuggestion[] {
   const { data, now, pastSunset, outMin, outGoal, waterToday, waterGoal } = opts;
@@ -432,7 +446,9 @@ export function pickFocus(opts: {
   const learned = learn(data).insights;
   const noticed = (start: string) => learned.find((i) => i.id.startsWith(start));
   const boost = goalBoosts(data);
-  const gentle = inLowPart(data, now) || slipDay(data) === now.getDay();
+  const forecast = energyForecast(data, now);
+  const gentle = inLowPart(data, now) || slipDay(data) === now.getDay() || forecast?.level === 'low';
+  const bestNow = inBestHours(data, now);
 
   if (pastSunset) {
     const left = day.filter((i) => !i.done && (i.kind === 'habit' || i.kind === 'task')).length;
@@ -503,6 +519,11 @@ export function pickFocus(opts: {
     let score = soon === null ? (i.sub === 'Carried over' ? 52 : 34) : soon <= 60 && soon >= -30 ? 72 : soon < -30 ? 56 : 30;
     if (mode === 'work') score += 12;
     if (inBestTime(data, now)) score += 6; // you said this is when you have the most in you
+    // Hard things in your best hours; outside them, and on a low-energy day, the small ones first.
+    const task = data.tasks.find((k) => k.id === i.taskId);
+    const hard = !!task && isHardTask(task);
+    if (hard && bestNow) score += 10;
+    if (hard && (forecast?.level === 'low' || (!bestNow && bestHours(data).length > 0))) score -= 6;
     out.push({
       key: `task-${i.taskId}`, label: soon !== null && soon >= 0 && soon <= 60 ? 'Coming up' : 'On your list', icon: 'CalendarCheck', score,
       title: i.title,
@@ -569,6 +590,17 @@ export function pickFocus(opts: {
   // A heads-up just before the time games and apps usually pull at you.
   const hard = hardMoment(data, now);
   const lift = liftFor(data, t);
+  const trig = triggerNow(data, now);
+  if (trig && !(hard && nowMin >= hard.start - 45 && nowMin < hard.start + 15) && !data.settings.appPause?.restUntil) {
+    const thing = data.about?.pulls?.[0]?.toLowerCase() ?? 'games and apps';
+    const instead = lift ?? (pastSunset || !daylight ? 'make a tea and leave the phone in another room for a bit' : 'a ten-minute walk');
+    out.push({
+      key: 'heads-up', label: 'Heads-up', icon: 'Shield', score: 76 + boost.screens,
+      title: trig.id === 'afterSchool' ? 'School\'s out. This is when the pull comes.' : 'Low moods are when the pull comes',
+      body: `${trig.n} of ${trig.of} pauses came ${trig.label}. Before ${thing} get a chance: ${instead.toLowerCase()}.`,
+      cta: 'Give me ideas', onAction: () => opts.onTab('life'),
+    });
+  }
   if (hard && nowMin >= hard.start - 45 && nowMin < hard.start + 15 && !data.settings.appPause?.restUntil) {
     const thing = data.about?.pulls?.[0]?.toLowerCase() ?? 'games and apps';
     const dark = pastSunset || !daylight;
@@ -585,6 +617,18 @@ export function pickFocus(opts: {
   const lastMood = [...data.moods].filter((m) => m.date === t).sort((a, b) => a.at.localeCompare(b.at)).pop();
   const moodMin = lastMood ? parseHHMM(lastMood.at) : null;
   if (lastMood && lastMood.level <= 2 && moodMin !== null && nowMin - moodMin <= 180 && nowMin >= moodMin) {
+    // What actually helped the last times you felt like this.
+    const helped = whatHelped(data, t);
+    if (helped) {
+      const go = helped.kind === 'outside' && daylight && !pastSunset && opts.goOut;
+      out.push({
+        key: 'helped-low', label: 'Last time', icon: 'Heart', score: 79,
+        title: `Last time you felt like this, ${helped.label} helped`,
+        body: `It was there on ${helped.days} of the ${helped.of} low days that turned around. Worth a try now?`,
+        cta: go ? "I'll go out" : "I'll try it",
+        onAction: () => { if (go && opts.goOut) opts.goOut('A walk outside'); else opts.say?.('Good. Check in again after and see.'); },
+      });
+    }
     if (lift) {
       out.push({
         key: 'lift', label: 'For you', icon: 'Heart', score: 78,
@@ -649,6 +693,51 @@ export function pickFocus(opts: {
     }
   }
 
+  // The energy forecast, in the morning: how much to ask of today.
+  if (forecast && now.getHours() >= 5 && now.getHours() < 11) {
+    const bh = bestHours(data);
+    const when = bh.length ? ` Your best hours for hard things: ${hoursLine(bh)}.` : '';
+    out.push({
+      key: 'forecast', label: 'Energy today', icon: forecast.level === 'low' ? 'Battery' : forecast.level === 'good' ? 'Battery4' : 'Battery3',
+      score: forecast.level === 'okay' ? 36 : 48,
+      title: forecast.level === 'low' ? 'Probably a lower-energy day' : forecast.level === 'good' ? 'Probably a good-energy day' : 'A normal-energy day, probably',
+      body: `From ${forecast.reasons.join(', ')}. ${forecast.level === 'low' ? 'Keep it light: one thing that counts, tiny versions for the rest.' : forecast.level === 'good' ? 'A good day for the thing you keep putting off.' : 'Pace yourself.'}${when}`,
+      cta: 'See my day', onAction: opts.openMyDay,
+    });
+  }
+
+  // A 7-day experiment: one tap a day, and the result when it's over.
+  const exp = data.about?.experiment;
+  if (exp) {
+    const n = experimentDay(exp, t);
+    if (n > exp.days && opts.experimentFinish) {
+      out.push({
+        key: 'exp-done', label: 'Your experiment', icon: 'Sparkles', score: 64,
+        title: `Your ${exp.days} days are up`,
+        body: `"${exp.title}": you did it ${exp.done.length} of ${exp.days} days. See what it showed.`,
+        cta: 'See the result', onAction: opts.experimentFinish,
+      });
+    } else if (n >= 1 && !exp.done.includes(t) && opts.experimentDone) {
+      out.push({
+        key: 'exp-today', label: `Experiment · day ${n} of ${exp.days}`, icon: 'Sparkles', score: nowMin >= 18 * 60 ? 66 : 46,
+        title: exp.title,
+        body: nowMin >= 18 * 60 ? 'Did you do it today? One tap keeps the experiment honest.' : 'Part of your 7-day test. Tap when you have done it today.',
+        cta: 'I did it today', onAction: opts.experimentDone,
+      });
+    }
+  }
+
+  // Early in the month: then and now.
+  const month = t.slice(0, 7);
+  if (opts.openThenNow && Number(t.slice(8, 10)) <= 3 && data.about?.thenNowSeen !== month && thenAndNow(data, t).length >= 2) {
+    out.push({
+      key: 'then-now', label: 'New month', icon: 'TrendingUp', score: 42,
+      title: 'Your month: then and now',
+      body: 'Screen time, time outside, sleep and your days, next to where you started.',
+      cta: 'Have a look', onAction: opts.openThenNow,
+    });
+  }
+
   // Getting to know you: one question at a time, never above anything that matters.
   const q = opts.openAbout ? nextQuestion(data, t) : null;
   if (q && opts.openAbout) {
@@ -660,8 +749,62 @@ export function pickFocus(opts: {
     });
   }
 
+  // ---- Your chapter: a three-month theme that Today leans toward ----
+  const chapter = currentChapter(data, t);
+  const ended = endedChapter(data, t);
+  if (ended && opts.openChapter) {
+    const open = opts.openChapter;
+    out.push({
+      key: 'chapter-end', label: chapterName(ended), icon: 'Compass', score: now.getHours() >= 21 ? 70 : 120,
+      title: 'Your chapter has ended',
+      body: `Three months of "${ended.title}". Take two minutes to look back at what changed.`,
+      cta: 'Look back', onAction: () => open(true),
+    });
+  }
+  if (chapter) {
+    const step = stepForToday(chapter, t);
+    if (step && opts.doChapterStep && !pastSunset) {
+      const doStep = opts.doChapterStep;
+      out.push({
+        key: 'chapter-step', label: chapterName(chapter), icon: 'Compass', score: 52 + (inBestTime(data, now) ? 4 : 0),
+        title: step,
+        body: chapter.why ? `Part of "${chapter.title}". ${chapter.why}` : `One of the small things "${chapter.title}" is made of.`,
+        cta: 'Done it', onAction: () => doStep(step),
+      });
+    }
+    if (chapter.lean === 'people' && data.people.length && !pastSunset) {
+      const since = (p: (typeof data.people)[number]) => p.lastContact ?? p.lastMet ?? '0000';
+      const who = data.people.slice().sort((a, b) => since(a).localeCompare(since(b)))[0];
+      if (since(who) < lastNDays(7, t)[0]) {
+        out.push({
+          key: 'chapter-people', label: chapterName(chapter), icon: 'Message', score: 50,
+          title: `Message ${who.name}?`,
+          body: who.lastContact ? `It's been a while since you talked. Suggest something to do together.` : 'Suggest something to do together, even something small.',
+          cta: 'Open People', onAction: () => opts.onTab('life'),
+        });
+      }
+    }
+    // The things that fit the chapter are pushed up; nothing else changes.
+    const suffix = ` Fits your ${chapterName(chapter).toLowerCase()}.`;
+    for (const s of out) {
+      const b = s.key.startsWith('chapter-') ? 0 : chapterBoost(data, s.key, chapter.lean);
+      if (b > 0) { s.score += b; if (!s.body.includes(suffix)) s.body = `${s.body}${suffix}`; }
+    }
+  } else if (!ended && !openChapter(data) && opts.openChapter && now.getDay() === 0 && !pastSunset) {
+    // On Sundays, a quiet offer to start one (never above anything that matters).
+    const open = opts.openChapter;
+    out.push({
+      key: 'chapter-new', label: 'Chapters', icon: 'Compass', score: 26,
+      title: data.chapters.length ? 'Start your next chapter?' : 'Pick a theme for the next three months?',
+      body: 'Like "Winter: get outside more". Today leans toward it, and you look back when it ends.',
+      cta: 'Pick a theme', onAction: () => open(false),
+    });
+  }
+
   // Only suggest things from the parts of the app you use (Settings > What you use).
   const shown = out.filter((s) => suggestionOn(data, s.key));
+  // What you usually skip sinks, what you usually take rises a little. Never for things that are due or in progress.
+  for (const s of shown) if (s.score < 100) s.score += tileNudge(data, s.key);
   if (shown.length === 0) {
     const plans = featureOn(data, 'plans');
     shown.push({

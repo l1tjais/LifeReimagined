@@ -13,7 +13,7 @@ import {
   IconWand, IconBolt, IconPencil, IconArrowUp, IconArrowDown, IconWifi, IconCompass, IconAdjustmentsHorizontal,
   IconChevronDown, IconChevronUp, IconTrees, IconMessageCircle, IconDeviceGamepad2, IconShoe, IconNotes, IconBed, IconMapPin, IconLeaf, IconUser,
   IconGripVertical, IconMinus, IconLayoutGrid,
-  IconCamera, IconPhone, IconMoodSmile, IconSchool,
+  IconCamera, IconPhone, IconMoodSmile, IconSchool, IconStairsUp, IconSeedling,
 } from '@tabler/icons-react';
 
 export const iconMap = {
@@ -79,6 +79,8 @@ export const iconMap = {
   Phone: IconPhone,
   Smile: IconMoodSmile,
   School: IconSchool,
+  Stairs: IconStairsUp,
+  Seedling: IconSeedling,
 } as const;
 
 export type IconName = keyof typeof iconMap;

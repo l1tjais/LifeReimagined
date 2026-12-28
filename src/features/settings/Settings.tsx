@@ -12,6 +12,8 @@ import { QrScannerSheet, SyncQrCode } from '../../ui/QrSync';
 import { listPreSyncSnapshots, loadPreSyncSnapshot, savePreSyncSnapshot, SNAPSHOT_REASON_LABEL } from '../../lib/syncBackup';
 import type { SnapshotInfo } from '../../lib/syncBackup';
 import { isAndroidNative } from '../../lib/native';
+import { backupFilesAvailable, backupPlace, KEEP_WEEKLY, lastWeeklyBackup, lastWeeklyBackupFailed, listBackupFiles, readBackupFile, saveBackupFile, WEEKLY_PREFIX } from '../../lib/weeklyBackup';
+import type { BackupFile } from '../../lib/weeklyBackup';
 import { APP_VERSION, GITHUB_RELEASES_URL } from '../../lib/version';
 import { applyAndroidOtaUpdate, checkForGitHubUpdate, downloadAndInstallApk, hasInAppApkInstaller } from '../../lib/updater';
 import type { UpdateCheckResult } from '../../lib/updater';
@@ -20,6 +22,7 @@ import { AboutYou, aboutSummary } from '../about/AboutYou';
 import { AutomationsCard } from '../automations/Automations';
 import { PlaceSettingsCard } from './PlaceSettings';
 import { PauseSettingsCard } from '../pause/PauseSettings';
+import { QuietSettingsCard, quietSummary } from '../quiet/QuietSettings';
 import { FeatureSettingsCard, featuresSummary } from './FeatureSettings';
 import { parseHHMM, todayISO } from '../../lib/date';
 import { MAIN_COLORS, RING_SETS } from '../../lib/palettes';
@@ -199,6 +202,17 @@ export function Settings() {
   };
 
   const exportData = async () => {
+    // On the phone a web download goes nowhere, so the file is saved to Downloads instead.
+    if (backupFilesAvailable()) {
+      try {
+        await saveBackupFile(data, 'manual');
+        const { place } = await backupPlace();
+        toast(`Backup saved to ${place}`);
+      } catch {
+        toast("Couldn't save the backup");
+      }
+      return;
+    }
     const exported = await prepareTransferData(data);
     const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -429,6 +443,13 @@ export function Settings() {
         </StaggerItem>
         </Fold>
 
+        {/* ---- Phone-free mornings and bedtimes ---- */}
+        <Fold id="set-quiet" icon="Clock" title="Phone-free mornings and bedtimes" summary={quietSummary(data)}>
+        <StaggerItem>
+          <QuietSettingsCard />
+        </StaggerItem>
+        </Fold>
+
         <Fold id="set-rhythms" icon="MoonStars" title="Life rhythms" summary="Digital sunset, outdoor goal, reminders">
         <StaggerItem>
           <Card style={{ padding: 20 }}>
@@ -608,7 +629,7 @@ export function Settings() {
         <UpdatesCard />
         </Fold>
 
-        <Fold id="set-data" icon="Download" title="Your data" summary="Backups and the tour">
+        <Fold id="set-data" icon="Download" title="Your data" summary={data.settings.weeklyBackup === false || !backupFilesAvailable() ? 'Backups and the tour' : 'Weekly backup on'}>
         <StaggerItem>
           <Card style={{ padding: 20 }}>
             <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Your data</p>
@@ -623,6 +644,7 @@ export function Settings() {
               </Button>
               <input ref={fileRef} type="file" accept="application/json" onChange={importData} style={{ display: 'none' }} />
             </div>
+            <WeeklyBackups />
             <SafetyCopies />
           </Card>
         </StaggerItem>
@@ -972,6 +994,119 @@ function UpdatesCard() {
  * Automatic copies taken right before a sync or import replaced this
  * device's data. Lets the person go back even after the Undo toast is gone.
  */
+/** Weekly backup files on the phone: the switch, when the last one was saved, and bringing one back. */
+function WeeklyBackups() {
+  const { data, update } = useStore();
+  const toast = useToast();
+  const [files, setFiles] = useState<BackupFile[]>([]);
+  const [selected, setSelected] = useState('');
+  const [place, setPlace] = useState('Downloads › LifeReimagined');
+  const [keeps, setKeeps] = useState(true);
+  const [last, setLast] = useState<number | null>(() => lastWeeklyBackup());
+  const [failed, setFailed] = useState(() => lastWeeklyBackupFailed());
+  const [busy, setBusy] = useState(false);
+  const available = backupFilesAvailable();
+  const on = data.settings.weeklyBackup !== false;
+
+  useEffect(() => {
+    if (!available) return;
+    let alive = true;
+    void backupPlace().then((p) => { if (alive) { setPlace(p.place); setKeeps(p.keepsAfterUninstall); } });
+    const load = () => {
+      setLast(lastWeeklyBackup());
+      setFailed(lastWeeklyBackupFailed());
+      void listBackupFiles().then((list) => {
+        if (!alive) return;
+        setFiles(list);
+        setSelected((cur) => (list.some((f) => f.id === cur) ? cur : list[0]?.id ?? ''));
+      });
+    };
+    load();
+    window.addEventListener('lr:backups-changed', load);
+    return () => { alive = false; window.removeEventListener('lr:backups-changed', load); };
+  }, [available]);
+
+  if (!available) return null;
+
+  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const size = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  const label = (f: BackupFile) => `${f.name.startsWith(WEEKLY_PREFIX) ? 'Weekly' : 'Saved by you'} · ${day(f.modified)} · ${size(f.size)}`;
+
+  const status = !on
+    ? 'Off. Your data is only inside the app.'
+    : failed
+      ? "The last weekly backup didn't save. It will try again next time you open the app."
+      : last
+        ? `Last one saved ${day(last)}. The next one comes about a week later.`
+        : 'The first one is saved in a moment, the next time the app opens.';
+
+  const backupNow = async () => {
+    setBusy(true);
+    try {
+      await saveBackupFile(data, 'weekly');
+      toast(`Backup saved to ${place}`);
+    } catch {
+      toast("Couldn't save the backup");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restore = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const clean = await ingestTransferData(await readBackupFile(selected));
+      const backup = structuredClone(data);
+      await savePreSyncSnapshot(backup, 'import');
+      update((d) => { Object.assign(d, clean); });
+      toast('Backup restored', () => { update((d) => { Object.assign(d, backup); }); });
+    } catch {
+      toast("Couldn't open that backup");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        <div>
+          <p style={{ fontSize: 13, fontWeight: 500, marginBottom: 2 }}>Weekly backup</p>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, maxWidth: 400 }}>
+            Once a week a backup file is saved to {place} on this phone{keeps ? ', where it stays even if the app is removed' : ''}. The newest {KEEP_WEEKLY} are kept.
+          </p>
+          <p style={{ fontSize: 12, color: failed && on ? 'var(--warn)' : 'var(--text-muted)', marginTop: 6, lineHeight: 1.5 }}>
+            {status}
+          </p>
+        </div>
+        <Toggle
+          checked={on}
+          onChange={(v) => update((d) => { d.settings.weeklyBackup = v; })}
+          label="Weekly backup"
+        />
+      </div>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+        <Button variant="ghost" disabled={busy} onClick={() => { void backupNow(); }}>
+          <Icon name="Download" size={15} /> Back up now
+        </Button>
+      </div>
+      {files.length > 0 && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <Select value={selected} onChange={(e) => setSelected(e.target.value)}>
+              {files.map((f) => <option key={f.id} value={f.id}>{label(f)}</option>)}
+            </Select>
+          </div>
+          <Button variant="ghost" disabled={busy || !selected} onClick={() => { void restore(); }}>
+            <Icon name="Refresh" size={15} /> Restore this backup
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SafetyCopies() {
   const { data, update } = useStore();
   const toast = useToast();

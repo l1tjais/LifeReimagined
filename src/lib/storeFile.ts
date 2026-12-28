@@ -70,6 +70,10 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     fixedBills: Array.isArray(d.fixedBills) ? d.fixedBills : [],
     wants: Array.isArray(d.wants) ? d.wants : [],
     schoolClasses: Array.isArray(d.schoolClasses) ? d.schoolClasses : [],
+    stepDays: Array.isArray(d.stepDays) ? d.stepDays : [],
+    workouts: Array.isArray(d.workouts) ? d.workouts : [],
+    skills: Array.isArray(d.skills) ? d.skills.filter((k) => k && typeof k === 'object' && Array.isArray(k.steps)).map((k) => ({ ...k, practice: Array.isArray(k.practice) ? k.practice : [] })) : [],
+    chapters: Array.isArray(d.chapters) ? d.chapters.filter((c) => c && typeof c === 'object' && typeof c.start === 'string' && typeof c.end === 'string') : [],
     baseline: d.baseline && typeof d.baseline === 'object' && !Array.isArray(d.baseline) ? d.baseline : undefined,
     about: d.about && typeof d.about === 'object' && !Array.isArray(d.about) ? d.about : undefined,
   };

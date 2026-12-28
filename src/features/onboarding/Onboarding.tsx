@@ -17,6 +17,9 @@ import { getSavedSyncUrl, ingestTransferData, pullFromSyncHost } from '../../lib
 import { hapticSuccess, hapticTap, hapticTick, isAndroidNative, syncSystemBars, useAndroidBackButton, useIsCompact } from '../../lib/native';
 import { QrScannerSheet } from '../../ui/QrSync';
 import type { AppData, DayZeroBaseline, HabitKind } from '../../types';
+import { QUESTIONS, answersFor, setAnswers } from '../about/learn';
+import type { QuestionId } from '../about/learn';
+import { QuestionChips } from '../about/AboutYou';
 
 const DRAFT_KEY = 'lr-onboarding-draft-v2';
 // 0 = Welcome, 1..6 = Chapters, 7 = Summary. Kept short on purpose: everything
@@ -44,6 +47,8 @@ interface OnboardingDraft {
   outdoorNow: number | null;
   sleepNow: number | null;
   why: string;
+  /** Answers to the About you questions, kept until setup is saved. */
+  about: Partial<Record<QuestionId, string[]>>;
   income: string;
   payday: string;
   hourlyValue: string;
@@ -78,6 +83,7 @@ const DEFAULT_DRAFT: OnboardingDraft = {
   outdoorNow: null,
   sleepNow: null,
   why: '',
+  about: {},
   income: '',
   payday: '',
   hourlyValue: '',
@@ -120,7 +126,7 @@ const HABIT_PRESETS: { name: string; kind: HabitKind; icon: IconName; target: nu
 
 const CHAPTER_META: Record<number, { icon: IconName; tone: string; soft: string; eyebrow: string; title: string; subtitle: string }> = {
   1: { icon: 'Home', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '1 of 6 · You', title: 'About you', subtitle: 'Your name, your money and how the app looks.' },
-  2: { icon: 'Activity', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '2 of 6 · Right now', title: 'Where you are today', subtitle: 'An honest starting point. Skip anything you are not sure about.' },
+  2: { icon: 'Activity', tone: 'var(--sand)', soft: 'var(--sand-soft)', eyebrow: '2 of 6 · Right now', title: 'Where you are today', subtitle: 'An honest starting point, and what helps you. Skip anything you are not sure about.' },
   3: { icon: 'Walk', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '3 of 6 · Outside', title: 'Getting outside', subtitle: 'How much time out you want, and when the screens go off.' },
   4: { icon: 'Wallet', tone: 'var(--accent)', soft: 'var(--accent-soft)', eyebrow: '4 of 6 · Money', title: 'Money basics', subtitle: 'Income and fixed bills. The rest can wait for the Money screen.' },
   5: { icon: 'Scale', tone: 'var(--good)', soft: 'var(--good-soft)', eyebrow: '5 of 6 · Health', title: 'Body & sleep', subtitle: 'Only what you type is saved.' },
@@ -178,6 +184,7 @@ const draftFromData = (data: AppData): OnboardingDraft => {
     outdoorNow: b?.outdoorMinutes ?? null,
     sleepNow: b?.sleepHours ?? null,
     why: b?.why ?? '',
+    about: Object.fromEntries(QUESTIONS.map((q) => [q.id, answersFor(data.about, q.id)])),
     income: centsText(p.monthlyIncomeCents),
     payday: p.payday ? String(p.payday) : '',
     hourlyValue: centsText(s.hourlyValueCents),
@@ -205,6 +212,7 @@ const loadDraft = (fallback?: () => OnboardingDraft): OnboardingDraft => {
         ...DEFAULT_DRAFT,
         ...parsed,
         subs: parsed.subs ?? [],
+        about: parsed.about ?? {},
         firstWin: parsed.firstWin ?? null,
       };
     }
@@ -217,7 +225,8 @@ function stepHasInput(step: number, d: OnboardingDraft): boolean {
     case 1:
       return Boolean(d.name.trim() || d.locationSet || d.notificationsSet);
     case 2:
-      return Boolean(d.screenHours !== null || d.outdoorNow !== null || d.sleepNow !== null || d.why.trim());
+      return Boolean(d.screenHours !== null || d.outdoorNow !== null || d.sleepNow !== null || d.why.trim()
+        || Object.values(d.about).some((x) => x && x.length > 0));
     case 3:
       return true;
     case 4:
@@ -704,6 +713,12 @@ export function Onboarding() {
           fixedBillsCents: prevBaseline?.fixedBillsCents ?? (draft.bills.length || draft.subs.length ? committedCents : undefined),
           totalDebtCents: prevBaseline?.totalDebtCents ?? (draft.debts.length ? totalDebtCents : undefined),
         } satisfies DayZeroBaseline;
+
+        // What you said about yourself. Run again, these start from what was saved, so this just keeps your edits.
+        for (const q of QUESTIONS) {
+          const picked = draft.about[q.id];
+          if (picked) setAnswers((d.about ??= {}), q.id, picked);
+        }
 
         d.profile.name = draft.name.trim() || 'friend';
         d.profile.currency = draft.currency;
@@ -1566,6 +1581,23 @@ export function Onboarding() {
                 <Field label="One honest line: Why I'm starting this (optional)">
                   <TextArea placeholder="e.g. Tired of losing evenings to my PC. Want my time and health back." value={draft.why} onChange={(e) => set('why', e.target.value)} />
                 </Field>
+
+                {/* The About you questions: the app uses these from day one, before it has learned anything. */}
+                <div className="lr-q-setup" style={{ background: 'var(--surface-tint)', borderRadius: 'var(--r-md)', padding: 14 }}>
+                  <p style={{ fontSize: 14, fontWeight: 600 }}>So the app knows you a little</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.45 }}>
+                    Tap what fits. You can change it any time in Life, under About you.
+                  </p>
+                  {QUESTIONS.map((q) => (
+                    <QuestionChips
+                      key={q.id}
+                      q={q}
+                      showWhy={false}
+                      picked={draft.about[q.id] ?? []}
+                      onChange={(next) => set('about', { ...draft.about, [q.id]: next })}
+                    />
+                  ))}
+                </div>
               </>
             )}
 
