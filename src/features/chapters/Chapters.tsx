@@ -13,7 +13,7 @@ import type { AppData, Chapter, ChapterLean } from '../../types';
 import {
   LEANS, LOOK_BACK_EVENT_NAME, chapterEnd, chapterName, chapterStats, chapterWeek, defaultTitle, endedChapter,
   chapterDate, leanInfo, openChapter, stepDays, takeLookBackRequest,
-} from './chapters';
+} from './chapterLogic';
 import '../about/about.css';
 import './chapters.css';
 

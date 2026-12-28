@@ -23,7 +23,7 @@ import { LifeReport } from './LifeReport';
 import { AboutYou, ThenAndNowCard, aboutSummary } from '../about/AboutYou';
 import { ABOUT_FOLD } from '../about/learn';
 import { ChapterCard, chapterSummary } from '../chapters/Chapters';
-import { CHAPTER_FOLD } from '../chapters/chapters';
+import { CHAPTER_FOLD } from '../chapters/chapterLogic';
 import { BoredButton, OutingCard, OutingSetting, PeopleNudge } from './LifeNow';
 import { cancelFocusEnd, clearWalkOngoing, loadFocus, loadWalk, saveFocus, saveWalk, scheduleFocusEnd, showWalkOngoing } from './timerKeep';
 import { SkillsCard } from '../skills/Skills';
