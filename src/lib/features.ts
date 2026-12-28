@@ -9,11 +9,11 @@ export type AreaId = 'health' | 'money' | 'meals' | 'plans' | 'life';
 
 /** A part of a screen. */
 export type PartId =
-  | 'health.habits' | 'health.checkin' | 'health.weight' | 'health.water' | 'health.sleep'
+  | 'health.habits' | 'health.checkin' | 'health.moving' | 'health.weight' | 'health.water' | 'health.sleep'
   | 'health.screens' | 'health.reading' | 'health.patterns'
   | 'money.bills' | 'money.budgets' | 'money.saving' | 'money.beforeBuy'
   | 'plans.myDay' | 'plans.school' | 'plans.weekPlan'
-  | 'life.outside' | 'life.focus' | 'life.bored' | 'life.people' | 'life.lookingBack' | 'life.review';
+  | 'life.outside' | 'life.focus' | 'life.bored' | 'life.skills' | 'life.people' | 'life.places' | 'life.lookingBack' | 'life.review' | 'life.chapters';
 
 export type FeatureId = AreaId | PartId;
 
@@ -26,6 +26,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
     parts: [
       { id: 'health.habits', name: 'Habits', desc: 'Your daily habits and their week' },
       { id: 'health.checkin', name: 'Check-in', desc: 'Mood, energy and how the day was' },
+      { id: 'health.moving', name: 'Steps and workouts', desc: 'Filled in from your phone (Health Connect)' },
       { id: 'health.weight', name: 'Weight', desc: 'Weigh-ins, the chart and your goal' },
       { id: 'health.water', name: 'Water', desc: 'Glasses a day' },
       { id: 'health.sleep', name: 'Sleep and morning light', desc: 'When you slept, light in the first hour' },
@@ -58,12 +59,15 @@ export const FEATURE_AREAS: FeatureArea[] = [
   {
     id: 'life', name: 'Life', desc: 'Going out, people, looking back', icon: 'Sun',
     parts: [
-      { id: 'life.outside', name: 'Time outside', desc: 'Your outside goal, walks, golden hour, places' },
+      { id: 'life.outside', name: 'Time outside', desc: 'Your outside goal, walks, golden hour' },
       { id: 'life.focus', name: 'Focus timer', desc: 'A calm timer for deep work' },
       { id: 'life.bored', name: 'I’m bored', desc: 'Three real things to do instead' },
+      { id: 'life.skills', name: 'Skills', desc: 'Things you’re learning, in tiny practice steps' },
       { id: 'life.people', name: 'People', desc: 'Who you miss, and a nudge to reach out' },
+      { id: 'life.places', name: 'Your places', desc: 'A private map of where you’ve been and want to try' },
       { id: 'life.lookingBack', name: 'Looking back', desc: 'Your days, the memory jar' },
       { id: 'life.review', name: 'Sunday review', desc: 'Close the week in five minutes' },
+      { id: 'life.chapters', name: 'Chapters', desc: 'A three-month theme Today leans toward' },
     ],
   },
 ];
@@ -89,6 +93,7 @@ const WIDGET_FEATURE: Partial<Record<TodayWidgetId, FeatureId>> = {
   water: 'health.water',
   sleep: 'health.sleep',
   reading: 'health.reading',
+  timeBack: 'health.screens',
 };
 
 export const widgetOn = (data: AppData, id: TodayWidgetId): boolean => {
@@ -113,6 +118,7 @@ export function suggestionOn(data: AppData, key: string): boolean {
   if (key.startsWith('task-') || key === 'plan') return on('plans');
   if (key.startsWith('bill-')) return on('money.bills');
   if (key.startsWith('slip-')) return on('health.habits');
+  if (key.startsWith('chapter-')) return on('life.chapters') && (key !== 'chapter-people' || on('life.people'));
   switch (key) {
     case 'walk': case 'outside-goal': case 'free-out': return on('life.outside');
     case 'water': return on('health.water');

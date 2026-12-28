@@ -57,7 +57,7 @@ export function peopleToReach(data: AppData): { id: string; name: string; line: 
     }));
 }
 
-const PLACE_ICON: Record<string, IconName> = { park: 'Trees', library: 'Book', gym: 'Activity', market: 'ShoppingCart', cafe: 'MapPin', other: 'MapPin' };
+const PLACE_ICON: Record<string, IconName> = { park: 'Trees', library: 'Book', gym: 'Activity', market: 'ShoppingCart', cafe: 'MapPin', food: 'ChefHat', sight: 'Compass', other: 'MapPin' };
 export const placeIcon = (kind: string): IconName => PLACE_ICON[kind] ?? 'MapPin';
 
 /** Your saved places, the one you've been away from longest first, parks before the rest. */
@@ -73,7 +73,7 @@ export function placesToGo(data: AppData) {
     })
     .map((p) => ({
       ...p,
-      line: p.visits > 0 ? `You've been ${p.visits} time${p.visits === 1 ? '' : 's'}` : 'Somewhere you saved',
+      line: p.status === 'want' ? 'On your want-to-try list' : p.visits > 0 ? `You've been ${p.visits} time${p.visits === 1 ? '' : 's'}` : 'Somewhere you saved',
     }));
 }
 

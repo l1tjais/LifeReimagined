@@ -150,6 +150,7 @@ export function SleepCard() {
             </Ring>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', flex: 1, lineHeight: 1.5 }}>
               Bed {today.bedTime} → up {today.wakeTime}. {today.minutes >= goal - 30 ? 'That\'s the foundation everything else stands on.' : 'A little short — tonight, protect the window.'}
+              {today.auto && <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>From your phone. Adjust it if it got something wrong.</span>}
             </p>
           </div>
         </>

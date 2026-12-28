@@ -6,8 +6,10 @@ import type { AppData, OutingDay, Person } from '../../types';
 import type { IconName } from '../../ui/bits';
 import { addDays, isPastSunset, todayISO } from '../../lib/date';
 import { buildDay } from '../../lib/dayplan';
+import { moreLikeThis } from '../about/learnMore';
 import { lightLeft, outsideMinutesToday, peopleToReach, placeIcon, placesToGo } from '../pause/logic';
 import { featureOn } from '../../lib/features';
+import { skillForBored } from '../skills/skillLogic';
 
 // ---------- One small outing a day ----------
 
@@ -60,13 +62,14 @@ export function nextOuting(data: AppData, currentTitle: string): OutingPick {
 
 export interface BoredThing {
   key: string;
-  kind: 'place' | 'walk' | 'outing' | 'person' | 'task' | 'book' | 'cook' | 'anywhere';
+  kind: 'place' | 'walk' | 'outing' | 'person' | 'task' | 'skill' | 'book' | 'cook' | 'anywhere';
   icon: IconName;
   title: string;
   body: string;
   cta: string;
   placeId?: string;
   personId?: string;
+  skillId?: string;
 }
 
 const ANYWHERE_THINGS: { title: string; body: string; icon: IconName }[] = [
@@ -102,7 +105,18 @@ export function boredThings(data: AppData, now = new Date()): BoredThing[] {
     for (const like of (data.about?.outside ?? []).slice(0, 2)) {
       out.push({ key: `out-${like}`, kind: 'walk', icon: 'Sun', title: like, body: `Something you said you like doing outside. ${outLine}${light}`, cta: "I'll go" });
     }
+    // Something new, like what you enjoyed before.
+    for (const n of moreLikeThis(data).slice(0, 2)) {
+      out.push({ key: `try-${n.title}`, kind: 'walk', icon: 'Compass', title: n.title, body: `${n.because} ${outLine}`, cta: "I'll go" });
+    }
     out.push({ key: 'walk', kind: 'walk', icon: 'Walk', title: 'Step outside for ten minutes', body: `Around the block and back. ${outLine}`, cta: "I'll go" });
+  }
+
+  // The next tiny step of a skill you're building (Life → Skills).
+  const sk = skillForBored(data, todayISO());
+  if (sk) {
+    const n = sk.skill.steps.indexOf(sk.step) + 1;
+    out.push({ key: `skill-${sk.skill.id}`, kind: 'skill', icon: 'Stairs', title: sk.step.title, body: `${sk.skill.name}, about ${sk.skill.minutes} minutes. Step ${n} of ${sk.skill.steps.length}.`, cta: "I'll practice", skillId: sk.skill.id });
   }
 
   for (const p of peopleToReach(data).filter((x) => x.line !== 'Talked today').slice(0, 2)) {

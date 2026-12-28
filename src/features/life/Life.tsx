@@ -15,12 +15,18 @@ import { Field, NumberInput, Select, Sheet, TextInput, TextArea } from '../../ui
 import { Segmented } from '../../ui/bits';
 import { useFocusIgnition } from '../automations/Automations';
 import { DEFAULT_COORDS, formatHHMM, solarTimes } from '../../lib/solar';
-import { Places, MemoryJar } from './PlacesWaterJar';
+import { MemoryJar } from './PlacesWaterJar';
+import { YourPlaces } from './PlacesMap';
+import { placesSummary } from '../../lib/places';
 import { useUI } from '../../lib/ui';
 import { LifeReport } from './LifeReport';
-import { AboutYou, aboutSummary } from '../about/AboutYou';
+import { AboutYou, ThenAndNowCard, aboutSummary } from '../about/AboutYou';
 import { ABOUT_FOLD } from '../about/learn';
+import { ChapterCard, chapterSummary } from '../chapters/Chapters';
+import { CHAPTER_FOLD } from '../chapters/chapters';
 import { BoredButton, OutingCard, OutingSetting, PeopleNudge } from './LifeNow';
+import { cancelFocusEnd, clearWalkOngoing, loadFocus, loadWalk, saveFocus, saveWalk, scheduleFocusEnd, showWalkOngoing } from './timerKeep';
+import { SkillsCard } from '../skills/Skills';
 
 type LifeView = 'today' | 'people' | 'review';
 
@@ -41,12 +47,27 @@ const KIND_META: Record<string, { icon: Parameters<typeof Icon>[0]['name']; labe
 // The remaining time is always derived from a deadline timestamp, never by
 // counting interval ticks — background tabs throttle timers, deadlines don't.
 type FocusTimer = { min: number; left: number; endAt: number | null; running: boolean; done: boolean };
-let focusTimer: FocusTimer = { min: 25, left: 25 * 60, endAt: null, running: false, done: false };
+// A block from before the app was closed comes back (finished, if its time ran out meanwhile).
+let focusTimer: FocusTimer = loadFocus() ?? { min: 25, left: 25 * 60, endAt: null, running: false, done: false };
 const focusSubs = new Set<() => void>();
 let focusTick: ReturnType<typeof setInterval> | null = null;
 
 const emitFocus = () => { focusSubs.forEach((f) => f()); };
-const focusSet = (patch: Partial<FocusTimer>) => { focusTimer = { ...focusTimer, ...patch }; emitFocus(); };
+const focusSet = (patch: Partial<FocusTimer>) => {
+  const before = focusTimer;
+  focusTimer = { ...focusTimer, ...patch };
+  emitFocus();
+  // Save it, so it survives Android closing the app.
+  if ('running' in patch || 'endAt' in patch || 'done' in patch || 'min' in patch) {
+    saveFocus(focusTimer);
+    // The "focus done" alert follows the deadline: set on start or resume, dropped on pause or stop.
+    if (focusTimer.running && focusTimer.endAt !== null) {
+      if (focusTimer.endAt !== before.endAt) void scheduleFocusEnd(focusTimer.endAt, focusTimer.min);
+    } else if (!focusTimer.done) {
+      void cancelFocusEnd();
+    }
+  }
+};
 const stopFocusTick = () => { if (focusTick) { clearInterval(focusTick); focusTick = null; } };
 const startFocusTick = () => { if (!focusTick) focusTick = setInterval(syncFocus, 500); };
 
@@ -78,6 +99,7 @@ const getFocusSnapshot = () => focusTimer;
 function useFocusTimer(): FocusTimer {
   return useSyncExternalStore(subscribeFocus, getFocusSnapshot);
 }
+if (focusTimer.running) startFocusTick();
 
 // ---- Walk timer store (module-level, optional GPS distance via geolocation) ----
 type WalkTimer = {
@@ -94,7 +116,13 @@ let walkTick: ReturnType<typeof setInterval> | null = null;
 let walkWatchId: number | null = null;
 
 const emitWalk = () => { walkSubs.forEach((f) => f()); };
-const walkSet = (patch: Partial<WalkTimer>) => { walkTimer = { ...walkTimer, ...patch }; emitWalk(); };
+const walkSet = (patch: Partial<WalkTimer>) => {
+  walkTimer = { ...walkTimer, ...patch };
+  emitWalk();
+  if ('active' in patch || 'distanceKm' in patch || 'startedAt' in patch) {
+    saveWalk(walkTimer.active && walkTimer.startedAt !== null ? { startedAt: walkTimer.startedAt, distanceKm: walkTimer.distanceKm } : null);
+  }
+};
 
 function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const R = 6371;
@@ -115,17 +143,21 @@ function stopWalkHandles() {
   walkWatchId = null;
 }
 
-function startWalkTimer() {
+// Starts a walk, or picks one back up after Android closed the app. The time
+// keeps counting from when you set off; distance only adds up while the app runs.
+function startWalkTimer(resume?: { startedAt: number; distanceKm: number }) {
   stopWalkHandles();
   const hasGeo = typeof navigator !== 'undefined' && 'geolocation' in navigator;
+  const startedAt = resume?.startedAt ?? Date.now();
   walkSet({
     active: true,
-    startedAt: Date.now(),
-    elapsedSec: 0,
-    distanceKm: 0,
+    startedAt,
+    elapsedSec: Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
+    distanceKm: resume?.distanceKm ?? 0,
     gpsStatus: hasGeo ? 'watching' : 'unavailable',
     lastCoords: null,
   });
+  void showWalkOngoing(startedAt);
   walkTick = setInterval(() => {
     if (!walkTimer.active || walkTimer.startedAt === null) return;
     walkSet({ elapsedSec: Math.floor((Date.now() - walkTimer.startedAt) / 1000) });
@@ -158,6 +190,11 @@ const subscribeWalk = (cb: () => void) => { walkSubs.add(cb); return () => { wal
 const getWalkSnapshot = () => walkTimer;
 function useWalkTimer(): WalkTimer {
   return useSyncExternalStore(subscribeWalk, getWalkSnapshot);
+}
+{
+  const saved = loadWalk();
+  if (saved) startWalkTimer(saved);
+  else void clearWalkOngoing();
 }
 
 export function Life() {
@@ -330,6 +367,7 @@ export function Life() {
     const dist = walkTimer.distanceKm;
     stopWalkHandles();
     walkSet({ active: false, startedAt: null, elapsedSec: 0, distanceKm: 0, gpsStatus: 'idle', lastCoords: null });
+    void clearWalkOngoing();
     if (!save) return;
     const mins = Math.max(1, Math.round(elapsed / 60));
     const entry = {
@@ -386,6 +424,13 @@ export function Life() {
                 )}
                 {on('life.outside') && data.settings.dailyOutingGoal && <OutingCard onGo={goOut} />}
               </div>
+              )}
+
+              {/* Skills you're building, one tiny step at a time */}
+              {on('life.skills') && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <SkillsCard />
+                </div>
               )}
 
               {/* Outside quota card */}
@@ -563,9 +608,14 @@ export function Life() {
 
               {/* The rest folds away: one line each */}
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
-                {(on('life.outside') || on('life.lookingBack')) && <FoldLabel>More</FoldLabel>}
-                {!(['life.outside', 'life.focus', 'life.bored', 'life.people', 'life.lookingBack'] as const).some(on) && (
+                {(on('life.outside') || on('life.places') || on('life.lookingBack') || on('life.chapters')) && <FoldLabel>More</FoldLabel>}
+                {!(['life.outside', 'life.focus', 'life.bored', 'life.skills', 'life.people', 'life.places', 'life.lookingBack', 'life.chapters'] as const).some(on) && (
                   <EmptyState icon="Sun" title="Nothing here right now" body="You switched off every part of Life's day view. Turn on the ones you want under What you use." />
+                )}
+                {on('life.chapters') && (
+                <Fold id={CHAPTER_FOLD} icon="Compass" tone="var(--accent)" title="Chapter" summary={chapterSummary(data)}>
+                  <ChapterCard />
+                </Fold>
                 )}
                 {on('life.outside') && (
                 <Fold id="life-g-out" icon="Walk" tone="var(--good)" title="Going out" summary={[
@@ -645,9 +695,12 @@ export function Life() {
                     )}
                   </Card>
                 
-                  <Places />
-                
                   </div>
+                </Fold>
+                )}
+                {on('life.places') && (
+                <Fold id="life-g-places" icon="MapPin" tone="var(--accent)" title="Your places" summary={placesSummary(data.places)}>
+                  <YourPlaces />
                 </Fold>
                 )}
                 {on('life.lookingBack') && (
@@ -686,6 +739,8 @@ export function Life() {
                   )}
                 </Card>
                 
+                  <ThenAndNowCard />
+
                   <MemoryJar />
                 
                   </div>

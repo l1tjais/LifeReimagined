@@ -20,6 +20,7 @@ import { Field, NumberInput, Sheet, TextInput } from '../../ui/Sheet';
 import { LifeValueHint, QUICK_PRESETS } from './MoneyEngine';
 import type { AppData, FixedBill, Transaction, WantItem } from '../../types';
 import { featureOn } from '../../lib/features';
+import { afterQuiet } from '../quiet/quietLogic';
 
 // ==================== Small shared bits ====================
 
@@ -606,7 +607,7 @@ export async function syncMoneyNotifications(data: AppData): Promise<void> {
       id: BILL_BASE + i,
       title: `${b.name} is due ${days === 1 ? 'tomorrow' : `in ${days} days`}`,
       body: `${money(b.amountCents, cur)} on ${prettyDate(h.due)}. Nothing to do now, just so you know.`,
-      schedule: { at: h.at, allowWhileIdle: true },
+      schedule: { at: afterQuiet(data, h.at), allowWhileIdle: true },
     });
   });
   const now = Date.now();
@@ -618,7 +619,7 @@ export async function syncMoneyNotifications(data: AppData): Promise<void> {
       id: WANT_BASE + i,
       title: `Still want ${w.name}?`,
       body: 'Your wait is over. Open Money to buy it or let it go.',
-      schedule: { at: new Date(at), allowWhileIdle: true },
+      schedule: { at: afterQuiet(data, new Date(at)), allowWhileIdle: true },
     });
   });
   if (!notifications.length) return;

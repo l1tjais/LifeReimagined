@@ -5,6 +5,7 @@ import { useStore } from '../../lib/store';
 import { requestPlansView } from '../../lib/ui';
 import { greeting, isPastSunset, parseHHMM, prettyDate, todayISO, lastNDays, reviewWeekOf } from '../../lib/date';
 import { money, uid } from '../../lib/format';
+import { markVisitedById } from '../../lib/places';
 import { DEFAULT_DASHBOARD_CARDS } from '../../lib/seed';
 import {
   checkedOn, daysLeftInMonth, daysSinceStart, doneCountToday, energyToday, habitsToday,
@@ -23,11 +24,16 @@ import { BigThingCard, bigThingToday } from './BigThing';
 import { EnergyQuestCard } from '../energy/EnergyQuest';
 import { WaterCard } from '../life/PlacesWaterJar';
 import { ReadingCard } from '../life/ReadingCard';
+import { TimeBackCard } from '../timeback/TimeBackCard';
 import { SleepCard } from '../health/HealthExtras';
 import { AnimatedNumber, Celebration } from '../../ui/Animate';
 import { WeekGlanceCard } from './WeekGlanceCard';
 import { nowHHMM } from '../../lib/dayplan';
 import { openAboutYou } from '../about/learn';
+import { countTile, finishExperiment } from '../about/learnMore';
+import { openFold } from '../../ui/Fold';
+import { chapterWeek, currentChapter, endedChapter, openChapterCard } from '../chapters/chapters';
+import '../chapters/chapters.css';
 import { FocusHero, GlanceLine, LaterTodayCard, MonthSpendCard, PlaceSwitch, SlimRingRow, TonightCard, pickFocus, pickGlanceTab } from './TodayFocus';
 import type { HeroRing } from './TodayFocus';
 import { EnergySheet } from '../energy/EnergyLog';
@@ -192,6 +198,18 @@ export function Dashboard({
           if (last && !last.helped) last.helped = 'went';
         });
         logWalk(Math.min(mins, 240));
+        // One tap to say it was good, so the app can suggest more like it.
+        const title = (pauseS.outingTitle ?? '').replace(/^Go to /, '').replace(/\?$/, '');
+        if (title && title !== 'A walk outside' && title !== 'Time outside') {
+          window.setTimeout(() => toast(`Did you enjoy ${title}?`, () => {
+            hapticSuccess();
+            update((d) => {
+              const a = (d.about ??= {});
+              const kind = d.places.some((p) => p.name === title) ? 'place' as const : 'outing' as const;
+              a.loved = [...(a.loved ?? []).filter((l) => l.title !== title), { title, kind, date: t }].slice(-30);
+            });
+          }, 'Loved it'), 1600);
+        }
       },
     });
   }
@@ -210,11 +228,50 @@ export function Dashboard({
   // Whatever the big tile shows is left out of Next up and the big-thing ideas, so it shows once.
   const [heroTitle, setHeroTitle] = useState<string | null>(null);
   const skipTitle = layout.includes('focus') ? heroTitle : null;
-  const suggestions = pickFocus({
+  // Which suggestions you take and which you skip, kept until you leave Today so the order doesn't jump while you look.
+  const tileLog = useRef<{ key: string; took: boolean }[]>([]);
+  useEffect(() => {
+    const flush = () => {
+      const xs = tileLog.current;
+      if (!xs.length) return;
+      tileLog.current = [];
+      update((d) => { const a = (d.about ??= {}); for (const x of xs) countTile(a, x.key, x.took); });
+    };
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+    const onTabChange = (e: Event) => { if ((e as CustomEvent<string>).detail !== 'home') flush(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('lr:tab', onTabChange);
+    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('lr:tab', onTabChange); flush(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const picked = pickFocus({
     data, now, pastSunset, outMin: outMinToday, outGoal, waterToday, waterGoal, onTab, openMyDay,
     logWalk, addWater: quickAddWater, toggleHabit: toggleHabitById, completeTask,
     startFocus: (min) => { hapticTap(); startFocusPreset(min); onTab('life'); },
     openAbout: () => { hapticTap(); openAboutYou(() => onTab('life')); },
+    experimentDone: () => {
+      hapticSuccess();
+      update((d) => { const e = d.about?.experiment; if (e && !e.done.includes(t)) e.done.push(t); });
+      toast('Counted. Same again tomorrow.', () => update((d) => { const e = d.about?.experiment; if (e) e.done = e.done.filter((x) => x !== t); }));
+    },
+    experimentFinish: () => {
+      hapticSuccess();
+      update((d) => {
+        const e = d.about?.experiment;
+        if (!e || !d.about) return;
+        d.about.experiments = [...(d.about.experiments ?? []), finishExperiment(d, e)];
+        d.about.experiment = undefined;
+      });
+      openAboutYou(() => onTab('life'));
+    },
+    openThenNow: () => {
+      hapticTap();
+      update((d) => { (d.about ??= {}).thenNowSeen = t.slice(0, 7); });
+      openFold('life-g-back');
+      onTab('life');
+      window.setTimeout(() => document.getElementById('then-now')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500);
+    },
     goOut: (title, placeId) => {
       hapticSuccess();
       update((d) => {
@@ -223,8 +280,7 @@ export function Dashboard({
         s.outingTitle = title;
         s.outingFrom = 'today';
         d.settings.appPause = s;
-        const p = placeId ? d.places.find((x) => x.id === placeId) : undefined;
-        if (p && p.lastVisit !== t) { p.visits += 1; p.lastVisit = t; }
+        markVisitedById(d, placeId, t);
       });
       toast('Enjoy it. Tap "I\'m back" here when you return.');
     },
@@ -247,6 +303,16 @@ export function Dashboard({
       });
     },
     say: (msg) => toast(msg),
+    openChapter: (lookBack) => { hapticTap(); openChapterCard(() => onTab('life'), lookBack); },
+    doChapterStep: (step) => {
+      const ch = currentChapter(data, t);
+      if (!ch) return;
+      hapticSuccess();
+      update((d) => { const c = d.chapters.find((x) => x.id === ch.id); if (c) c.done = { ...(c.done ?? {}), [t]: step }; });
+      toast('Nice. That counts for your chapter today.', () => {
+        update((d) => { const c = d.chapters.find((x) => x.id === ch.id); if (c?.done) delete c.done[t]; });
+      });
+    },
     extra: [
       ...pauseTiles,
       ...(bigThing && !bigThing.doneAt && !layout.includes('bigThing') ? [{
@@ -275,6 +341,7 @@ export function Dashboard({
     })),
     ],
   });
+  const suggestions = picked.map((s) => ({ ...s, onAction: () => { tileLog.current.push({ key: s.key, took: true }); s.onAction(); } }));
   const glanceTab = pickGlanceTab(now, data.settings.contextMode);
 
 
@@ -335,7 +402,7 @@ export function Dashboard({
   const renderWidget = (id: TodayWidgetId, preview: boolean): ReactNode => {
     switch (id) {
       case 'place': return <PlaceSwitch />;
-      case 'focus': return <FocusHero key={data.settings.contextMode} suggestions={suggestions} rings={heroRings} onOpenDay={openMyDay} onShown={setHeroTitle} />;
+      case 'focus': return <FocusHero key={data.settings.contextMode} suggestions={suggestions} rings={heroRings} onOpenDay={openMyDay} onShown={setHeroTitle} onSkip={(key) => tileLog.current.push({ key, took: false })} />;
       case 'bigThing': return <BigThingCard onDone={() => setCelebrate((c) => c + 1)} skipTitle={skipTitle} />;
       case 'nextUp':
         if (curtainActive && !preview) return null;
@@ -351,12 +418,24 @@ export function Dashboard({
       case 'water': return <WaterCard />;
       case 'sleep': return <SleepCard />;
       case 'reading': return <ReadingCard />;
+      case 'timeBack': return <TimeBackCard compact />;
       case 'daySeal':
         if (!evening && !preview) return null;
         return <DaySealCard pastSunset={pastSunset} nowHour={now.getHours()} />;
       default: return null;
     }
   };
+
+  // Your chapter sits under the greeting while it runs (it takes the place of your "why").
+  const chapterLine = (() => {
+    if (!featureOn(data, 'life.chapters')) return null;
+    const ended = endedChapter(data, t);
+    if (ended) return { title: ended.title, meta: 'time to look back', ended: true };
+    const c = currentChapter(data, t);
+    if (!c) return null;
+    const w = chapterWeek(c, t);
+    return { title: c.title, meta: `week ${w.week} of ${w.weeks}`, ended: false };
+  })();
 
   return (
     <div style={{ width: '100%', maxWidth: compact ? 'none' : 'var(--today-max)', margin: '0 auto' }}>
@@ -372,7 +451,18 @@ export function Dashboard({
               <h1 className="lr-page-title" style={{ marginTop: 2 }}>
                 {isDesktop ? `${greeting()}, ${data.profile.name || 'friend'}` : `Hi, ${data.profile.name || 'friend'}`}
               </h1>
-              {data.baseline?.why && (
+              {chapterLine ? (
+                <button
+                  type="button"
+                  className="press lr-today-chapter"
+                  onClick={() => { hapticTap(); openChapterCard(() => onTab('life'), chapterLine.ended); }}
+                  title={`${chapterLine.title} · ${chapterLine.meta}`}
+                >
+                  <Icon name="Compass" size={13} style={{ flexShrink: 0 }} />
+                  <span>{chapterLine.title}</span>
+                  {(isDesktop || chapterLine.ended) && <small>· {chapterLine.meta}</small>}
+                </button>
+              ) : data.baseline?.why && (
                 <p
                   style={{
                     fontSize: 12.5,

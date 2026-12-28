@@ -1,0 +1,51 @@
+/* Phone-free mornings and bedtimes: just a clock. */
+.lr-quiet {
+  position: fixed; inset: 0; z-index: 97;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 18vh) 28px calc(env(safe-area-inset-bottom) + 28px);
+  text-align: center;
+}
+.lr-quiet.is-night {
+  background: radial-gradient(120% 80% at 50% 0%, #26334d 0%, #141a27 60%, #0f141e 100%);
+  color: #fff;
+  --q-soft: rgba(255, 255, 255, 0.62);
+  --q-faint: rgba(255, 255, 255, 0.42);
+  --q-icon-bg: rgba(231, 201, 165, 0.13);
+  --q-icon: #e7c9a5;
+  --q-main-bg: #e7c9a5;
+  --q-main-fg: #1d2433;
+}
+.lr-quiet.is-morning {
+  background: linear-gradient(180deg, #f9e4cf 0%, #f6efe6 45%, #e6eef5 100%);
+  color: #243044;
+  --q-soft: rgba(36, 48, 68, 0.7);
+  --q-faint: rgba(36, 48, 68, 0.5);
+  --q-icon-bg: rgba(232, 150, 70, 0.16);
+  --q-icon: #c9722b;
+  --q-main-bg: #243044;
+  --q-main-fg: #fff;
+}
+.lr-quiet-in { max-width: 360px; display: flex; flex-direction: column; align-items: center; }
+.lr-quiet-icon {
+  width: 48px; height: 48px; border-radius: 18px; margin-bottom: 22px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--q-icon-bg); color: var(--q-icon);
+}
+.lr-quiet-time {
+  font-size: clamp(72px, 24vw, 112px); font-weight: 300; line-height: 1; letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.lr-quiet-date { font-size: 15px; margin-top: 12px; color: var(--q-soft); }
+.lr-quiet-line { font-size: 16px; line-height: 1.55; margin-top: 36px; color: var(--q-soft); max-width: 300px; }
+.lr-quiet-foot { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lr-quiet-new { font-size: 13px; line-height: 1.5; color: var(--q-soft); margin-bottom: 10px; }
+.lr-quiet-main {
+  width: 100%; padding: 14px 24px; border-radius: 99px; font-size: 15px; font-weight: 650;
+  background: var(--q-main-bg); color: var(--q-main-fg);
+}
+.lr-quiet-alt { padding: 10px 18px; border-radius: 99px; font-size: 13.5px; color: var(--q-soft); }
+.lr-quiet-hint { font-size: 12px; color: var(--q-faint); padding: 6px 10px; }
+@media (min-height: 0) and (max-height: 560px) {
+  .lr-quiet { padding-top: calc(env(safe-area-inset-top) + 6vh); }
+  .lr-quiet-line { margin-top: 20px; }
+}

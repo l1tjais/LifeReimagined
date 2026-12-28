@@ -9,20 +9,19 @@ import { Sheet } from '../../ui/Sheet';
 import { springSnappy, springSoft } from '../../ui/motion';
 import { addDays, lastNDays, todayISO, weekdayShort } from '../../lib/date';
 import { uid } from '../../lib/format';
+import { markVisitedById } from '../../lib/places';
 import { hapticSuccess, hapticTap } from '../../lib/native';
 import { getPhotos, photoKeyFromRef, savePhoto, toPhotoRef, isPhotoRef } from '../../lib/photoStore';
 import type { AppData } from '../../types';
 import { boredThings, nextOuting, nextSaturday, outingToday, personToMiss, pickThree } from './lifeIdeas';
 import type { BoredThing } from './lifeIdeas';
+import { startSkillPractice } from '../skills/Skills';
 
 type Update = (fn: (d: AppData) => void) => void;
 
 function markPlaceVisit(update: Update, placeId?: string) {
   if (!placeId) return;
-  update((d) => {
-    const p = d.places.find((x) => x.id === placeId);
-    if (p && p.lastVisit !== todayISO()) { p.visits += 1; p.lastVisit = todayISO(); }
-  });
+  update((d) => { markVisitedById(d, placeId); });
 }
 
 // ==================== I'm bored ====================
@@ -58,6 +57,11 @@ export function BoredButton({ onGo, onFocus5 }: { onGo: (title: string) => void;
       return;
     }
     if (t.kind === 'task') { onFocus5(); return; }
+    if (t.kind === 'skill' && t.skillId) {
+      const k = data.skills.find((x) => x.id === t.skillId);
+      if (k) { startSkillPractice(k); toast(`${k.minutes} minutes of ${k.name}. Phone face down, it will chime.`); }
+      return;
+    }
     toast('Good choice. Enjoy it.');
   };
 
