@@ -12,6 +12,7 @@ export interface Habit {
   keystone?: boolean; // the one habit that makes all others easier
   archived?: boolean;
   tiny?: string; // the tiny version for bad days, e.g. "Walk to the corner and back"
+  at?: string; // HH:mm you picked for it; when empty the app learns your usual time
 }
 
 export interface HabitCheck {
@@ -170,6 +171,20 @@ export type ContextMode = 'home' | 'work' | 'commute' | 'outdoors';
 
 export type AccentPalette = 'midnight' | 'paper' | 'dawn' | 'custom';
 
+/** Small ways to tune the Calm look. Every field missing means the Calm default. */
+export interface LookSettings {
+  /** The "Do this now" tile and the main color of buttons and links. */
+  main?: 'navy' | 'pine' | 'plum' | 'ocean' | 'ember' | 'graphite';
+  /** The three rings: bright (default), soft pastel, or warm sunset tones. */
+  rings?: 'bright' | 'soft' | 'warm';
+  /** The light background: cool grey (default) or warm stone. */
+  canvas?: 'cool' | 'warm';
+  /** Dark mode: deep blue (default) or true black. */
+  dark?: 'blue' | 'black';
+  /** After digital sunset: no change (default), go dark, or go dark and fade the colors. */
+  evening?: 'off' | 'dark' | 'grey';
+}
+
 export interface ContextCard {
   id: string; // contextMode this card belongs to
   icon: string; // tabler icon name
@@ -226,6 +241,7 @@ export interface AppPauseSettings {
   askAgainMin: number; // after "open it without choosing", stay quiet this long
   outingSince?: number; // epoch ms: you chose to go out from the pause
   outingTitle?: string;
+  outingFrom?: 'pause' | 'today'; // where the outing was started
   restUntil?: number; // epoch ms: a rest you started from the pause
   feedsOffered?: boolean; // asked once whether to add social media apps too
 }
@@ -351,6 +367,26 @@ export interface BigThing {
   doneAt?: string; // ISO timestamp
 }
 
+/** What you told the app about yourself, and what you said about what it noticed. Stays on this device. */
+export interface AboutYou {
+  /** Learn from what you log. Missing means on. What you typed in yourself is always used. */
+  learning?: boolean;
+  lifts?: string[]; // what lifts you when you feel flat
+  pulls?: string[]; // what pulls you in (games, short videos, scrolling…)
+  outside?: string[]; // what you like doing outside
+  hardTimes?: string[]; // when it's hardest to stay off screens
+  goals?: string[]; // what you're working toward right now
+  bestTime?: 'morning' | 'afternoon' | 'evening' | 'changes'; // when you have the most energy
+  /** Patterns you said are you ("That's me"), by id. */
+  confirmed?: string[];
+  /** Patterns you said aren't you ("Not really"), by id. They stay hidden. */
+  dismissed?: string[];
+  /** Questions you skipped, so they aren't asked again for a while: id → day skipped. */
+  skipped?: Record<string, string>;
+  /** Offers you took or waved off, so they stay quiet for a while: key → day. */
+  snoozed?: Record<string, string>;
+}
+
 export interface AppData {
   profile: Profile;
   habits: Habit[];
@@ -386,11 +422,14 @@ export interface AppData {
   wants: WantItem[]; // "wait a day before buying" list
   schoolClasses: SchoolClass[]; // the weekly school timetable (Plans → School)
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
+  about?: AboutYou; // what you told the app about yourself (Life → About you)
   settings: {
     theme: 'system' | 'light' | 'dark';
     accentPalette: AccentPalette;
     /** The color picked for the "Your color" theme. */
     customAccent?: string;
+    /** Tweaks to the Calm look (main color, rings, background, dark style, evening). */
+    look?: LookSettings;
     reducedMotion: boolean;
     tinyDay?: string; // YYYY-MM-DD: "rough day" is on, so habits show their tiny versions
     /** Soft sounds on taps, switches and finished things. Missing means on. */
@@ -432,6 +471,8 @@ export interface AppData {
     weekPlannedFor?: string; // Monday (YYYY-MM-DD) of the last week planned with "Plan the week"
     /** Days without school: a break until a date, and single days off. */
     schoolOff?: { until?: string; days?: string[] };
+    /** Parts of the app you switched off (Settings > What you use). Missing means on; nothing is deleted. */
+    features?: Partial<Record<string, boolean>>;
     phoneBar?: 'life' | 'classic'; // phone bottom bar: Today, Life, +, Health, Money (new) or Today, Health, +, Money, Plans
   };
 }

@@ -5,6 +5,8 @@ import { addDays, parseHHMM, todayISO } from './date';
 import { checkedOn } from './selectors';
 import { DEFAULT_COORDS, solarTimes } from './solar';
 import { schoolDay, schoolLine } from '../features/plans/schoolLogic';
+import { featureOn } from './features';
+import type { FeatureId } from './features';
 
 export type DayItemKind = 'school' | 'habit' | 'meal' | 'task' | 'golden';
 
@@ -105,13 +107,15 @@ export function buildDay(d: AppData, now = new Date()): DayItem[] {
   const waterGoal = d.settings.waterGoal || 8;
 
   for (const h of d.habits.filter((x) => !x.archived)) {
-    let learned = learnedHabitMinute(d, h.id, t);
+    // A time you picked wins; otherwise the time you usually do it; otherwise a sensible guess.
+    const picked = parseHHMM(h.at);
+    let learned = picked === null ? learnedHabitMinute(d, h.id, t) : null;
     // Ticking "lights out" the next morning shouldn't teach the app that bedtime is in the morning.
     if (learned !== null && isSleepHabit(h) && learned < 19 * 60) learned = null;
     items.push({
       id: `h-${h.id}`,
       kind: 'habit',
-      minute: learned ?? habitMinute(h, d.settings.sunsetTime),
+      minute: picked ?? learned ?? habitMinute(h, d.settings.sunsetTime),
       learned: learned !== null,
       title: h.name,
       sub: h.kind === 'water' ? `${waterToday} of ${waterGoal} glasses` : h.keystone ? 'Keystone habit' : undefined,
@@ -183,5 +187,11 @@ export function buildDay(d: AppData, now = new Date()): DayItem[] {
     });
   }
 
-  return items.sort((a, b) => (a.minute ?? 24 * 60) - (b.minute ?? 24 * 60));
+  // Leave out the parts you switched off in Settings > What you use.
+  const KIND_FEATURE: Partial<Record<DayItem['kind'], FeatureId>> = {
+    habit: 'health.habits', meal: 'meals', task: 'plans', school: 'plans.school', golden: 'life.outside',
+  };
+  return items
+    .filter((i) => { const f = KIND_FEATURE[i.kind]; return !f || featureOn(d, f); })
+    .sort((a, b) => (a.minute ?? 24 * 60) - (b.minute ?? 24 * 60));
 }

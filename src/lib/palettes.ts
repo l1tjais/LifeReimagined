@@ -1,4 +1,5 @@
-import type { AccentPalette } from '../types';
+import type { AccentPalette, LookSettings } from '../types';
+import { parseHHMM } from './date';
 
 export interface PaletteMeta {
   id: AccentPalette;
@@ -79,6 +80,47 @@ export function customAccentVars(hex: string, dark: boolean): Record<string, str
 }
 
 /** The canvas color, for the phone's status bar and the browser's theme color. */
-export function canvasColor(_palette: AccentPalette, dark: boolean, _daypart: 'morning' | 'afternoon' | 'night'): string {
-  return dark ? '#0d111b' : '#f2f2f7';
+export function canvasColor(_palette: AccentPalette, dark: boolean, _daypart: 'morning' | 'afternoon' | 'night', look?: LookSettings): string {
+  if (dark) return look?.dark === 'black' ? '#000000' : '#0d111b';
+  return look?.canvas === 'warm' ? '#f3f0ea' : '#f2f2f7';
+}
+
+// ---------- "Make it yours": small tweaks to the Calm look ----------
+export const MAIN_COLORS: { id: NonNullable<LookSettings['main']>; label: string; tile: string; accent: string }[] = [
+  { id: 'navy', label: 'Navy', tile: '#26324f', accent: '#0a6fe0' },
+  { id: 'pine', label: 'Pine', tile: '#1c4a40', accent: '#0f7a5c' },
+  { id: 'ocean', label: 'Ocean', tile: '#16455a', accent: '#0a7b94' },
+  { id: 'plum', label: 'Plum', tile: '#3e2c5c', accent: '#7446c9' },
+  { id: 'ember', label: 'Ember', tile: '#55291f', accent: '#c4471f' },
+  { id: 'graphite', label: 'Graphite', tile: '#333338', accent: '#3a3a40' },
+];
+
+export const RING_SETS: { id: NonNullable<LookSettings['rings']>; label: string; colors: [string, string, string] }[] = [
+  { id: 'bright', label: 'Bright', colors: ['#30d158', '#2fc8ff', '#ff9f0a'] },
+  { id: 'soft', label: 'Soft', colors: ['#86e3a4', '#8fd9ff', '#ffc46b'] },
+  { id: 'warm', label: 'Sunset', colors: ['#ffd23f', '#ff6b8b', '#ff9f0a'] },
+];
+
+/** True from digital sunset until 5 in the morning. */
+export function isEveningNow(sunset: string | undefined, now: Date = new Date()): boolean {
+  const s = parseHHMM(sunset);
+  if (s === null) return false;
+  const m = now.getHours() * 60 + now.getMinutes();
+  const morning = 5 * 60;
+  return s < morning ? m >= s && m < morning : m >= s || m < morning;
+}
+
+/** Drop unknown values so an odd save never breaks the look. */
+export function cleanLook(v: unknown): LookSettings | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const pick = <T extends string>(x: unknown, ok: readonly T[]): T | undefined => (ok.includes(x as T) ? (x as T) : undefined);
+  const out: LookSettings = {
+    main: pick(o.main, ['navy', 'pine', 'plum', 'ocean', 'ember', 'graphite'] as const),
+    rings: pick(o.rings, ['bright', 'soft', 'warm'] as const),
+    canvas: pick(o.canvas, ['cool', 'warm'] as const),
+    dark: pick(o.dark, ['blue', 'black'] as const),
+    evening: pick(o.evening, ['off', 'dark', 'grey'] as const),
+  };
+  return out;
 }

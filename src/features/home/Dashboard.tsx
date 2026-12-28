@@ -14,6 +14,9 @@ import { requestReview } from '../../lib/deeplink';
 import { startFocusPreset } from '../life/Life';
 import type { AppData, Habit, TodayWidgetId } from '../../types';
 import { cleanList, todayLayout, wideCells } from './todayWidgets';
+import { featureCheck, featureOn, ringOn, widgetOn } from '../../lib/features';
+import type { AreaId } from '../../lib/features';
+import { phoneBarLayout } from '../../app/Shell';
 import type { LayoutKey } from './todayWidgets';
 import { HoldToEdit, TodayEditor } from './TodayEdit';
 import { BigThingCard, bigThingToday } from './BigThing';
@@ -24,6 +27,7 @@ import { SleepCard } from '../health/HealthExtras';
 import { AnimatedNumber, Celebration } from '../../ui/Animate';
 import { WeekGlanceCard } from './WeekGlanceCard';
 import { nowHHMM } from '../../lib/dayplan';
+import { openAboutYou } from '../about/learn';
 import { FocusHero, GlanceLine, LaterTodayCard, MonthSpendCard, PlaceSwitch, SlimRingRow, TonightCard, pickFocus, pickGlanceTab } from './TodayFocus';
 import type { HeroRing } from './TodayFocus';
 import { EnergySheet } from '../energy/EnergyLog';
@@ -62,10 +66,15 @@ export function Dashboard({
   const [editing, setEditing] = useState(false);
   const startEditing = () => { setEditing(true); };
   const layoutKey: LayoutKey = isDesktop ? 'wide' : 'phone';
-  const layout = todayLayout(data, layoutKey);
+  // Cards for parts you switched off (Settings > What you use) are left out, but stay
+  // saved in your layout, so they come back where they were when you turn them on.
+  const fullLayout = todayLayout(data, layoutKey);
+  const shownCard = (id: TodayWidgetId) => widgetOn(data, id);
+  const layout = fullLayout.filter(shownCard);
   const wideCols = useWideCols();
   const saveLayout = (next: TodayWidgetId[]) => {
-    update((d) => { d.settings.todayLayout = { ...d.settings.todayLayout, [layoutKey]: next }; });
+    const kept = fullLayout.filter((id) => !shownCard(id) && !next.includes(id));
+    update((d) => { d.settings.todayLayout = { ...d.settings.todayLayout, [layoutKey]: [...next, ...kept] }; });
   };
   const resetLayout = () => {
     update((d) => {
@@ -78,6 +87,8 @@ export function Dashboard({
   };
 
   const nudges = computeNudges(data, now, onTab);
+  const on = featureCheck(data);
+  const plansFromToday = on('plans') && !!phoneBarLayout(data.settings.phoneBar, (x) => x === 'home' || x === 'settings' || on(x as AreaId)).parents.plans;
 
   // Global "add" targeting energy opens the check-in sheet right here on home.
   const [energyOpen, setEnergyOpen] = useState(false);
@@ -158,7 +169,8 @@ export function Dashboard({
   };
 
   const openMyDay = () => {
-    requestPlansView('myday');
+    if (!featureOn(data, 'plans')) return;
+    if (featureOn(data, 'plans.myDay')) requestPlansView('myday');
     onTab('plans');
   };
 
@@ -170,12 +182,13 @@ export function Dashboard({
     pauseTiles.push({
       key: 'pause-outing', label: "You're out", icon: 'Walk', score: 200,
       title: pauseS.outingTitle ?? 'Time outside',
-      body: `You chose this instead of a game. ${mins} minute${mins === 1 ? '' : 's'} so far.`,
+      body: `${pauseS.outingFrom === 'today' ? 'Enjoy it.' : 'You chose this instead of a game.'} ${mins} minute${mins === 1 ? '' : 's'} so far.`,
       cta: `I'm back · log ${Math.min(mins, 240)} min`,
       onAction: () => {
         update((d) => {
-          if (d.settings.appPause) { d.settings.appPause.outingSince = undefined; d.settings.appPause.outingTitle = undefined; }
-          const last = [...d.appPauses].reverse().find((p) => p.need === 'outside' || p.need === 'lonely');
+          const fromPause = d.settings.appPause?.outingFrom !== 'today';
+          if (d.settings.appPause) { d.settings.appPause.outingSince = undefined; d.settings.appPause.outingTitle = undefined; d.settings.appPause.outingFrom = undefined; }
+          const last = fromPause ? [...d.appPauses].reverse().find((p) => p.need === 'outside' || p.need === 'lonely') : undefined;
           if (last && !last.helped) last.helped = 'went';
         });
         logWalk(Math.min(mins, 240));
@@ -201,6 +214,39 @@ export function Dashboard({
     data, now, pastSunset, outMin: outMinToday, outGoal, waterToday, waterGoal, onTab, openMyDay,
     logWalk, addWater: quickAddWater, toggleHabit: toggleHabitById, completeTask,
     startFocus: (min) => { hapticTap(); startFocusPreset(min); onTab('life'); },
+    openAbout: () => { hapticTap(); openAboutYou(() => onTab('life')); },
+    goOut: (title, placeId) => {
+      hapticSuccess();
+      update((d) => {
+        const s = d.settings.appPause ?? { enabled: false, apps: [], askAgainMin: 10 };
+        s.outingSince = Date.now();
+        s.outingTitle = title;
+        s.outingFrom = 'today';
+        d.settings.appPause = s;
+        const p = placeId ? d.places.find((x) => x.id === placeId) : undefined;
+        if (p && p.lastVisit !== t) { p.visits += 1; p.lastVisit = t; }
+      });
+      toast('Enjoy it. Tap "I\'m back" here when you return.');
+    },
+    fixHabit: (habitId, change) => {
+      hapticSuccess();
+      const before = data.habits.find((h) => h.id === habitId);
+      if (!before) return;
+      const prev = { tiny: before.tiny, at: before.at };
+      update((d) => {
+        const h = d.habits.find((x) => x.id === habitId);
+        if (h) { if (change.tiny) h.tiny = change.tiny; if (change.at) h.at = change.at; }
+        (d.about ??= {}).snoozed = { ...(d.about?.snoozed ?? {}), [`slip-${habitId}`]: t };
+      });
+      toast(change.tiny ? 'Added. Change it any time in Health.' : `Moved to ${change.at}. Change it any time in Health.`, () => {
+        update((d) => {
+          const h = d.habits.find((x) => x.id === habitId);
+          if (h) { h.tiny = prev.tiny; h.at = prev.at; }
+          if (d.about?.snoozed) delete d.about.snoozed[`slip-${habitId}`];
+        });
+      });
+    },
+    say: (msg) => toast(msg),
     extra: [
       ...pauseTiles,
       ...(bigThing && !bigThing.doneAt && !layout.includes('bigThing') ? [{
@@ -244,7 +290,7 @@ export function Dashboard({
     return Math.max(0, Math.min(1, (start - weight) / (start - goal)));
   })();
 
-  const heroRings: HeroRing[] = [
+  const heroRings: HeroRing[] = ([
     ...(!curtainActive
       ? [{
           key: 'spend',
@@ -274,14 +320,14 @@ export function Dashboard({
       text: <><AnimatedNumber value={outMinToday} /><small>/{outGoal} min</small></>,
       onClick: () => { hapticTap(); onTab('life'); },
     },
-  ];
+  ] as HeroRing[]).filter((r) => ringOn(data, r.key));
 
   const slimRings = [
     { key: 'water', value: waterToday / waterGoal, color: '#3aa6e0', label: 'Water', text: <><AnimatedNumber value={waterToday} /><small>/{waterGoal}</small></>, onClick: quickAddWater },
     { key: 'weight', value: weightProgress, color: 'var(--good)', label: 'Weight', text: weight !== null ? <AnimatedNumber value={weight} decimals={1} /> : '—', onClick: () => { hapticTap(); onTab('health'); } },
     { key: 'streak', value: streak / streakGoal, color: 'var(--sand)', label: 'Streak', text: <><AnimatedNumber value={streak} /><small>d</small></>, onClick: () => { hapticTap(); onTab('health'); } },
     { key: 'energy', value: (energyNow ?? 0) / 5, color: '#8b6cf0', label: 'Energy', text: energyNow !== null ? <><AnimatedNumber value={energyNow} decimals={1} /><small>/5</small></> : 'Log', onClick: () => { hapticTap(); setEnergyOpen(true); } },
-  ];
+  ].filter((r) => ringOn(data, r.key));
   const evening = pastSunset || now.getHours() >= 18;
 
   // One card on Today. While editing, every card shows, even ones that are
@@ -294,8 +340,8 @@ export function Dashboard({
       case 'nextUp':
         if (curtainActive && !preview) return null;
         return <LaterTodayCard onToggleHabit={toggleHabitById} onCompleteTask={completeTask} onOpenDay={openMyDay} onTab={onTab} limit={isDesktop ? 4 : 3} skipTitle={skipTitle} />;
-      case 'glance': return <GlanceLine tab={glanceTab} hideMoney={curtainActive} onTab={onTab} />;
-      case 'rings': return <SlimRingRow rings={slimRings} />;
+      case 'glance': return !(on('meals') || on('life.outside') || on('money.bills')) ? null : <GlanceLine tab={glanceTab} hideMoney={curtainActive} onTab={onTab} />;
+      case 'rings': return slimRings.length ? <SlimRingRow rings={slimRings} /> : null;
       case 'week': return <WeekGlanceCard />;
       case 'spend':
         if (curtainActive && !preview) return null;
@@ -380,8 +426,8 @@ export function Dashboard({
                   </kbd>
                 </button>
               )}
-              {!isDesktop && (data.settings.phoneBar ?? 'life') === 'life' && (
-                // With Life in the bottom bar, Plans opens from here.
+              {!isDesktop && plansFromToday && (
+                // When Plans has no place in the bottom bar, it opens from here.
                 <motion.button
                   type="button"
                   onClick={() => { hapticTap(); onTab('plans'); }}
@@ -477,6 +523,7 @@ export function Dashboard({
             onReset={resetLayout}
             onDone={() => setEditing(false)}
             render={(id) => renderWidget(id, true)}
+            available={shownCard}
           />
         ) : isDesktop ? (
           <StaggerItem>

@@ -5,6 +5,8 @@ import type { AppData } from '../types';
 import { useStore } from './store';
 import { parseHHMM, reviewWeekOf, todayISO } from './date';
 import { syncMoneyNotifications } from '../features/money/MoneyPlus';
+import { featureOn } from './features';
+import { learningOn, pullWindow } from '../features/about/learn';
 
 // Repeating reminders from earlier versions. Still cancelled so they stop.
 const OLD_OUTSIDE_ID = 1001;
@@ -14,6 +16,18 @@ const TEST_ID = 1099;
 // One reminder per day for the next week, so a day that's already done can be skipped.
 const OUTSIDE_IDS = [1101, 1102, 1103, 1104, 1105, 1106, 1107];
 const REVIEW_IDS = [1201, 1202];
+const HEADS_UP_ID = 1301;
+
+/**
+ * A daily heads-up 15 minutes before the time games and apps usually pull at
+ * you. Only once you've said "That's me" to that pattern in Life → About you.
+ * Minutes since midnight, or null for none.
+ */
+export function headsUpMinute(data: AppData): number | null {
+  if (!learningOn(data) || !data.about?.confirmed?.includes('pull-time') || data.about?.dismissed?.includes('pull-time')) return null;
+  const w = pullWindow(data);
+  return w ? (w.start - 15 + 1440) % 1440 : null;
+}
 const OUTSIDE_HOUR = 15;
 const REVIEW_HOUR = 18;
 
@@ -64,7 +78,7 @@ export async function syncNotifications(data: AppData): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await LocalNotifications.cancel({
-      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, ...OUTSIDE_IDS, ...REVIEW_IDS].map((id) => ({ id })),
+      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, HEADS_UP_ID, ...OUTSIDE_IDS, ...REVIEW_IDS].map((id) => ({ id })),
     });
   } catch {
     return;
@@ -82,7 +96,7 @@ export async function syncNotifications(data: AppData): Promise<void> {
   const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
 
   const now = new Date();
-  if (data.settings.outsideNotify && data.settings.outdoorGoalMin > 0) {
+  if (data.settings.outsideNotify && data.settings.outdoorGoalMin > 0 && featureOn(data, 'life.outside')) {
     // Today's only goes out if the goal is still open; the app re-plans this whenever you log time outside.
     const metToday = outsideMinutesOn(data, todayISO()) >= data.settings.outdoorGoalMin;
     OUTSIDE_IDS.forEach((id, i) => {
@@ -109,9 +123,21 @@ export async function syncNotifications(data: AppData): Promise<void> {
     });
   }
 
+  const heads = headsUpMinute(data);
+  if (heads !== null) {
+    const thing = data.about?.pulls?.[0]?.toLowerCase() ?? 'games and apps';
+    notifications.push({
+      id: HEADS_UP_ID,
+      title: 'Heads-up',
+      body: `This is about when ${thing} usually pull at you. Pick something better before they do.`,
+      schedule: { on: { hour: Math.floor(heads / 60), minute: heads % 60 }, allowWhileIdle: true },
+    });
+  }
+
   // The next two Sundays at 18:00, skipping a week you've already reviewed.
   const toSunday = (7 - now.getDay()) % 7;
   REVIEW_IDS.forEach((id, i) => {
+    if (!featureOn(data, 'life.review')) return;
     const at = atLocal(now, toSunday + i * 7, REVIEW_HOUR);
     if (at.getTime() <= now.getTime()) return;
     if (data.reviews.some((r) => r.weekOf === reviewWeekOf(at))) return;
@@ -172,6 +198,8 @@ export function useNotifications() {
   const today = todayISO();
   const outsideMet = outsideMinutesOn(data, today) >= data.settings.outdoorGoalMin;
   const reviewCount = data.reviews.length;
+  const headsUp = headsUpMinute(data);
+  const pullThing = data.about?.pulls?.[0];
   useEffect(() => {
     void syncNotifications(data);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,13 +212,16 @@ export function useNotifications() {
     data.settings.guardEnabled,
     data.settings.sunsetTime,
     data.settings.outdoorGoalMin,
+    data.settings.features,
+    headsUp,
+    pullThing,
   ]);
 
   // Bill heads-ups and "still want it?" reminders (Android).
   useEffect(() => {
     void syncMoneyNotifications(data);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.settings.notificationsEnabled, data.settings.billHeadsUpDays, data.fixedBills, data.wants, data.profile.currency]);
+  }, [data.settings.notificationsEnabled, data.settings.billHeadsUpDays, data.fixedBills, data.wants, data.profile.currency, data.settings.features]);
 
   // Web / Electron desktop fallback: check every 60s and send once-per-day Notifications.
   useEffect(() => {
@@ -205,7 +236,7 @@ export function useNotifications() {
       const t = todayISO();
 
       // Afternoon outside nudge (15:00–19:59) if goal isn't met yet
-      if (d.settings.outsideNotify && now.getHours() >= 15 && now.getHours() < 20) {
+      if (d.settings.outsideNotify && featureOn(d, 'life.outside') && now.getHours() >= 15 && now.getHours() < 20) {
         const mins = d.outdoor.filter((o) => o.date === t).reduce((s, o) => s + o.minutes, 0);
         if (mins < d.settings.outdoorGoalMin && claimWebNotify('outside', t)) {
           try {
@@ -229,7 +260,7 @@ export function useNotifications() {
       }
 
       // Sunday review reminder (Sunday 18:00+)
-      if (now.getDay() === 0 && now.getHours() >= 18) {
+      if (now.getDay() === 0 && now.getHours() >= 18 && featureOn(d, 'life.review')) {
         const weekOf = reviewWeekOf(now);
         const reviewed = d.reviews.some((r) => r.weekOf === weekOf);
         if (!reviewed && claimWebNotify('review', weekOf)) {

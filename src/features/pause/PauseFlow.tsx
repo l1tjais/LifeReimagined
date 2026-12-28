@@ -108,6 +108,7 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
       const s = d.settings.appPause ?? { enabled: false, apps: [], askAgainMin: DEFAULT_ASK_AGAIN };
       s.outingSince = Date.now();
       s.outingTitle = title;
+      s.outingFrom = 'pause';
       d.settings.appPause = s;
       if (placeId) {
         const p = d.places.find((x) => x.id === placeId);
@@ -153,6 +154,11 @@ export function PauseFlow({ trigger, onClose, onGoToday }: {
                 } else if (thing.kind === 'task') {
                   record('avoid', { avoiding: thing.taskTitle });
                   setStep('avoid');
+                } else if (thing.kind === 'lift') {
+                  record('skip', { helped: 'step' });
+                  toast('Good. Enjoy it.');
+                  onGoToday();
+                  onClose();
                 } else {
                   record('rest', { helped: 'rested' });
                   toast('Enjoy your tea.');

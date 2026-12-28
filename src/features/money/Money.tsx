@@ -3,19 +3,22 @@ import { useState } from 'react';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
 import {
-  budgetTotals, daysLeftInMonth, monthlySafeSummary, outingPot, daysToPayday, safeToSpend, spentInCategory, totalIncomeThisMonth, totalSpentThisMonth, txThisMonth,
+  budgetTotals, monthlySafeSummary, nextBillDate, outingPot, daysToPayday, safeToSpend, spentInCategory, totalIncomeThisMonth, totalSpentThisMonth, txThisMonth,
 } from '../../lib/selectors';
 import { prettyDate, todayISO } from '../../lib/date';
 import { money, uid } from '../../lib/format';
-import { Button, Card, Chip, EmptyState, Icon, Toggle, colorVar } from '../../ui/bits';
+import { Button, Card, EmptyState, Icon, Toggle, colorVar } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
-import { NestedRings } from '../home/TodayFocus';
-import { Fold, FoldLabel } from '../../ui/Fold';
+import { ChooseWhatShows, FoldList } from '../../ui/Fold';
+import type { FoldListItem } from '../../ui/Fold';
+import { SwipeToDelete } from '../../ui/SwipeToDelete';
+import { featureCheck } from '../../lib/features';
+import { useUI } from '../../lib/ui';
 import { Stagger, StaggerItem, springSnappy } from '../../ui/motion';
 import { Field, NumberInput, Sheet, TextInput } from '../../ui/Sheet';
 import { useAddEffect } from '../../lib/useAddEffect';
 import { VelocityCard, SubscriptionRadar, BinsCard, SnowballCard, ExperienceRatioCard, NoSpendCard, LifeValueSettingsRow, LifeValueHint } from './MoneyEngine';
-import { BillHeadsUp, BillsCard, ChoiceChip, OutingPotCard, UsualsRow, WaitListCard, WantsReady, useAddUsual, useAddWant, useUsuals } from './MoneyPlus';
+import { BillHeadsUp, BillsCard, ChoiceChip, OutingPotCard, WaitListCard, WantsReady, useAddUsual, useAddWant, useUsuals } from './MoneyPlus';
 import type { Budget, Transaction } from '../../types';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -95,7 +98,6 @@ export function Money() {
   const budget = budgetTotals(data);
   const hasBudgets = data.budgets.some((b) => b.limitCents > 0);
   const leftValue = hasBudgets ? budget.remaining : income - spent;
-  const daysLeft = daysLeftInMonth();
   const paydayDays = daysToPayday(data);
   const safe = Math.max(0, safeToSpend(data));
   const safeSummary = monthlySafeSummary(data);
@@ -106,7 +108,10 @@ export function Money() {
   const tx = [...txThisMonth(data)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
 
   const pot = outingPot(data);
-  const potSet = pot.limit > 0;
+  // Parts you switched off in Settings > What you use stay hidden; their data stays.
+  const on = featureCheck(data);
+  const { navigate } = useUI();
+  const potSet = pot.limit > 0 && on('money.saving');
   const resetSheet = () => { setOpen(false); setTitle(''); setAmount(''); setCategory(defaultCategory); setTag('stuff'); setFromPot(false); };
   const amountCents = Math.round((parseFloat(amount.replace(',', '.')) || 0) * 100);
   const sheetCategories = data.budgets.length ? data.budgets.map((b) => b.category) : FALLBACK_CATEGORIES;
@@ -133,7 +138,21 @@ export function Money() {
   };
 
   const waitingCount = data.wants.filter((w) => !w.decided).length;
-  const billCount = data.fixedBills.length;
+  const ym = todayISO().slice(0, 7);
+  const nextBill = data.fixedBills
+    .filter((b) => b.dayOfMonth && b.paidMonth !== ym)
+    .map((b) => ({ name: b.name, days: nextBillDate(b.dayOfMonth!).daysUntil }))
+    .sort((a, b) => a.days - b.days)[0];
+  const billStatus = nextBill
+    ? `next: ${nextBill.name} ${nextBill.days === 0 ? 'today' : nextBill.days === 1 ? 'tomorrow' : `in ${nextBill.days} days`}`
+    : data.fixedBills.length ? `${data.fixedBills.length} bill${data.fixedBills.length === 1 ? '' : 's'}` : 'none yet';
+  const overCount = categories.filter((c) => c.limitCents > 0 && c.spent > c.limitCents).length;
+  const budgetStatus = !categories.length ? 'none yet' : overCount ? `${overCount} over` : 'all on pace';
+  const potCount = data.bins.length + (potSet ? 1 : 0);
+  const savingStatus = [
+    potCount ? `${potCount} pot${potCount === 1 ? '' : 's'}` : null,
+    data.debts.length ? `${data.debts.length} debt${data.debts.length === 1 ? '' : 's'}` : null,
+  ].filter(Boolean).join(' · ') || 'none yet';
 
   return (
     <div style={{ maxWidth: 'var(--content-max)', margin: '0 auto' }}>
@@ -144,76 +163,54 @@ export function Money() {
               <p className="eyebrow">{new Date().toLocaleDateString(undefined, { month: 'long' })}</p>
               <h1 className="lr-page-title">Money</h1>
             </div>
-            <Button variant="ghost" onClick={() => setOpen(true)}>
-              <Icon name="Plus" size={15} /> Add expense
-            </Button>
           </div>
         </StaggerItem>
 
         {/* What needs you: a bill coming up, or something you waited on */}
-        <BillHeadsUp />
-        <WantsReady />
+        {on('money.bills') && <BillHeadsUp />}
+        {on('money.beforeBuy') && <WantsReady />}
 
-        {/* Your usual payments: one tap adds one */}
+
+        {/* Safe to spend: one number, one bar, two small facts */}
         <StaggerItem>
-          <UsualsRow onOther={() => setOpen(true)} />
+          <Card style={{ padding: '20px 20px 18px' }}>
+            <p style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-muted)' }}>Safe to spend today</p>
+            <p className="num" style={{ fontSize: 44, fontWeight: 760, letterSpacing: '-0.03em', lineHeight: 1.1, margin: '2px 0 14px' }}>
+              <AnimatedNumber value={safe / 100} currency={currency} />
+            </p>
+            <div style={{ height: 8, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.min(1, safeRing) * 100}%` }}
+                transition={{ ...springSnappy, delay: 0.1 }}
+                style={{ height: '100%', borderRadius: 99, background: 'var(--ring-money)' }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 9, fontSize: 13, color: 'var(--text-muted)' }}>
+              <span className="num" style={{ color: leftValue < 0 ? 'var(--bad)' : undefined }}>
+                {leftValue < 0 ? `${money(-leftValue, currency)} over this month` : `${money(leftValue, currency)} left this month`}
+              </span>
+              <span>{paydayDays === 0 ? 'payday today' : `payday in ${paydayDays} day${paydayDays === 1 ? '' : 's'}`}</span>
+            </div>
+          </Card>
         </StaggerItem>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-          {/* Safe to spend hero */}
-          <StaggerItem style={{ height: '100%' }}>
-            <Card style={{ padding: 20, height: '100%' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-                <NestedRings rings={[{ key: 'safe', value: safeRing, color: 'var(--ring-money)' }]} size={96} stroke={12} />
-                <div style={{ minWidth: 0 }}>
-                  <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)' }}>Safe to spend today</p>
-                  <p className="num" style={{ fontSize: 38, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, marginTop: 2 }}>
-                    <AnimatedNumber value={safe / 100} currency={currency} />
-                  </p>
-                  <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>{daysLeft} day{daysLeft === 1 ? '' : 's'} left · {paydayDays}d to payday</p>
-                </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-                <div>
-                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Spent</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 600 }}>
-                    <AnimatedNumber value={spent / 100} currency={currency} />
-                  </p>
-                </div>
-                <div>
-                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Income</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 600 }}>
-                    <AnimatedNumber value={income / 100} currency={currency} />
-                  </p>
-                </div>
-                <div>
-                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{hasBudgets ? 'Budget left' : 'Left this month'}</p>
-                  <p className="num" style={{ fontSize: 16, fontWeight: 600, color: leftValue < 0 ? 'var(--bad)' : undefined }}>
-                    <AnimatedNumber value={leftValue / 100} currency={currency} />
-                  </p>
-                </div>
-              </div>
-            </Card>
-          </StaggerItem>
-          {potSet && (
-            <StaggerItem style={{ height: '100%' }}>
-              <OutingPotCard />
-            </StaggerItem>
-          )}
-        </div>
-
-        {/* Transactions */}
+        {/* Lately: the last few, swipe one left to delete it */}
         <StaggerItem>
-          <Card style={{ padding: '8px 8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px 8px' }}>
-              <p style={{ fontSize: 14, fontWeight: 500 }}>Recent activity</p>
-              <Chip>This month</Chip>
+          <Card style={{ padding: '6px 0 4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px 4px' }}>
+              <p style={{ fontSize: 15.5, fontWeight: 650 }}>Lately</p>
+              {tx.length > 3 && (
+                <button type="button" className="press" onClick={() => setShowAllTx((v) => !v)} style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--accent)' }}>
+                  {showAllTx ? 'Show fewer' : 'See all'}
+                </button>
+              )}
             </div>
             {tx.length === 0 ? (
               <EmptyState icon="Wallet" title="No activity yet" body="Add your first expense to see where your money goes." action={<Button onClick={() => setOpen(true)}>Add expense</Button>} />
             ) : (
               <AnimatePresence initial={false}>
-              {(showAllTx ? tx : tx.slice(0, 4)).map((t, i, list) => {
+              {(showAllTx ? tx : tx.slice(0, 3)).map((t, i, list) => {
                 const isIncome = t.amountCents > 0;
                 return (
                   <motion.div
@@ -221,121 +218,64 @@ export function Money() {
                     layout
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }}
+                    exit={{ opacity: 0, height: 0, transition: { duration: 0.16 } }}
                     transition={{ ...springSnappy, delay: i * 0.03 }}
-                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderBottom: i < list.length - 1 ? '1px solid var(--line)' : 'none' }}
                   >
-                    <span style={{
-                      width: 36, height: 36, borderRadius: 12, flexShrink: 0,
-                      background: isIncome ? 'var(--good-soft)' : 'var(--surface-tint-strong)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      <Icon name={isIncome ? 'TrendingUp' : 'Wallet'} size={16} style={{ color: isIncome ? 'var(--good)' : 'var(--text-secondary)' }} />
-                    </span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {t.title}{t.tag === 'experience' && <span style={{ color: 'var(--sand)', fontSize: 11, marginLeft: 6 }}>◦ exp</span>}
-                        {t.pot === 'outing' && <span style={{ color: 'var(--sand)', fontSize: 11, marginLeft: 6 }}>· pot</span>}
-                      </p>
-                      <p style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.category} · {prettyDate(t.date)}</p>
-                    </div>
-                    <span className="num" style={{ fontSize: 13.5, fontWeight: 500, color: isIncome ? 'var(--good)' : 'var(--text)' }}>
-                      {isIncome ? '+' : ''}{money(t.amountCents, currency)}
-                    </span>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={`Delete ${t.title}`}
-                      onClick={() => removeTx(t.id)}
-                    >
-                      <Icon name="Trash" size={14} />
-                    </button>
+                    <SwipeToDelete label={t.title} onDelete={() => removeTx(t.id)}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 18px', padding: '11px 0', borderBottom: i < list.length - 1 ? '1px solid var(--line)' : 'none' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <p style={{ fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</p>
+                          <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                            {t.category} · {prettyDate(t.date)}{t.pot === 'outing' ? ' · from the pot' : ''}
+                          </p>
+                        </div>
+                        <span className="num" style={{ fontSize: 15, fontWeight: 600, color: isIncome ? 'var(--good)' : 'var(--text)' }}>
+                          {isIncome ? '+' : ''}{money(t.amountCents, currency)}
+                        </span>
+                      </div>
+                    </SwipeToDelete>
                   </motion.div>
                 );
               })}
               </AnimatePresence>
             )}
-            {tx.length > 4 && (
-              <button type="button" onClick={() => setShowAllTx((v) => !v)} className="lr-fold-less" style={{ marginBottom: 4 }}>
-                <Icon name={showAllTx ? 'ChevronUp' : 'ChevronDown'} size={14} /> {showAllTx ? 'Show fewer' : `Show ${tx.length - 4} more`}
-              </button>
-            )}
           </Card>
         </StaggerItem>
 
-        {/* Everything else folds away: one line each */}
-        <FoldLabel>More</FoldLabel>
-        <Fold id="money-g-bills" icon="CalendarCheck" tone="var(--sand)" title="Bills and subscriptions" summary={billCount ? `${billCount} bill${billCount === 1 ? '' : 's'} · heads-up before each one` : 'Rent, bills and what repeats every month'}>
-          <div className="lr-fold-stack">
-            <BillsCard />
-            <SubscriptionRadar />
-          </div>
-        </Fold>
-        <Fold id="money-g-budgets" icon="Wallet" tone="var(--accent)" title="Budgets and pace" summary={categories.length ? `${categories.length} monthly limit${categories.length === 1 ? '' : 's'}${categories.some((c) => c.spent > c.limitCents) ? ' · one is over' : ''}` : 'Limits, month pace, no-spend days'}>
-          <div className="lr-fold-stack">
-          <Card style={{ padding: 20, }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <p style={{ fontSize: 14, fontWeight: 500 }}>Category budgets</p>
-                <button type="button" onClick={openBudgetsEditor} className="press" style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
-                  Edit budgets
-                </button>
-              </div>
-              {categories.length === 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
-                  <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                    No limits yet. Give groceries or eating out a monthly limit and you'll see how close you are at a glance.
-                  </p>
-                  <Button onClick={openBudgetsEditor}><Icon name="Plus" size={14} /> Set a limit</Button>
+        {/* Everything else: one quiet list, each row shows how it's going */}
+        <StaggerItem>
+          <FoldList id="money" items={([
+            {
+              id: 'bills', part: 'money.bills', title: 'Bills', status: billStatus,
+              children: <div className="lr-fold-stack"><BillsCard /><SubscriptionRadar /></div>,
+            },
+            {
+              id: 'budgets', part: 'money.budgets', title: 'Budgets', status: budgetStatus,
+              children: (
+                <div className="lr-fold-stack">
+                  <BudgetsCard categories={categories} currency={currency} onEdit={openBudgetsEditor} />
+                  <VelocityCard />
+                  <NoSpendCard />
                 </div>
-              )}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
-                {categories.map((c) => {
-                  const frac = Math.min(1, c.limitCents ? c.spent / c.limitCents : 0);
-                  const over = c.spent > c.limitCents;
-                  return (
-                    <div key={c.category}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 500 }}>{c.category}</span>
-                        <span className="num" style={{ fontSize: 11.5, color: over ? 'var(--bad)' : 'var(--text-muted)' }}>
-                          {money(c.spent, currency)} / {money(c.limitCents, currency)}
-                        </span>
-                      </div>
-                      <div style={{ height: 6, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${frac * 100}%` }}
-                          transition={{ ...springSnappy, delay: 0.1 }}
-                          style={{ height: '100%', borderRadius: 99, background: over ? 'var(--bad)' : colorVar(c.color) }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-        
-            <VelocityCard />
-            <NoSpendCard />
-          </div>
-        </Fold>
-        <Fold id="money-g-saving" icon="Sparkles" tone="#8b6cf0" title="Saving and debts" summary={[
-          data.bins.length ? `${data.bins.length} saving goal${data.bins.length === 1 ? '' : 's'}` : 'Saving goals',
-          !potSet ? 'going-out pot' : null,
-          data.debts.length ? `${data.debts.length} debt${data.debts.length === 1 ? '' : 's'}` : null,
-        ].filter(Boolean).join(' · ')}>
-          <div className="lr-fold-stack">
-            <BinsCard />
-            {!potSet && <OutingPotCard />}
-            <SnowballCard />
-          </div>
-        </Fold>
-        <Fold id="money-g-buying" icon="Clock" tone="var(--accent)" title="Before you buy" summary={waitingCount ? `${waitingCount} thing${waitingCount === 1 ? '' : 's'} waiting` : 'Wait a day, and what it is worth to you'}>
-          <div className="lr-fold-stack">
-            <WaitListCard />
-            <ExperienceRatioCard />
-            <Card style={{ padding: '14px 18px' }}><LifeValueSettingsRow /></Card>
-          </div>
-        </Fold>
+              ),
+            },
+            {
+              id: 'saving', part: 'money.saving', title: 'Saving', status: savingStatus,
+              children: <div className="lr-fold-stack"><OutingPotCard /><BinsCard /><SnowballCard /></div>,
+            },
+            {
+              id: 'waiting', part: 'money.beforeBuy', title: 'Waiting a day', status: waitingCount ? `${waitingCount} thing${waitingCount === 1 ? '' : 's'}` : 'nothing yet',
+              children: (
+                <div className="lr-fold-stack">
+                  <WaitListCard />
+                  <ExperienceRatioCard />
+                  <Card style={{ padding: '14px 18px' }}><LifeValueSettingsRow /></Card>
+                </div>
+              ),
+            },
+          ] as (FoldListItem & { part: Parameters<typeof on>[0] })[]).filter((it) => on(it.part))} />
+        </StaggerItem>
+        <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 
       <Sheet open={open} onClose={resetSheet} title="Add expense">
@@ -406,7 +346,7 @@ export function Money() {
           </div>
         )}
         <Button onClick={addExpense} disabled={amountCents <= 0} style={{ width: '100%', justifyContent: 'center', marginTop: 2 }}>Add expense</Button>
-        <button
+        {on('money.beforeBuy') && <button
           type="button"
           onClick={waitFirst}
           disabled={amountCents <= 0}
@@ -414,7 +354,7 @@ export function Money() {
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', marginTop: 10, padding: '8px 0', fontSize: 12.5, fontWeight: 500, color: amountCents > 0 ? 'var(--accent)' : 'var(--text-muted)' }}
         >
           <Icon name="Clock" size={14} /> Not bought yet? Wait a day first
-        </button>
+        </button>}
       </Sheet>
 
       <Sheet open={budgetsOpen} onClose={() => setBudgetsOpen(false)} title="Edit category budgets">
@@ -452,5 +392,55 @@ export function Money() {
         <Button onClick={saveBudgets} style={{ width: '100%', justifyContent: 'center' }}>Save budgets</Button>
       </Sheet>
     </div>
+  );
+}
+
+/** The category limits, each with a slim bar. */
+function BudgetsCard({ categories, currency, onEdit }: {
+  categories: (Budget & { spent: number; color: string })[];
+  currency: string;
+  onEdit: () => void;
+}) {
+  return (
+    <Card style={{ padding: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <p style={{ fontSize: 14, fontWeight: 500 }}>Category budgets</p>
+        <button type="button" onClick={onEdit} className="press" style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 500 }}>
+          Edit budgets
+        </button>
+      </div>
+      {categories.length === 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            No limits yet. Give groceries or eating out a monthly limit and you'll see how close you are at a glance.
+          </p>
+          <Button onClick={onEdit}><Icon name="Plus" size={14} /> Set a limit</Button>
+        </div>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
+        {categories.map((c) => {
+          const frac = Math.min(1, c.limitCents ? c.spent / c.limitCents : 0);
+          const over = c.spent > c.limitCents;
+          return (
+            <div key={c.category}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500 }}>{c.category}</span>
+                <span className="num" style={{ fontSize: 11.5, color: over ? 'var(--bad)' : 'var(--text-muted)' }}>
+                  {money(c.spent, currency)} / {money(c.limitCents, currency)}
+                </span>
+              </div>
+              <div style={{ height: 6, borderRadius: 99, background: 'var(--surface-tint-strong)', overflow: 'hidden' }}>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${frac * 100}%` }}
+                  transition={{ ...springSnappy, delay: 0.1 }}
+                  style={{ height: '100%', borderRadius: 99, background: over ? 'var(--bad)' : colorVar(c.color) }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }

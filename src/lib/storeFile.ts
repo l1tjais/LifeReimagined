@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppData } from '../types';
 import { DEFAULT_DASHBOARD_CARDS, initialCleanData, seedData } from './seed';
-import { migratePalette } from './palettes';
+import { migratePalette, cleanLook } from './palettes';
 
 const KEY = 'lifereimagined-data-v1';
 
@@ -29,6 +29,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
       ...settings,
       // Old color themes (Horizon, Forest Dawn, Dusk Violet, Warm Ember) move to Midnight; light/dark stays as it was.
       accentPalette: migratePalette(settings.accentPalette),
+      look: cleanLook(settings.look),
       distractionSites: Array.isArray(d.settings?.distractionSites)
         ? d.settings.distractionSites
         : base.settings.distractionSites,
@@ -70,6 +71,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     wants: Array.isArray(d.wants) ? d.wants : [],
     schoolClasses: Array.isArray(d.schoolClasses) ? d.schoolClasses : [],
     baseline: d.baseline && typeof d.baseline === 'object' && !Array.isArray(d.baseline) ? d.baseline : undefined,
+    about: d.about && typeof d.about === 'object' && !Array.isArray(d.about) ? d.about : undefined,
   };
 }
 

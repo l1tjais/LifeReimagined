@@ -1,0 +1,43 @@
+/* Life → About you */
+.lr-about-head { display: flex; align-items: center; gap: 10px; }
+.lr-about-sub { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; margin-top: 4px; }
+.lr-about-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+
+.lr-insight {
+  display: flex; gap: 12px; padding: 12px; border-radius: 14px;
+  background: var(--surface-tint);
+}
+.lr-insight-icon {
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.lr-insight-title { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.lr-insight-body { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; margin-top: 3px; }
+.lr-insight-use { font-size: 12px; color: var(--text-muted); line-height: 1.45; margin-top: 4px; }
+.lr-insight-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.lr-insight-actions button {
+  font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: var(--r-pill);
+  background: var(--surface-solid); color: var(--text-secondary);
+}
+.lr-insight-actions button.yes[aria-pressed='true'] { background: var(--good-soft); color: var(--good); }
+
+.lr-waiting { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+
+.lr-q { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); }
+.lr-q:first-of-type { border-top: 0; margin-top: 10px; padding-top: 0; }
+.lr-q-ask { font-size: 14px; font-weight: 600; }
+.lr-q-why { font-size: 12px; color: var(--text-muted); margin-top: 2px; line-height: 1.45; }
+.lr-q-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.lr-q-chips button {
+  font-size: 12.5px; padding: 6px 12px; border-radius: var(--r-pill);
+  background: var(--surface-tint); color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+}
+.lr-q-chips button[aria-pressed='true'] { background: var(--accent); color: var(--accent-contrast); font-weight: 500; }
+.lr-q-chips button.add { border: 1px dashed var(--line-strong); background: transparent; }
+.lr-q-own { display: flex; gap: 6px; margin-top: 8px; }
+.lr-q-own input { flex: 1; min-width: 0; }
+.lr-q-later { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+
+.lr-about-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

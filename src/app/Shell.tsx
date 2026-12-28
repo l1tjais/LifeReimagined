@@ -29,7 +29,7 @@ const useMedia = (q: string): boolean => {
 
 export const useIsDesktop = () => useMedia('(min-width: 900px)');
 
-function Sidebar({ tab, onTab, name }: { tab: TabId; onTab: (t: TabId) => void; name: string }) {
+function Sidebar({ tab, onTab, name, shown }: { tab: TabId; onTab: (t: TabId) => void; name: string; shown: (t: TabId) => boolean }) {
   return (
     <nav
       aria-label="Main"
@@ -53,7 +53,7 @@ function Sidebar({ tab, onTab, name }: { tab: TabId; onTab: (t: TabId) => void; 
         </div>
       </div>
 
-      {TABS.map((t) => {
+      {TABS.filter((t) => shown(t.id)).map((t) => {
         const active = t.id === tab;
         return (
           <button
@@ -122,7 +122,7 @@ function Sidebar({ tab, onTab, name }: { tab: TabId; onTab: (t: TabId) => void; 
 // "life" (new):    Today, Life, +, Health, Money. Meals sits inside Health, Plans opens from Today.
 // "classic" (old): Today, Health, +, Money, Plans. Life and Meals sit inside Health.
 export type PhoneBar = 'life' | 'classic';
-type BarLayout = {
+export type BarLayout = {
   tabs: TabId[];
   groups: Partial<Record<TabId, TabId[]>>; // pages behind a small switch at the top
   parents: Partial<Record<TabId, TabId>>; // pages with no tab of their own light up this tab
@@ -131,7 +131,41 @@ const BAR_LAYOUTS: Record<PhoneBar, BarLayout> = {
   life: { tabs: ['home', 'life', 'health', 'money'], groups: { health: ['health', 'meals'] }, parents: { plans: 'home' } },
   classic: { tabs: ['home', 'health', 'money', 'plans'], groups: { health: ['health', 'life', 'meals'] }, parents: {} },
 };
-const layoutOf = (bar?: PhoneBar): BarLayout => BAR_LAYOUTS[bar ?? 'life'] ?? BAR_LAYOUTS.life;
+/**
+ * The phone bar for the tabs you use. A tab you switched off leaves the bar; the first
+ * page from its group takes its place, and an empty slot goes to the next tab you use,
+ * so the bar stays full for as long as there is something to put in it.
+ */
+export function phoneBarLayout(bar: PhoneBar | undefined, shown: (t: TabId) => boolean = () => true): BarLayout {
+  const base = BAR_LAYOUTS[bar ?? 'life'] ?? BAR_LAYOUTS.life;
+  const tabs: TabId[] = [];
+  const groups: Partial<Record<TabId, TabId[]>> = {};
+  for (const id of base.tabs) {
+    const members = (base.groups[id] ?? [id]).filter(shown);
+    if (members.length === 0) continue;
+    const leader = members[0];
+    tabs.push(leader);
+    if (members.length > 1) groups[leader] = members;
+  }
+  const placed = (t: TabId) => tabs.includes(t) || Object.values(groups).some((g) => g?.includes(t));
+  for (const id of ['plans', 'life', 'meals', 'health', 'money'] as TabId[]) {
+    if (tabs.length >= 4) break;
+    if (!shown(id)) continue;
+    if (placed(id)) {
+      // Already in a group: give it its own slot instead, when there is room.
+      const lead = (Object.keys(groups) as TabId[]).find((k) => groups[k]?.includes(id));
+      if (!lead || lead === id) continue;
+      const rest = groups[lead]!.filter((x) => x !== id);
+      if (rest.length > 1) groups[lead] = rest; else delete groups[lead];
+    }
+    tabs.push(id);
+  }
+  const parents: Partial<Record<TabId, TabId>> = {};
+  for (const [child, parent] of Object.entries(base.parents) as [TabId, TabId][]) {
+    if (shown(child) && !placed(child)) parents[child] = parent;
+  }
+  return { tabs, groups, parents };
+}
 const groupOf = (L: BarLayout, t: TabId): TabId =>
   (Object.entries(L.groups).find(([, g]) => g?.includes(t))?.[0] as TabId | undefined) ?? L.parents[t] ?? t;
 
@@ -147,9 +181,9 @@ function BottomBar({ tab, onTab, addSlot, layout }: { tab: TabId; onTab: (t: Tab
   };
   return (
     <nav aria-label="Main" className="lr-bottombar">
-      {tabs.slice(0, 2).map((t) => <NavIcon key={t.id} t={t} active={t.id === activeGroup} onClick={() => go(t.id)} />)}
+      {tabs.slice(0, Math.ceil(tabs.length / 2)).map((t) => <NavIcon key={t.id} t={t} active={t.id === activeGroup} onClick={() => go(t.id)} />)}
       <div className="lr-bottombar-add">{addSlot}</div>
-      {tabs.slice(2).map((t) => <NavIcon key={t.id} t={t} active={t.id === activeGroup} onClick={() => go(t.id)} />)}
+      {tabs.slice(Math.ceil(tabs.length / 2)).map((t) => <NavIcon key={t.id} t={t} active={t.id === activeGroup} onClick={() => go(t.id)} />)}
     </nav>
   );
 }
@@ -189,7 +223,7 @@ function GroupSwitch({ tab, onTab, layout }: { tab: TabId; onTab: (t: TabId) => 
 }
 
 export function Shell({
-  tab, onTab, panels, fab, name, bar,
+  tab, onTab, panels, fab, name, bar, shown = () => true,
 }: {
   tab: TabId;
   onTab: (t: TabId) => void;
@@ -197,9 +231,11 @@ export function Shell({
   fab?: React.ReactNode;
   name: string;
   bar?: PhoneBar;
+  /** Tabs you use (Settings > What you use). Today and Settings are always shown. */
+  shown?: (t: TabId) => boolean;
 }) {
   const isDesktop = useIsDesktop();
-  const layout = layoutOf(bar);
+  const layout = phoneBarLayout(bar, shown);
   const scrollRefs = useRef<Partial<Record<TabId, HTMLElement | null>>>({});
   // Slide the new tab in from the side it sits on in the tab bar.
   const lastTab = useRef(tab);
@@ -226,7 +262,7 @@ export function Shell({
 
   return (
     <div style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%', display: 'flex', overflowX: 'hidden' }}>
-      {isDesktop && <Sidebar tab={tab} onTab={handleTab} name={name} />}
+      {isDesktop && <Sidebar tab={tab} onTab={handleTab} name={name} shown={shown} />}
       {!isDesktop && (
         <div
           aria-hidden

@@ -6,9 +6,10 @@ import type { AppData, AppPauseEntry, PauseNeed } from '../../types';
 import type { IconName } from '../../ui/bits';
 import { addDays, isPastSunset, lastNDays, todayISO } from '../../lib/date';
 import { buildDay, fmtMinute, solarToday } from '../../lib/dayplan';
+import { featureOn } from '../../lib/features';
 
 export interface RealThing {
-  kind: 'place' | 'walk' | 'person' | 'task' | 'tea';
+  kind: 'place' | 'walk' | 'person' | 'task' | 'lift' | 'tea';
   icon: IconName;
   eyebrow: string;
   title: string;
@@ -45,6 +46,7 @@ function daysSince(iso: string | undefined, today: string): number | null {
 /** People you've saved, the ones you haven't talked to longest first. */
 export function peopleToReach(data: AppData): { id: string; name: string; line: string }[] {
   const t = todayISO();
+  if (!featureOn(data, 'life.people')) return []; // switched off in Settings > What you use
   return data.people
     .map((p) => ({ p, since: daysSince(p.lastContact, t) }))
     .sort((a, b) => (b.since ?? 999) - (a.since ?? 999))
@@ -121,6 +123,16 @@ export function realThingNow(data: AppData, now = new Date(), feed = false): Rea
       title: task.title,
       body: first ? `Your first step: ${first} Just five minutes. That counts.` : 'Do just the first five minutes of it. That counts.',
       cta: 'Start 5 minutes', taskTitle: task.title,
+    };
+  }
+
+  const lift = data.about?.lifts?.[0];
+  if (lift) {
+    return {
+      kind: 'lift', icon: 'Heart', eyebrow: 'Right now',
+      title: `${lift}?`,
+      body: `You said this lifts you when you feel flat. ${stillThere}`,
+      cta: "I'll do it",
     };
   }
 

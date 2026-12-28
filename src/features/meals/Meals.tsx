@@ -11,6 +11,8 @@ import { Field, NumberInput, Select, Sheet, TextArea, TextInput } from '../../ui
 import { useAddEffect } from '../../lib/useAddEffect';
 import { useIsCompact } from '../../lib/native';
 import type { Recipe, ShoppingItem } from '../../types';
+import { ChooseWhatShows } from '../../ui/Fold';
+import { useUI } from '../../lib/ui';
 
 type View = 'plan' | 'recipes' | 'shopping';
 
@@ -38,6 +40,7 @@ export function Meals() {
   const { data, update } = useStore();
   const toast = useToast();
   const [view, setView] = useState<View>('plan');
+  const { navigate } = useUI();
   const compact = useIsCompact();
   const [recipeOpen, setRecipeOpen] = useState<Recipe | null>(null);
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
@@ -609,6 +612,7 @@ export function Meals() {
             </motion.div>
           )}
         </AnimatePresence>
+        <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 
       {/* Recipe detail / new / edit sheet */}

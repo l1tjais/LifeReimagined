@@ -1,3 +1,4 @@
+import { TINY_IDEAS } from '../about/learn';
 import { nowHHMM } from '../../lib/dayplan';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
@@ -12,7 +13,9 @@ import { Field, NumberInput, Select, Sheet, TextInput } from '../../ui/Sheet';
 import { useToast } from '../../ui/Toast';
 import { useAddEffect } from '../../lib/useAddEffect';
 import { useIsCompact } from '../../lib/native';
-import { Fold, FoldLabel } from '../../ui/Fold';
+import { ChooseWhatShows, Fold, FoldLabel } from '../../ui/Fold';
+import { featureCheck } from '../../lib/features';
+import { useUI } from '../../lib/ui';
 import { uid } from '../../lib/format';
 import { LightCard, SleepCard, ScreenCard, YearMosaic, InsightsCard } from './HealthExtras';
 import { WeightChart } from './WeightChart';
@@ -24,20 +27,7 @@ import type { Habit, WeighIn } from '../../types';
 import type { IconName } from '../../ui/bits';
 
 // A tiny version idea for each icon, shown as the placeholder when you add one.
-const TINY_IDEAS: Partial<Record<IconName, string>> = {
-  Walk: 'Walk to the corner and back',
-  GlassFilled: 'One glass of water',
-  MoonStars: 'Phone out of the bedroom',
-  Stretching: 'One stretch, 30 seconds',
-  Book: 'Read one page',
-  Activity: 'Five squats',
-  Heart: 'Three slow breaths',
-  Sun: 'Open the window for a minute',
-  Clock: 'Two minutes of it',
-  Flame: 'Two minutes of it',
-  ChefHat: 'Eat one piece of fruit',
-  Check: 'The smallest version, two minutes',
-};
+
 
 const HABIT_ICONS: IconName[] = [
   'Walk', 'GlassFilled', 'MoonStars', 'Stretching', 'Book', 'Activity',
@@ -57,6 +47,7 @@ export function Health() {
   const [newHabitIcon, setNewHabitIcon] = useState<IconName>('Check');
   const [newHabitKeystone, setNewHabitKeystone] = useState(false);
   const [newHabitTiny, setNewHabitTiny] = useState('');
+  const [newHabitAt, setNewHabitAt] = useState('');
   const [newWeight, setNewWeight] = useState('');
   const [newWeightNote, setNewWeightNote] = useState('');
 
@@ -64,6 +55,12 @@ export function Health() {
     if (t === 'weigh') setWeighOpen(true);
     if (t === 'habit') setHabitOpen(true);
   });
+
+  // Parts you switched off in Settings > What you use stay hidden; their data stays.
+  const on = featureCheck(data);
+  const { navigate } = useUI();
+  const anyMore = (['health.weight', 'health.water', 'health.sleep', 'health.screens', 'health.reading', 'health.patterns'] as const).some(on);
+  const nothingOn = !anyMore && !on('health.habits') && !on('health.checkin');
 
   const habits = habitsToday(data);
   const doneToday = habits.filter((h) => checkedOn(data, h.id, todayISO())).length;
@@ -125,6 +122,7 @@ export function Health() {
     setNewHabitIcon('Check');
     setNewHabitKeystone(false);
     setNewHabitTiny('');
+    setNewHabitAt('');
   };
 
   const openEditHabit = (h: Habit) => {
@@ -135,6 +133,7 @@ export function Health() {
     setNewHabitIcon((h.icon as IconName) || 'Check');
     setNewHabitKeystone(!!h.keystone);
     setNewHabitTiny(h.tiny ?? '');
+    setNewHabitAt(h.at ?? '');
     setHabitOpen(true);
   };
 
@@ -164,6 +163,7 @@ export function Health() {
           h.icon = newHabitIcon;
           h.keystone = newHabitKeystone || undefined;
           h.tiny = newHabitTiny.trim() || undefined;
+          h.at = newHabitAt || undefined;
         }
       });
       toast('Habit updated');
@@ -177,6 +177,7 @@ export function Health() {
           targetPerWeek: target, color: newHabitColor,
           keystone: newHabitKeystone || undefined,
           tiny: newHabitTiny.trim() || undefined,
+          at: newHabitAt || undefined,
         });
       });
     }
@@ -221,12 +222,15 @@ export function Health() {
               <p className="eyebrow">Small steps, every day</p>
               <h1 className="lr-page-title">Health</h1>
             </div>
-            <Button variant="ghost" onClick={() => setWeighOpen(true)}>
-              <Icon name="Scale" size={15} /> Log weight
-            </Button>
+            {on('health.weight') && (
+              <Button variant="ghost" onClick={() => setWeighOpen(true)}>
+                <Icon name="Scale" size={15} /> Log weight
+              </Button>
+            )}
           </div>
         </StaggerItem>
 
+        {on('health.habits') && (<>
         {/* Today's habits ring with the week underneath, in one card */}
         <StaggerItem>
           <Card style={{ padding: '16px 18px' }}>
@@ -445,14 +449,19 @@ export function Health() {
             )}
           </Card>
         </StaggerItem>
+        </>)}
 
         {/* Mood in one tap, with what lifts it */}
-        <StaggerItem>
-          <MoodCard />
-        </StaggerItem>
+        {on('health.checkin') && (
+          <StaggerItem>
+            <MoodCard />
+          </StaggerItem>
+        )}
 
         {/* The rest folds away: one line each, open the one you need */}
-        <FoldLabel>More</FoldLabel>
+        {anyMore && <FoldLabel>More</FoldLabel>}
+        {nothingOn && <EmptyState icon="Heart" title="Nothing here right now" body="You switched off every part of Health. Turn on the ones you want under What you use." />}
+        {on('health.weight') && (
         <Fold id="health-weight" icon="Scale" tone="var(--good)" title="Weight" summary={latest !== null ? `${kg(latest)}${data.profile.goalWeightKg ? ` · ${kg(Math.abs(latest - data.profile.goalWeightKg))} to goal` : ''}` : 'No weigh-ins yet'}>
           <WeightChart />
           {data.profile.goalWeightKg && latest !== null && (
@@ -461,21 +470,31 @@ export function Health() {
             </p>
           )}
         </Fold>
+        )}
+        {on('health.water') && (
         <Fold id="health-water" icon="GlassFilled" tone="#3aa6e0" title="Water" summary={`${data.water.filter((w) => w.date === todayISO()).reduce((n, w) => n + w.glasses, 0)} of ${data.settings.waterGoal || 8} glasses today`}>
           <WaterCard />
         </Fold>
+        )}
+        {on('health.sleep') && (
         <Fold id="health-g-sleep" icon="Bed" tone="#5e5ce6" title="Sleep and morning light" summary="When you slept, and light in the first hour">
           <div className="lr-fold-stack">
             <SleepCard />
             <LightCard />
           </div>
         </Fold>
+        )}
+        {on('health.screens') && (
         <Fold id="health-screens" icon="DeviceDesktop" tone="var(--bad)" title="Screen time" summary="One honest number a day">
           <ScreenCard />
         </Fold>
+        )}
+        {on('health.reading') && (
         <Fold id="health-reading" icon="Book" tone="var(--accent)" title="Reading" summary={data.books.find((b) => !b.finishedAt)?.title ?? 'No book on the go'}>
           <ReadingCard />
         </Fold>
+        )}
+        {on('health.patterns') && (
         <Fold id="health-g-patterns" icon="Bolt" tone="#8b6cf0" title="Patterns" summary="Your energy trail, what drives it, your year">
           <div className="lr-fold-stack">
             <EnergyQuestCard />
@@ -483,6 +502,8 @@ export function Health() {
             <YearMosaic />
           </div>
         </Fold>
+        )}
+        <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 
       {/* Weigh-in sheet */}
@@ -533,6 +554,12 @@ export function Health() {
           />
           <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
             So small you can do it on your worst day. It still counts.
+          </p>
+        </Field>
+        <Field label="Time of day (optional)">
+          <TextInput type="time" value={newHabitAt} onChange={(e) => setNewHabitAt(e.target.value)} />
+          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
+            Leave it empty and the app learns when you usually do it.
           </p>
         </Field>
         <Field label="Days per week">

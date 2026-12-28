@@ -16,9 +16,11 @@ interface Action {
 }
 
 export function Palette({
-  open, onClose, onNavigate, onQuickAdd,
+  open, onClose, onNavigate, onQuickAdd, shownTab = () => true, shownAdd = () => true,
 }: {
   open: boolean; onClose: () => void; onNavigate: (t: TabId) => void; onQuickAdd: (t: AddTarget) => void;
+  /** Only what you use (Settings > What you use). */
+  shownTab?: (t: TabId) => boolean; shownAdd?: (t: AddTarget) => boolean;
 }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
@@ -44,7 +46,10 @@ export function Palette({
     { id: 'add-habit', label: 'Create habit', icon: 'Heart', group: 'Quick add', run: () => onQuickAdd('habit') },
   ], [onNavigate, onQuickAdd]);
 
-  const filtered = actions.filter((a) =>
+  const inUse = (a: Action) =>
+    a.id.startsWith('nav-') ? shownTab((a.id === 'nav-today' ? 'home' : a.id.slice(4)) as TabId)
+      : a.id.startsWith('add-') ? shownAdd(a.id.slice(4) as AddTarget) : true;
+  const filtered = actions.filter(inUse).filter((a) =>
     a.label.toLowerCase().includes(q.toLowerCase()) || a.group.toLowerCase().includes(q.toLowerCase()));
 
   useEffect(() => { setSel(0); }, [q]);

@@ -6,9 +6,10 @@ import { useToast } from '../../ui/Toast';
 import { addDays, todayISO, lastNDays, weekdayShort, greeting, prettyDate, reviewWeekOf } from '../../lib/date';
 import { uid } from '../../lib/format';
 import { consumeReviewRequest, onReviewRequest } from '../../lib/deeplink';
-import { Button, Card, Chip, Icon, Ring } from '../../ui/bits';
+import { Button, Card, Chip, EmptyState, Icon, Ring } from '../../ui/bits';
 import { AnimatedNumber } from '../../ui/Animate';
-import { Fold, FoldLabel } from '../../ui/Fold';
+import { ChooseWhatShows, Fold, FoldLabel } from '../../ui/Fold';
+import { featureCheck } from '../../lib/features';
 import { Stagger, StaggerItem, springSnappy, springBouncy, springSoft } from '../../ui/motion';
 import { Field, NumberInput, Select, Sheet, TextInput, TextArea } from '../../ui/Sheet';
 import { Segmented } from '../../ui/bits';
@@ -17,6 +18,8 @@ import { DEFAULT_COORDS, formatHHMM, solarTimes } from '../../lib/solar';
 import { Places, MemoryJar } from './PlacesWaterJar';
 import { useUI } from '../../lib/ui';
 import { LifeReport } from './LifeReport';
+import { AboutYou, aboutSummary } from '../about/AboutYou';
+import { ABOUT_FOLD } from '../about/learn';
 import { BoredButton, OutingCard, OutingSetting, PeopleNudge } from './LifeNow';
 
 type LifeView = 'today' | 'people' | 'review';
@@ -161,7 +164,16 @@ export function Life() {
   const { data, update } = useStore();
   const toast = useToast();
   const ignite = useFocusIgnition();
-  const [view, setView] = useState<LifeView>(() => (consumeReviewRequest() ? 'review' : 'today'));
+  const [pickedView, setView] = useState<LifeView>(() => (consumeReviewRequest() ? 'review' : 'today'));
+  // Parts you switched off in Settings > What you use stay hidden; their data stays.
+  const on = featureCheck(data);
+  const viewOn = (v: LifeView) => v === 'today' || (v === 'people' ? on('life.people') : on('life.review'));
+  const view: LifeView = viewOn(pickedView) ? pickedView : 'today';
+  const viewOptions = ([
+    { value: 'today', label: 'Today' },
+    { value: 'people', label: 'People' },
+    { value: 'review', label: 'Sunday review' },
+  ] as { value: LifeView; label: string }[]).filter((o) => viewOn(o.value));
 
   // Open the review view if another screen (e.g. the Dashboard nudge) asks for it
   useEffect(() => onReviewRequest(() => setView('review')), []);
@@ -349,15 +361,13 @@ export function Life() {
               <p className="eyebrow">{greeting()}, outside is waiting</p>
               <h1 className="lr-page-title">Life</h1>
             </div>
-            <Segmented
-              value={view}
-              onChange={setView}
-              options={[
-                { value: 'today', label: 'Today' },
-                { value: 'people', label: 'People' },
-                { value: 'review', label: 'Sunday review' },
-              ]}
-            />
+            {viewOptions.length > 1 && (
+              <Segmented
+                value={view}
+                onChange={setView}
+                options={viewOptions}
+              />
+            )}
           </div>
         </StaggerItem>
 
@@ -366,15 +376,20 @@ export function Life() {
             <motion.div key="today" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={springSoft}
               style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
               {/* Right now: bored, someone you miss, today's outing */}
+              {(on('life.bored') || on('life.people') || (on('life.outside') && data.settings.dailyOutingGoal)) && (
               <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, alignItems: 'start' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <BoredButton onGo={goOut} onFocus5={() => startFocus(5)} />
-                  <PeopleNudge />
-                </div>
-                {data.settings.dailyOutingGoal && <OutingCard onGo={goOut} />}
+                {(on('life.bored') || on('life.people')) && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    {on('life.bored') && <BoredButton onGo={goOut} onFocus5={() => startFocus(5)} />}
+                    {on('life.people') && <PeopleNudge />}
+                  </div>
+                )}
+                {on('life.outside') && data.settings.dailyOutingGoal && <OutingCard onGo={goOut} />}
               </div>
+              )}
 
               {/* Outside quota card */}
+              {on('life.outside') && (
               <StaggerItem>
                 <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -446,8 +461,10 @@ export function Life() {
                   </div>
                 </Card>
               </StaggerItem>
+              )}
 
               {/* Focus card */}
+              {on('life.focus') && (
               <StaggerItem>
                 <Card style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
                   {!running && !focusDone && !paused && (
@@ -542,10 +559,15 @@ export function Life() {
                   </AnimatePresence>
                 </Card>
               </StaggerItem>
+              )}
 
               {/* The rest folds away: one line each */}
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 'var(--page-gap)' }}>
-                <FoldLabel>More</FoldLabel>
+                {(on('life.outside') || on('life.lookingBack')) && <FoldLabel>More</FoldLabel>}
+                {!(['life.outside', 'life.focus', 'life.bored', 'life.people', 'life.lookingBack'] as const).some(on) && (
+                  <EmptyState icon="Sun" title="Nothing here right now" body="You switched off every part of Life's day view. Turn on the ones you want under What you use." />
+                )}
+                {on('life.outside') && (
                 <Fold id="life-g-out" icon="Walk" tone="var(--good)" title="Going out" summary={[
                   data.settings.dailyOutingGoal ? 'Daily outing on' : 'Daily outing off',
                   solar ? `golden hour ${formatHHMM(solar.goldenHourStartMin)}` : null,
@@ -627,6 +649,8 @@ export function Life() {
                 
                   </div>
                 </Fold>
+                )}
+                {on('life.lookingBack') && (
                 <Fold id="life-g-back" icon="Sparkles" tone="var(--sand)" title="Looking back" summary={`${ratingToday ? `Today rated ${ratingToday.rating} of 5` : 'Your days'} · ${data.memories.length} in the memory jar`}>
                   <div className="lr-fold-stack">
                   <Card style={{ padding: 20 }}>
@@ -666,6 +690,10 @@ export function Life() {
                 
                   </div>
                 </Fold>
+                )}
+                <Fold id={ABOUT_FOLD} icon="User" tone="var(--accent)" title="About you" summary={aboutSummary(data)}>
+                  <AboutYou />
+                </Fold>
               </div>
             </motion.div>
           )}
@@ -679,6 +707,7 @@ export function Life() {
             </div>
           )}
         </AnimatePresence>
+        <ChooseWhatShows onOpen={() => navigate('settings')} />
       </Stagger>
 
       {/* Outdoor sheet */}

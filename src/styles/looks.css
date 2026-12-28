@@ -1,0 +1,107 @@
+/* ============================================================
+   Small ways to tune the Calm look (Settings > Look and layout > Make it yours).
+   Each one only swaps a few colors; layout, cards and rings stay the same.
+   No attribute (or the default value) means plain Calm from tokens.css.
+   ============================================================ */
+
+/* ---------- Main color: the "Do this now" tile + buttons and links ---------- */
+[data-main='pine'] {
+  --accent: #0f7a5c; --accent-strong: #0a5f47; --accent-soft: rgba(15, 122, 92, 0.11);
+  --hero-grad: linear-gradient(145deg, #1c4a40 0%, #0d241f 100%);
+  --bg-accent-a: rgba(15, 122, 92, 0.025);
+}
+[data-theme='dark'][data-main='pine'] {
+  --accent: #34c79a; --accent-strong: #5cd9b0; --accent-soft: rgba(52, 199, 154, 0.17);
+  --accent-contrast: #062a1f;
+  --hero-grad: linear-gradient(145deg, #22574b 0%, #10292a 100%);
+}
+
+[data-main='plum'] {
+  --accent: #7446c9; --accent-strong: #5c33a8; --accent-soft: rgba(116, 70, 201, 0.11);
+  --hero-grad: linear-gradient(145deg, #3e2c5c 0%, #1c1430 100%);
+  --bg-accent-a: rgba(116, 70, 201, 0.025);
+}
+[data-theme='dark'][data-main='plum'] {
+  --accent: #b18cff; --accent-strong: #c6a9ff; --accent-soft: rgba(177, 140, 255, 0.18);
+  --accent-contrast: #1d0f3a;
+  --hero-grad: linear-gradient(145deg, #4a356c 0%, #211838 100%);
+}
+
+[data-main='ocean'] {
+  --accent: #0a7b94; --accent-strong: #066276; --accent-soft: rgba(10, 123, 148, 0.11);
+  --hero-grad: linear-gradient(145deg, #16455a 0%, #0a2230 100%);
+  --bg-accent-a: rgba(10, 123, 148, 0.025);
+}
+[data-theme='dark'][data-main='ocean'] {
+  --accent: #3cc3dd; --accent-strong: #6dd5e8; --accent-soft: rgba(60, 195, 221, 0.17);
+  --accent-contrast: #032530;
+  --hero-grad: linear-gradient(145deg, #1b5169 0%, #0d2736 100%);
+}
+
+[data-main='ember'] {
+  --accent: #c4471f; --accent-strong: #a03716; --accent-soft: rgba(196, 71, 31, 0.11);
+  --hero-grad: linear-gradient(145deg, #55291f 0%, #26120d 100%);
+  --bg-accent-a: rgba(196, 71, 31, 0.025);
+}
+[data-theme='dark'][data-main='ember'] {
+  --accent: #ff7a4d; --accent-strong: #ff9a76; --accent-soft: rgba(255, 122, 77, 0.17);
+  --accent-contrast: #2e0e03;
+  --hero-grad: linear-gradient(145deg, #63321f 0%, #2c150f 100%);
+}
+
+[data-main='graphite'] {
+  --accent: #3a3a40; --accent-strong: #1f1f23; --accent-soft: rgba(58, 58, 64, 0.1);
+  --hero-grad: linear-gradient(145deg, #333338 0%, #151517 100%);
+  --bg-accent-a: rgba(0, 0, 0, 0);
+}
+[data-theme='dark'][data-main='graphite'] {
+  --accent: #d1d1d6; --accent-strong: #ebebf0; --accent-soft: rgba(209, 209, 214, 0.16);
+  --accent-contrast: #111113;
+  --hero-grad: linear-gradient(145deg, #3a3a40 0%, #1a1a1d 100%);
+}
+
+/* ---------- Rings ---------- */
+[data-rings='soft'] {
+  --ring-money: #86e3a4;
+  --ring-habits: #8fd9ff;
+  --ring-outside: #ffc46b;
+}
+[data-rings='warm'] {
+  --ring-money: #ffd23f;
+  --ring-habits: #ff6b8b;
+  --ring-outside: #ff9f0a;
+}
+
+/* ---------- Light background: warm stone ---------- */
+[data-theme='light'][data-canvas='warm'] {
+  --bg: #f3f0ea;
+  --surface-glass: rgba(255, 253, 249, 0.94);
+  --surface-glass-strong: #fffdf9;
+  --surface-solid: #fffdf9;
+  --surface-tint: rgba(60, 40, 10, 0.05);
+  --surface-tint-strong: rgba(60, 40, 10, 0.1);
+  --text: #1f1c18;
+  --text-secondary: #57524b;
+  --text-muted: #6f6a62;
+  --line: rgba(60, 40, 10, 0.08);
+  --line-strong: rgba(60, 40, 10, 0.15);
+  --card-line: rgba(60, 40, 10, 0.04);
+}
+
+/* ---------- Dark mode: true black ---------- */
+[data-theme='dark'][data-dark='black'] {
+  --bg: #000000;
+  --surface-glass: rgba(22, 22, 24, 0.94);
+  --surface-glass-strong: #161618;
+  --surface-solid: #161618;
+  --text-secondary: #aeaeb2;
+  --text-muted: #8e8e93;
+  --bg-accent-a: rgba(0, 0, 0, 0);
+  --bg-accent-b: rgba(0, 0, 0, 0);
+}
+
+/* ---------- Evening: fade the colors after digital sunset ---------- */
+/* On the root element a filter keeps fixed bars and sheets in place. */
+html[data-evening='grey'] {
+  filter: grayscale(0.85);
+}

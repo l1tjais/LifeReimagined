@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useStore } from '../../lib/store';
 import { money } from '../../lib/format';
-import { lastNDays, todayISO } from '../../lib/date';
+import { lastNDays, parseHHMM, todayISO } from '../../lib/date';
 import { buildDay, fmtMinute, isSleepHabit, solarToday } from '../../lib/dayplan';
 import type { DayItem } from '../../lib/dayplan';
 import { monthlySafeSummary, txThisMonth, upcomingBills } from '../../lib/selectors';
@@ -20,6 +20,8 @@ import { useToast } from '../../ui/Toast';
 import { placeSettings, resumeAutoPlace, setPlaceManually } from '../../lib/place';
 import type { ContextMode } from '../../types';
 import type { TabId } from '../../app/Shell';
+import { featureOn, suggestionOn } from '../../lib/features';
+import { freeStretch, goalBoosts, hardMoment, inBestTime, inLowPart, learn, liftFor, likedPlace, nextQuestion, slipDay, slippingHabits, spendDay } from '../about/learn';
 
 // ---------- Rings ----------
 export interface RingSpec { value: number; color: string; key: string }
@@ -103,6 +105,8 @@ export function FocusHero({ suggestions, rings, onOpenDay, onShown }: {
   const shownTitle = s?.title ?? null;
   useEffect(() => { onShown?.(shownTitle); }, [shownTitle, onShown]);
   const many = suggestions.length > 1;
+  const { data } = useStore();
+  const canOpenDay = featureOn(data, 'plans');
 
   return (
     <div className="lr-hero">
@@ -129,19 +133,21 @@ export function FocusHero({ suggestions, rings, onOpenDay, onShown }: {
               {s.cta}
             </motion.button>
           )}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            transition={springControl}
-            className="lr-hero-ghost"
-            onClick={() => { hapticTap(); if (many) setIdx((i) => (i + 1) % suggestions.length); else onOpenDay(); }}
-          >
-            {many ? 'Something else' : 'See my day'}
-          </motion.button>
+          {(many || canOpenDay) && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              transition={springControl}
+              className="lr-hero-ghost"
+              onClick={() => { hapticTap(); if (many) setIdx((i) => (i + 1) % suggestions.length); else onOpenDay(); }}
+            >
+              {many ? 'Something else' : featureOn(data, 'plans.myDay') ? 'See my day' : 'See my list'}
+            </motion.button>
+          )}
         </div>
       </div>
 
-      <div className="lr-hero-rings">
+      {rings.length > 0 && <div className="lr-hero-rings">
         <div className="lr-hero-ringsvg">
           <NestedRings rings={rings} size={186} stroke={17} />
         </div>
@@ -157,7 +163,7 @@ export function FocusHero({ suggestions, rings, onOpenDay, onShown }: {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -233,9 +239,11 @@ export function LaterTodayCard({ onToggleHabit, onCompleteTask, onOpenDay, onTab
         <p style={{ fontSize: 14, fontWeight: 600 }}>
           Next up <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 12.5, marginLeft: 4 }}>{doneCount} of {total} done</span>
         </p>
-        <button type="button" onClick={() => { hapticTap(); onOpenDay(); }} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600 }}>
-          See my day →
-        </button>
+        {featureOn(data, 'plans') && (
+          <button type="button" onClick={() => { hapticTap(); onOpenDay(); }} style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600 }}>
+            {featureOn(data, 'plans.myDay') ? 'See my day →' : 'See my list →'}
+          </button>
+        )}
       </div>
       {shown.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '14px 0' }}>Everything for today is done. Enjoy the quiet.</p>
@@ -402,6 +410,14 @@ export function pickFocus(opts: {
   toggleHabit: (habitId: string) => void;
   completeTask: (taskId: string, title: string) => void;
   startFocus: (min: number) => void;
+  /** Opens Life → About you. */
+  openAbout?: () => void;
+  /** Go out now: starts the "You're out" tile, and counts a visit when it's a saved place. */
+  goOut?: (title: string, placeId?: string) => void;
+  /** Fix a habit you keep skipping: give it a smaller version or a better time. */
+  fixHabit?: (habitId: string, change: { tiny?: string; at?: string }) => void;
+  /** A short message at the bottom of the screen. */
+  say?: (msg: string) => void;
   extra?: Scored[];
 }): FocusSuggestion[] {
   const { data, now, pastSunset, outMin, outGoal, waterToday, waterGoal } = opts;
@@ -412,6 +428,11 @@ export function pickFocus(opts: {
   const day = buildDay(data, now);
   const out: Scored[] = [...(opts.extra ?? [])];
   const cur = data.profile.currency;
+  // What the app knows about you nudges the scores; the look never changes.
+  const learned = learn(data).insights;
+  const noticed = (start: string) => learned.find((i) => i.id.startsWith(start));
+  const boost = goalBoosts(data);
+  const gentle = inLowPart(data, now) || slipDay(data) === now.getDay();
 
   if (pastSunset) {
     const left = day.filter((i) => !i.done && (i.kind === 'habit' || i.kind === 'task')).length;
@@ -431,15 +452,18 @@ export function pickFocus(opts: {
     const diff = target - nowMin; // >0 later, <0 overdue
     let score = 58 - Math.min(40, Math.abs(diff) / 6);
     if (diff < 0 && diff > -180) score += 6; // a bit late is still the right moment
-    if (h.keystone) score += 8;
+    if (h.keystone) score += 8 + (noticed(`keystone-${h.id}`) ? 10 : 0);
+    if (h.kind === 'movement') score += boost.fitness;
     if (isSleepHabit(h) && nowMin < 19 * 60) score -= 30;
     if (mode === 'work' && h.kind === 'movement' && !/stretch/i.test(h.name)) score -= 15;
     if (mode === 'commute' && h.kind !== 'sleep') score -= 10;
     const when = i.learned && i.minute !== null ? `You usually do this around ${fmtMinute(i.minute)}.` : '';
+    // At your low time of day, or on the day habits usually slip, offer the tiny version.
+    const tiny = gentle && h.tiny ? `Just the tiny version counts today: ${h.tiny}.` : '';
     out.push({
       key: `habit-${h.id}`, label: h.keystone ? 'Keystone habit' : 'Your rhythm', icon: (h.icon as IconName) || 'Check', score,
       title: h.name,
-      body: [when, h.keystone ? 'It makes the rest of the day easier.' : 'Small and doable — tick it off and keep the streak going.'].filter(Boolean).join(' '),
+      body: [when, tiny || (h.keystone ? 'It makes the rest of the day easier.' : 'Small and doable — tick it off and keep the streak going.')].filter(Boolean).join(' '),
       cta: 'Mark done', onAction: () => opts.toggleHabit(h.id),
     });
   }
@@ -450,12 +474,14 @@ export function pickFocus(opts: {
     const mins = Math.max(5, Math.min(15, Math.round((outGoal - outMin) / 5) * 5 || 10));
     const goldenSoon = solar && solar.goldenHourStartMin - nowMin <= 60 && nowMin < solar.sunsetMin;
     const lunch = nowMin >= 12 * 60 && nowMin < 14 * 60;
-    let score = 50 + (goldenSoon ? 10 : 0);
+    const outsideHelps = !!noticed('outside-days');
+    let score = 50 + (goldenSoon ? 10 : 0) + boost.outside + (outsideHelps ? 8 : 0);
     let title = `Take a ${mins}-minute walk`;
     let body = `${outMin === 0 ? "You haven't been outside yet today." : `${outMin} of ${outGoal} minutes outside so far.`}${goldenSoon && solar ? ` Golden hour starts at ${fmtMinute(solar.goldenHourStartMin)}.` : ''} A short loop resets the whole day.`;
     if (mode === 'outdoors') { score += 25; title = 'You’re out — make it count'; body = `Log the time you spend outside. ${outGoal - outMin} minutes to go today.`; }
     if (mode === 'commute') { score += 12; title = 'Walk part of the way'; body = 'Get off a stop early or take the long way. It counts as time outside.'; }
     if (mode === 'work') { score += lunch ? 12 : -12; if (lunch) { title = 'Lunch-break walk'; body = `Ten minutes outside between meetings. ${outGoal - outMin} minutes to go today.`; } }
+    if (outsideHelps && mode !== 'outdoors') body += ' Days you get out are your better days.';
     out.push({ key: 'walk', label: 'Do this now', icon: 'Walk', score, title, body, cta: `I went · log ${mins} min`, onAction: () => opts.logWalk(mins) });
   }
 
@@ -476,6 +502,7 @@ export function pickFocus(opts: {
     const soon = i.minute !== null ? i.minute - nowMin : null;
     let score = soon === null ? (i.sub === 'Carried over' ? 52 : 34) : soon <= 60 && soon >= -30 ? 72 : soon < -30 ? 56 : 30;
     if (mode === 'work') score += 12;
+    if (inBestTime(data, now)) score += 6; // you said this is when you have the most in you
     out.push({
       key: `task-${i.taskId}`, label: soon !== null && soon >= 0 && soon <= 60 ? 'Coming up' : 'On your list', icon: 'CalendarCheck', score,
       title: i.title,
@@ -515,11 +542,12 @@ export function pickFocus(opts: {
       cta: 'Open list', onAction: () => opts.onTab('meals'),
     });
   }
-  if ((mode === 'outdoors' || mode === 'commute') && !pastSunset) {
+  const bigSpendDay = spendDay(data) === now.getDay();
+  if ((mode === 'outdoors' || mode === 'commute' || bigSpendDay) && !pastSunset) {
     const s3 = monthlySafeSummary(data);
     if (s3.source !== 'unset') {
       out.push({
-        key: 'spend', label: 'Before you buy', icon: 'Wallet', score: 36,
+        key: 'spend', label: bigSpendDay ? 'Your spending day' : 'Before you buy', icon: 'Wallet', score: 36 + boost.money + (bigSpendDay ? 8 : 0),
         title: `${money(s3.dailySafe, cur)} is safe to spend today`,
         body: `${money(Math.max(0, s3.remaining), cur)} left for the month. Log it right after so the number stays honest.`,
         cta: 'Add expense', onAction: () => opts.onTab('money'),
@@ -537,15 +565,114 @@ export function pickFocus(opts: {
     });
   }
 
-  if (out.length === 0) {
+  // ---- What it learned about you ----
+  // A heads-up just before the time games and apps usually pull at you.
+  const hard = hardMoment(data, now);
+  const lift = liftFor(data, t);
+  if (hard && nowMin >= hard.start - 45 && nowMin < hard.start + 15 && !data.settings.appPause?.restUntil) {
+    const thing = data.about?.pulls?.[0]?.toLowerCase() ?? 'games and apps';
+    const dark = pastSunset || !daylight;
+    const instead = lift ?? (dark ? 'make a tea and leave the phone in another room for a bit' : 'a ten-minute walk');
     out.push({
-      key: 'clear', label: 'All clear', icon: 'Sparkles', score: 0,
-      title: "You're on top of today",
-      body: 'Nothing urgent is waiting. Enjoy it, or set up tomorrow while it is quiet.',
-      cta: 'Plan tomorrow', onAction: () => opts.onTab('plans'),
+      key: 'heads-up', label: 'Heads-up', icon: 'Shield', score: (hard.learned ? 74 : 66) + boost.screens,
+      title: `${thing[0].toUpperCase()}${thing.slice(1)} usually pull at you around now`,
+      body: `${hard.learned ? `That's when most of your pauses happen.` : `You said this is the hard time.`} Get ahead of it: ${instead.toLowerCase()}.`,
+      cta: 'Give me ideas', onAction: () => opts.onTab('life'),
     });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+
+  // A low mood just now: one of the things you said lifts you.
+  const lastMood = [...data.moods].filter((m) => m.date === t).sort((a, b) => a.at.localeCompare(b.at)).pop();
+  const moodMin = lastMood ? parseHHMM(lastMood.at) : null;
+  if (lastMood && lastMood.level <= 2 && moodMin !== null && nowMin - moodMin <= 180 && nowMin >= moodMin) {
+    if (lift) {
+      out.push({
+        key: 'lift', label: 'For you', icon: 'Heart', score: 78,
+        title: lift,
+        body: `You said this lifts you when you feel flat. Ten minutes of it, then see how you feel.`,
+        cta: "I'll do it", onAction: () => opts.say?.('Good. Come back after and tell me how you feel.'),
+      });
+    } else if (opts.openAbout) {
+      out.push({
+        key: 'lift-ask', label: 'For you', icon: 'Heart', score: 60,
+        title: 'What usually lifts you?',
+        body: 'Tell me once and I can offer it next time you feel flat.',
+        cta: 'Tell me', onAction: opts.openAbout,
+      });
+    }
+  }
+
+  // Sleep shows the next day: start winding down a bit before your digital sunset.
+  const sunsetAt = parseHHMM(data.settings.sunsetTime);
+  if (!pastSunset && sunsetAt !== null && noticed('sleep-days') && nowMin >= sunsetAt - 45 && nowMin < sunsetAt) {
+    out.push({
+      key: 'winddown-early', label: 'Getting late', icon: 'MoonStars', score: 58 + boost.sleep,
+      title: 'Start winding down',
+      body: `Your days go better after a good night. Digital sunset is at ${data.settings.sunsetTime}.`,
+      cta: 'See tomorrow', onAction: () => opts.onTab('plans'),
+    });
+  }
+
+  // A habit you keep skipping: offer a smaller version or a better time, one at a time.
+  const slip = opts.fixHabit && !pastSunset ? slippingHabits(data, t)[0] : undefined;
+  if (slip && opts.fixHabit) {
+    const fix = opts.fixHabit;
+    const h = slip.habit;
+    out.push(slip.offer === 'smaller' ? {
+      key: `slip-${h.id}`, label: 'Make it easier', icon: 'Leaf', score: 56,
+      title: `${h.name} keeps slipping`,
+      body: `${slip.why} A smaller version still counts on hard days: "${slip.tiny}".`,
+      cta: 'Add the small version', onAction: () => fix(h.id, { tiny: slip.tiny }),
+    } : {
+      key: `slip-${h.id}`, label: 'Better time', icon: 'Clock', score: 56,
+      title: `Move ${h.name} to ${fmtMinute(slip.time!)}?`,
+      body: slip.why,
+      cta: `Move it to ${fmtMinute(slip.time!)}`, onAction: () => fix(h.id, { at: fmtMinute(slip.time!) }),
+    });
+  }
+
+  // Free for a while and it's light: somewhere you like.
+  if (opts.goOut && !pastSunset && daylight && mode !== 'work' && mode !== 'outdoors' && !data.settings.appPause?.outingSince) {
+    const free = freeStretch(data, now, solar ? solar.sunsetMin : null);
+    const place = free ? likedPlace(data, t) : null;
+    if (free && place) {
+      const go = opts.goOut;
+      out.push({
+        key: 'free-out', label: 'Free time', icon: 'Trees', score: 54 + boost.outside + (outMin < outGoal ? 8 : 0) + (noticed('outside-days') ? 6 : 0),
+        title: place.placeId ? `Go to ${place.title}?` : `${place.title}?`,
+        body: `${free.until !== null ? `Nothing planned until ${fmtMinute(free.until)}.` : 'Nothing else planned while it\'s light.'} ${place.line}`,
+        cta: "I'll go", onAction: () => go(place.title, place.placeId),
+      });
+      // It already says go outside, with somewhere to go; the plain walk would say it twice.
+      const walk = out.findIndex((x) => x.key === 'walk');
+      if (walk >= 0) out.splice(walk, 1);
+    }
+  }
+
+  // Getting to know you: one question at a time, never above anything that matters.
+  const q = opts.openAbout ? nextQuestion(data, t) : null;
+  if (q && opts.openAbout) {
+    out.push({
+      key: `ask-${q.id}`, label: 'Getting to know you', icon: 'User', score: 30,
+      title: q.ask,
+      body: q.why,
+      cta: 'Answer', onAction: opts.openAbout,
+    });
+  }
+
+  // Only suggest things from the parts of the app you use (Settings > What you use).
+  const shown = out.filter((s) => suggestionOn(data, s.key));
+  if (shown.length === 0) {
+    const plans = featureOn(data, 'plans');
+    shown.push({
+      key: 'clear', label: 'All clear', icon: 'Sparkles', score: 0,
+      title: "You're on top of today",
+      body: plans ? 'Nothing urgent is waiting. Enjoy it, or set up tomorrow while it is quiet.' : 'Nothing urgent is waiting. Enjoy it.',
+      cta: plans ? 'Plan tomorrow' : 'Nice',
+      onAction: () => { if (plans) opts.onTab('plans'); },
+    });
+  }
+  return shown.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
 /** Orders "Next up" for where you are: plans first at work, errands first when out. */
@@ -608,7 +735,15 @@ export function GlanceLine({ tab, hideMoney, onTab }: { tab: GlanceTab; hideMone
   let dest: TabId = 'meals';
   const bill = upcomingBills(data, 5)[0];
   // Money only earns the line when a bill is close; otherwise show how often you got outside.
-  const pick = tab === 'money' && (hideMoney || !bill) ? (hideMoney ? 'dinner' : 'week') : tab;
+  const want = tab === 'money' && (hideMoney || !bill) ? (hideMoney ? 'dinner' : 'week') : tab;
+  // Skip anything from a part you switched off (Settings > What you use).
+  const usable: Record<GlanceTab, boolean> = {
+    dinner: featureOn(data, 'meals'),
+    money: featureOn(data, 'money.bills') && !hideMoney && !!bill,
+    week: featureOn(data, 'life.outside'),
+  };
+  const pick = usable[want] ? want : (['week', 'dinner', 'money'] as GlanceTab[]).find((x) => usable[x]);
+  if (!pick) return null;
   if (pick === 'dinner') {
     const entry = data.mealPlan.find((m) => m.date === t && m.slot === 'dinner');
     const r = entry ? data.recipes.find((x) => x.id === entry.recipeId) : undefined;
