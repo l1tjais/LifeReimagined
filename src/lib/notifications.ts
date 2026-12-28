@@ -21,6 +21,8 @@ const OUTSIDE_IDS = [1101, 1102, 1103, 1104, 1105, 1106, 1107];
 const REVIEW_IDS = [1201, 1202];
 const HEADS_UP_ID = 1301;
 const PEOPLE_ID = 1401;
+const MORNING_ID = 1501;
+const EVENING_ID = 1502;
 const PEOPLE_KEY = 'lr-people-nudge'; // { day, at } of the last gentle people nudge planned
 
 /**
@@ -102,7 +104,7 @@ export async function syncNotifications(data: AppData): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await LocalNotifications.cancel({
-      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, HEADS_UP_ID, PEOPLE_ID, ...OUTSIDE_IDS, ...REVIEW_IDS, ...WATER_IDS].map((id) => ({ id })),
+      notifications: [OLD_OUTSIDE_ID, SUNSET_ID, OLD_REVIEW_ID, HEADS_UP_ID, PEOPLE_ID, MORNING_ID, EVENING_ID, ...OUTSIDE_IDS, ...REVIEW_IDS, ...WATER_IDS].map((id) => ({ id })),
     });
   } catch {
     return;
@@ -183,6 +185,22 @@ export async function syncNotifications(data: AppData): Promise<void> {
       schedule: { at, allowWhileIdle: true },
     });
   });
+  // Morning launch and evening wind-down: the next one only, skipped when today's is already done.
+  const rhythm = data.settings.rhythm;
+  if (rhythm && featureOn(data, 'plans.rhythm')) {
+    const next = (hhmm: string, doneToday: boolean): Date | null => {
+      const m = parseHHMM(hhmm);
+      if (m === null) return null;
+      const at = new Date(now); at.setHours(Math.floor(m / 60), m % 60, 0, 0);
+      if (at.getTime() <= now.getTime() || doneToday) at.setDate(at.getDate() + 1);
+      return quietAtMinute(data, m) ? null : at;
+    };
+    const today = data.checkins.find((c) => c.date === todayISO());
+    const morningAt = rhythm.morning ? next(rhythm.morningAt ?? '08:00', !!(today?.launchedAt || today?.skippedLaunch)) : null;
+    if (morningAt) notifications.push({ id: MORNING_ID, title: 'Morning launch', body: 'Twenty seconds: pick today’s 3 wins.', schedule: { at: morningAt, allowWhileIdle: true } });
+    const eveningAt = rhythm.evening ? next(rhythm.eveningAt ?? '21:00', !!(today?.windDownAt || today?.skippedWindDown)) : null;
+    if (eveningAt) notifications.push({ id: EVENING_ID, title: 'Wind down', body: 'A minute to close the day, then put the screen away.', schedule: { at: eveningAt, allowWhileIdle: true } });
+  }
   // A gentle nudge about someone you miss: one at a time, a few days apart.
   const people = nextPeopleNudge(data, now, lastPeopleNudgeDay(now));
   if (people) {
@@ -249,6 +267,7 @@ export function useNotifications() {
   const pullThing = data.about?.pulls?.[0];
   const peopleKey = JSON.stringify([data.settings.people?.nudges, data.people.map((p) => [p.id, p.contact, p.lastContact, p.lastMet, p.everyDays, p.cadence, p.nudge])]);
   const waterToday = waterLoggedOn(data, today);
+  const rhythmKey = JSON.stringify([data.settings.rhythm ?? null, data.checkins.find((c) => c.date === today) ?? null]);
   useEffect(() => {
     void syncNotifications(data);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,6 +289,7 @@ export function useNotifications() {
     data.settings.contextMode,
     JSON.stringify(data.settings.placeAuto ?? null),
     JSON.stringify(data.settings.bodyNudges ?? null),
+    rhythmKey,
   ]);
 
   // The stretch nudge runs on the phone itself (Android); tell it what you picked.

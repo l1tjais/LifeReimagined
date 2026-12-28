@@ -263,6 +263,7 @@ export const seedData = (): AppData => {
     foods: [],
     foodLog: [],
     foodDays: [],
+    checkins: [],
     skills: [
       {
         id: 'sk1', name: 'Guitar', why: 'Play one song for friends', minutes: 10, createdAt: addDays(t, -6),
@@ -346,6 +347,7 @@ export const initialCleanData = (): AppData => ({
     foods: [],
     foodLog: [],
     foodDays: [],
+    checkins: [],
   skills: [],
   noSpendDays: [],
   moneyCheckins: [],
@@ -424,6 +426,7 @@ export const blankData = (current: AppData): AppData => ({
     foods: [],
     foodLog: [],
     foodDays: [],
+    checkins: [],
   skills: [],
   noSpendDays: [],
   moneyCheckins: [],

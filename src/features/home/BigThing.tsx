@@ -8,6 +8,7 @@ import { springControl, springSoft } from '../../ui/motion';
 import { useToast } from '../../ui/Toast';
 import { hapticSuccess, hapticTap } from '../../lib/native';
 import type { AppData, BigThing } from '../../types';
+import { launchDue } from '../rhythm/rhythmLogic';
 
 /** Today's big thing, if you picked one today. */
 export function bigThingToday(data: AppData): BigThing | null {
@@ -50,6 +51,9 @@ export function BigThingCard({ onDone, skipTitle }: { onDone?: () => void; skipT
     });
     onDone?.();
   };
+
+  // While the morning launch is waiting, it asks this same question: don't ask twice.
+  if (!thing && !changing && launchDue(data)) return null;
 
   if (!thing || changing) {
     const ideas = tasksToday(data).map((t) => t.title).filter((x) => x !== thing?.text && x !== skipTitle).slice(0, 3);

@@ -1,0 +1,53 @@
+/* Morning launch and evening wind-down */
+.lr-rhythm-lead { font-size: 13px; line-height: 1.5; color: var(--text-secondary); margin-bottom: 14px; }
+.lr-rhythm-title { font-size: 14px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.lr-rhythm-sub { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+.lr-rhythm-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.lr-rhythm-triage {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+  border-radius: var(--r-md); background: var(--surface-tint); overflow: hidden;
+}
+.lr-rhythm-triage-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.lr-rhythm-triage-btns button {
+  font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: var(--r-pill); background: var(--surface-solid); color: var(--text-secondary);
+}
+.lr-rhythm-triage-btns button:first-child { background: var(--accent-soft); color: var(--accent); }
+.lr-rhythm-wins { display: flex; flex-direction: column; gap: 8px; }
+.lr-rhythm-win {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: var(--r-md);
+  background: var(--surface-tint); border: 1.5px dashed var(--line-strong); width: 100%;
+}
+.lr-rhythm-win.on, .lr-rhythm-win.tick { border-style: solid; border-color: transparent; background: var(--accent-soft); }
+.lr-rhythm-win.tick.done { background: var(--good-soft); }
+.lr-rhythm-win.tick.done .lr-rhythm-title { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--good); }
+.lr-rhythm-num {
+  width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  font-size: 12px; font-weight: 700; background: var(--accent); color: var(--accent-contrast);
+}
+.lr-rhythm-check {
+  width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  border: 2px solid var(--accent); color: #fff;
+}
+.lr-rhythm-win.done .lr-rhythm-check { background: var(--good); border-color: var(--good); }
+.lr-rhythm-chip {
+  font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: var(--r-pill); background: var(--surface-tint); color: var(--text-secondary);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lr-rhythm-chip.on { background: var(--accent); color: var(--accent-contrast); }
+.lr-rhythm-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; }
+.lr-rhythm-link { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+.lr-rhythm-section { margin-bottom: 16px; }
+.lr-rhythm-section > .eyebrow { margin-bottom: 8px; }
+.lr-rhythm-moods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.lr-rhythm-moods button {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 6px; border-radius: var(--r-sm);
+  border: 1.5px solid transparent; font-size: 11px; font-weight: 500;
+}
+.lr-rhythm-reminder {
+  display: flex; align-items: center; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+.lr-rhythm-time {
+  background: var(--surface-tint); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; font-size: 13px; color: var(--text);
+}
+.lr-rhythm-burst { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.lr-rhythm-burst i { position: absolute; width: 7px; height: 7px; border-radius: 50%; margin: -3.5px; }
