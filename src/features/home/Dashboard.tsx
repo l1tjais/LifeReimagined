@@ -32,7 +32,7 @@ import { nowHHMM } from '../../lib/dayplan';
 import { openAboutYou } from '../about/learn';
 import { countTile, finishExperiment } from '../about/learnMore';
 import { openFold } from '../../ui/Fold';
-import { chapterWeek, currentChapter, endedChapter, openChapterCard } from '../chapters/chapters';
+import { chapterWeek, currentChapter, endedChapter, openChapterCard } from '../chapters/chapterLogic';
 import '../chapters/chapters.css';
 import { FocusHero, GlanceLine, LaterTodayCard, MonthSpendCard, PlaceSwitch, SlimRingRow, TonightCard, pickFocus, pickGlanceTab } from './TodayFocus';
 import type { HeroRing } from './TodayFocus';

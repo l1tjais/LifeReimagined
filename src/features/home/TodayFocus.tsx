@@ -22,7 +22,7 @@ import type { ContextMode } from '../../types';
 import type { TabId } from '../../app/Shell';
 import { featureOn, suggestionOn } from '../../lib/features';
 import { energyForecast, experimentDay, hoursLine, bestHours, inBestHours, isHardTask, thenAndNow, tileNudge, triggerNow, whatHelped } from '../about/learnMore';
-import { chapterBoost, chapterName, currentChapter, endedChapter, openChapter, stepForToday } from '../chapters/chapters';
+import { chapterBoost, chapterName, currentChapter, endedChapter, openChapter, stepForToday } from '../chapters/chapterLogic';
 import { freeStretch, goalBoosts, hardMoment, inBestTime, inLowPart, learn, liftFor, likedPlace, nextQuestion, slipDay, slippingHabits, spendDay } from '../about/learn';
 
 // ---------- Rings ----------
