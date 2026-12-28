@@ -185,6 +185,61 @@ export interface Workout {
   km?: number; // distance, when the phone measured one
 }
 
+/** Calories, protein, carbs and fat in 100 g (or 100 ml). */
+export interface Per100 { kcal: number; protein: number; carbs: number; fat: number }
+
+/** A food in your own library. */
+export interface FoodItem {
+  id: string;
+  name: string;
+  brand?: string;
+  barcode?: string;
+  unit: 'g' | 'ml';
+  per100: Per100;
+  /** One usual portion in grams or ml (a pot of yogurt, a slice of bread). */
+  serving?: number;
+  /** Where it came from: one of the basics, Open Food Facts, or typed in by you. */
+  source: 'basic' | 'off' | 'own';
+  /** A saved meal: several foods logged together with one tap. */
+  parts?: { foodId: string; grams: number }[];
+}
+
+export type FoodSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+/** One food you ate. The numbers are kept as they were, so editing the food later doesn't change old days. */
+export interface FoodEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  at: string; // HH:mm
+  slot: FoodSlot;
+  foodId?: string;
+  name: string;
+  grams: number;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+/** A day you didn't log every bite: left out of the calorie maths, or counted as a rough total. */
+export interface FoodDay {
+  date: string; // YYYY-MM-DD
+  kind: 'untracked' | 'rough';
+  kcal?: number; // the rough total, when kind is 'rough'
+}
+
+export interface FoodSettings {
+  goal?: 'lose' | 'maintain' | 'gain'; // missing means lose
+  /** Kilos a week to lose (or gain). Missing means 0.5. */
+  pace?: number;
+  /** Your own protein target in grams. Missing means 1.8 g per kg of your trend weight. */
+  protein?: number;
+  /** Your own starting guess of what you burn a day. Missing means worked out from your weight. */
+  startBurn?: number;
+  /** Look scanned barcodes up on Open Food Facts. Missing means on. */
+  lookup?: boolean;
+}
+
 /** Steps, sleep and workouts filled in from the phone (Android, Health Connect). */
 export interface PhoneHealthSettings {
   on: boolean; // you connected it; turning it off stops reading (what was saved stays)
@@ -281,6 +336,8 @@ export interface LookSettings {
   sky?: boolean;
   /** The slim line under the greeting showing how far your day is. Missing means on. */
   dayLine?: boolean;
+  /** Livelier colors: richer tile and rings, soft depth on cards, a glow behind the screen. Missing means on. */
+  lively?: boolean;
 }
 
 export interface ContextCard {
@@ -693,6 +750,9 @@ export interface AppData {
   schoolClasses: SchoolClass[]; // the weekly school timetable (Plans → School)
   stepDays: StepDay[]; // steps a day, from the phone (Health Connect)
   workouts: Workout[]; // workouts, from the phone (Health Connect)
+  foods: FoodItem[]; // your own food library: scanned, typed in, or picked from the basics
+  foodLog: FoodEntry[]; // what you ate, one row per food
+  foodDays: FoodDay[]; // days you didn't track, or only gave a rough total
   skills: Skill[]; // skills you're building in tiny practice steps (Life → Skills)
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
   about?: AboutYou; // what you told the app about yourself (Life → About you)
@@ -701,7 +761,8 @@ export interface AppData {
   chapters: Chapter[]; // three-month themes (Life → Chapter); at most one open at a time
   wins: Win[]; // big win journal (Life → Looking back), shown back on rough days
   settings: {
-    theme: 'system' | 'light' | 'dark';
+    /** 'sun' = light from sunrise to sunset, dark the rest of the time. */
+    theme: 'system' | 'sun' | 'light' | 'dark';
     accentPalette: AccentPalette;
     /** The color picked for the "Your color" theme. */
     customAccent?: string;
@@ -765,6 +826,7 @@ export interface AppData {
     /** Parts of the app you switched off (Settings > What you use). Missing means on; nothing is deleted. */
     features?: Partial<Record<string, boolean>>;
     phoneHealth?: PhoneHealthSettings; // steps, sleep and workouts from the phone (Android)
+    food?: FoodSettings; // calorie target, pace and protein
     /** The monthly "what to drop" look at what you don't use (src/lib/dropReview.ts). */
     dropReview?: DropReviewState;
     /** Try new features early (src/lib/early.ts). Missing means off. */

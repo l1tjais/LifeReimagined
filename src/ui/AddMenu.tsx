@@ -4,12 +4,13 @@ import { playSound } from '../lib/sound';
 import { Icon } from './bits';
 import { springSnappy, springBouncy } from './motion';
 
-export type AddTarget = 'expense' | 'task' | 'weigh' | 'meal' | 'habit' | 'energy';
+export type AddTarget = 'expense' | 'task' | 'weigh' | 'food' | 'meal' | 'habit' | 'energy';
 
 const ITEMS: { id: AddTarget; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { id: 'task', label: 'Task', icon: 'CalendarCheck' },
   { id: 'expense', label: 'Expense', icon: 'Wallet' },
-  { id: 'meal', label: 'Meal', icon: 'ChefHat' },
+  { id: 'food', label: 'Food you ate', icon: 'Apple' },
+  { id: 'meal', label: 'Meal plan', icon: 'ChefHat' },
   { id: 'weigh', label: 'Weigh-in', icon: 'Scale' },
   { id: 'energy', label: 'Energy check-in', icon: 'Battery' },
   { id: 'habit', label: 'Habit', icon: 'Heart' },

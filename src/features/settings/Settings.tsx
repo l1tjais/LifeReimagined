@@ -284,11 +284,17 @@ export function Settings() {
                 onChange={(v) => update((d) => { d.settings.theme = v; })}
                 options={[
                   { value: 'system', label: 'System' },
+                  { value: 'sun', label: 'By the sun' },
                   { value: 'light', label: 'Light' },
                   { value: 'dark', label: 'Dark' },
                 ]}
               />
             </div>
+            {data.settings.theme === 'sun' && (
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.5 }}>
+                Bright from sunrise, a deep glowing dark from sunset, following the real sun where you are.
+              </p>
+            )}
             <div style={{ height: 1, background: 'var(--line)', margin: '16px 0' }} />
             <LookPicker />
             <AppIconSetting />
@@ -1193,6 +1199,14 @@ function LookPicker() {
   const gap = <div style={{ height: 12 }} />;
   return (
     <div>
+      <div style={switchRow}>
+        <div>
+          <p style={label}>Livelier colors</p>
+          <p style={hint}>Richer color in the tile and rings, soft depth on cards and a gentle glow behind each screen. Off is plain Calm.</p>
+        </div>
+        <Toggle checked={look.lively !== false} onChange={(v) => set({ lively: v })} label="Livelier colors" />
+      </div>
+      {gap}
       <p style={label}>Main color</p>
       <p style={hint}>The "Do this now" tile, buttons and links.</p>
       <div role="radiogroup" aria-label="Main color" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 8, marginTop: 10 }}>

@@ -1,0 +1,158 @@
+/* ============================================================
+   Livelier Calm (Settings > Look and layout > Livelier colors, on by default).
+   Same layout as Calm: richer color in the tile and rings, soft layered depth
+   on cards, a gentle glow behind each screen that follows the time of day,
+   and a deep glowing night in dark mode. data-lively="off" is plain Calm.
+   ============================================================ */
+
+/* ---------- Colors a little brighter ---------- */
+[data-lively='on'] {
+  --ring-money: #2fdc6a;
+  --ring-habits: #22c3ff;
+  --ring-outside: #ff9a1f;
+  --sand: #f07a00;
+  --accent-soft: rgba(10, 111, 224, 0.13);
+  --good-soft: rgba(30, 154, 76, 0.14);
+  --sand-soft: rgba(240, 122, 0, 0.14);
+
+  /* Soft layered depth: a crisp contact shadow plus a wide, faintly blue one */
+  --shadow-card: 0 1px 2px rgba(20, 30, 70, 0.05), 0 10px 28px -10px rgba(30, 50, 120, 0.16);
+  --shadow-lift: 0 2px 4px rgba(20, 30, 70, 0.06), 0 22px 48px -14px rgba(30, 50, 120, 0.26);
+  --card-line: rgba(20, 30, 70, 0.05);
+  --glass-highlight: rgba(255, 255, 255, 1);
+
+  /* The "Do this now" tile: navy into indigo, with two glows */
+  --hero-grad: linear-gradient(150deg, #2a3a72 0%, #1e2452 48%, #191338 100%);
+  --hero-glow: rgba(255, 170, 70, 0.34);
+  --hero-glow-2: rgba(70, 190, 255, 0.24);
+}
+[data-lively='on'][data-rings='soft'] { --ring-money: #86e3a4; --ring-habits: #8fd9ff; --ring-outside: #ffc46b; }
+[data-lively='on'][data-rings='warm'] { --ring-money: #ffd23f; --ring-habits: #ff6b8b; --ring-outside: #ff9f0a; }
+
+/* Other main colors keep their own tile, with the same extra glow */
+[data-lively='on'][data-main='pine'] { --hero-grad: linear-gradient(150deg, #1f5a4b 0%, #123a35 50%, #0b2226 100%); --hero-glow-2: rgba(120, 255, 200, 0.18); }
+[data-lively='on'][data-main='plum'] { --hero-grad: linear-gradient(150deg, #4c3278 0%, #34205a 50%, #1f1238 100%); --hero-glow-2: rgba(255, 120, 200, 0.2); }
+[data-lively='on'][data-main='ocean'] { --hero-grad: linear-gradient(150deg, #165a74 0%, #0f3d55 50%, #0a2434 100%); --hero-glow-2: rgba(80, 230, 255, 0.22); }
+[data-lively='on'][data-main='ember'] { --hero-grad: linear-gradient(150deg, #6a2f20 0%, #4a1f17 50%, #2a110d 100%); --hero-glow-2: rgba(255, 90, 120, 0.2); }
+[data-lively='on'][data-main='graphite'] { --hero-grad: linear-gradient(150deg, #3c3c44 0%, #26262b 50%, #151517 100%); --hero-glow-2: rgba(255, 255, 255, 0.1); }
+
+/* ---------- The glow behind each screen follows the day ---------- */
+[data-lively='on'][data-theme='light'][data-daypart='morning'] {
+  --bg-accent-a: rgba(255, 166, 92, 0.16);
+  --bg-accent-b: rgba(255, 120, 150, 0.1);
+  --bg-accent-c: rgba(255, 214, 120, 0.1);
+}
+[data-lively='on'][data-theme='light'][data-daypart='afternoon'] {
+  --bg-accent-a: rgba(60, 150, 255, 0.13);
+  --bg-accent-b: rgba(60, 210, 170, 0.1);
+  --bg-accent-c: rgba(140, 120, 255, 0.06);
+}
+[data-lively='on'][data-theme='light'][data-daypart='night'] {
+  --bg-accent-a: rgba(110, 100, 255, 0.13);
+  --bg-accent-b: rgba(255, 140, 90, 0.08);
+  --bg-accent-c: rgba(60, 150, 255, 0.07);
+}
+
+/* ---------- A deep glowing night ---------- */
+[data-lively='on'][data-theme='dark'] {
+  --bg: #0b0e1d;
+  --surface-glass: rgba(23, 27, 48, 0.94);
+  --surface-glass-strong: #171b30;
+  --surface-solid: #171b30;
+  --glass-highlight: rgba(255, 255, 255, 0.07);
+  --card-line: rgba(160, 170, 255, 0.08);
+  --bg-accent-a: rgba(100, 90, 255, 0.2);
+  --bg-accent-b: rgba(40, 170, 255, 0.12);
+  --bg-accent-c: rgba(255, 110, 170, 0.07);
+  --ring-money: #3dfb7c;
+  --ring-habits: #3ad2ff;
+  --ring-outside: #ffa830;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -12px rgba(0, 0, 0, 0.7);
+  --hero-grad: linear-gradient(150deg, #34428a 0%, #241f5e 50%, #1a1240 100%);
+  --hero-glow: rgba(255, 170, 70, 0.28);
+  --hero-glow-2: rgba(70, 190, 255, 0.26);
+}
+[data-lively='on'][data-theme='dark'][data-dark='black'] {
+  --bg: #000000;
+  --surface-glass: rgba(20, 20, 26, 0.94);
+  --surface-glass-strong: #14141a;
+  --surface-solid: #14141a;
+  --bg-accent-a: rgba(100, 90, 255, 0.12);
+  --bg-accent-b: rgba(40, 170, 255, 0.07);
+  --bg-accent-c: rgba(0, 0, 0, 0);
+}
+
+/* The phone shows the canvas still (no drift), so the glow sits a bit higher and stronger there */
+:root[data-lively='on'] .app-canvas {
+  background:
+    radial-gradient(120vw 70vh at 0% -10%, var(--bg-accent-a), transparent 62%),
+    radial-gradient(110vw 70vh at 100% 110%, var(--bg-accent-b), transparent 60%),
+    radial-gradient(90vw 50vh at 85% 30%, var(--bg-accent-c), transparent 64%),
+    var(--bg);
+}
+
+/* ---------- Cards ---------- */
+[data-lively='on'] .card,
+[data-lively='on'] .card-solid {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-card);
+}
+
+/* ---------- The "Do this now" tile ---------- */
+[data-lively='on'] .lr-hero {
+  box-shadow: 0 14px 34px -14px rgba(40, 40, 140, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+[data-lively='on'] .lr-hero {
+  background: radial-gradient(340px circle at 0% 108%, var(--hero-glow-2), transparent 68%), var(--hero-grad);
+}
+[data-lively='on'] .lr-hero-cta {
+  background: linear-gradient(135deg, #ffc85e 0%, #ff9a3c 100%);
+  box-shadow: 0 8px 20px -6px rgba(255, 150, 50, 0.55);
+}
+
+/* ---------- Rings: a light-to-full gradient and a soft glow ---------- */
+[data-lively='on'] .lr-ring-arc { stroke: var(--ring-grad) !important; }
+[data-lively='on'] .lr-hero svg { filter: drop-shadow(0 0 6px rgba(120, 200, 255, 0.22)); }
+[data-lively='on'][data-theme='dark'] .lr-slimrings svg { filter: drop-shadow(0 0 5px rgba(80, 200, 255, 0.18)); }
+
+/* ---------- Buttons ---------- */
+[data-lively='on'] .lr-btn-primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 78%, #ffffff) 0%, var(--accent) 55%, var(--accent-strong) 100%) !important;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+/* ---------- Bottom bar: frosted, with a soft pill under the open home ---------- */
+[data-lively='on'] .lr-bottombar {
+  background: color-mix(in srgb, var(--surface-solid) 93%, transparent);
+  backdrop-filter: saturate(1.6) blur(18px);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px);
+  border-top-color: var(--card-line);
+  box-shadow: 0 -8px 24px -16px rgba(30, 50, 120, 0.25);
+}
+[data-lively='on'] .lr-navicon { position: relative; }
+[data-lively='on'] .lr-navicon.on::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 46px;
+  height: 28px;
+  transform: translateX(-50%);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  z-index: -1;
+  animation: lr-lively-pill 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes lr-lively-pill {
+  from { transform: translateX(-50%) scale(0.6); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+[data-lively='on'] .lr-fab {
+  background: linear-gradient(140deg, #ffb648 0%, #ff7a59 50%, #e8508a 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px -6px rgba(255, 110, 90, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-lively='on'] .lr-navicon.on::before { animation: none; }
+}
+:root[data-reduced-motion='true'][data-lively='on'] .lr-navicon.on::before { animation: none; }

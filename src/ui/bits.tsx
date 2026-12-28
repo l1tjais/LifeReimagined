@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from 'framer-motion';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { springControl, springPress } from './motion';
 import { hapticTap, hapticTick, hapticToggle } from '../lib/native';
@@ -18,10 +18,11 @@ import {
   IconGripVertical, IconMinus, IconLayoutGrid,
   IconCamera, IconPhone, IconMoodSmile, IconSchool, IconStairsUp, IconSeedling,
   IconUmbrella, IconTrophy,
-  IconBarcode, IconDice5, IconBike, IconFocus2, IconBrain, IconCoins,
+  IconBarcode, IconDice5, IconBike, IconFocus2, IconBrain, IconCoins, IconApple,
 } from '@tabler/icons-react';
 
 export const iconMap = {
+  Apple: IconApple,
   Walk: IconWalk,
   GlassFilled: IconGlassFilled,
   MoonStars: IconMoonStars,
@@ -135,15 +136,23 @@ export function Ring({
     });
   }, [celebrate, closed, reduced]);
   const [, b2, b3] = CUES.ring;
+  const gid = `rg${useId().replace(/:/g, '')}`;
   return (
     <div ref={boxRef} style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} style={{ display: 'block', transform: 'rotate(-90deg)', overflow: 'visible' }}>
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" style={{ stopColor: `color-mix(in srgb, ${color} 62%, #ffffff)` }} />
+            <stop offset="100%" style={{ stopColor: color }} />
+          </linearGradient>
+        </defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={trackColor} strokeWidth={stroke} />
         <motion.circle
+          className="lr-ring-arc"
           cx={size / 2} cy={size / 2} r={r} fill="none"
           stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c}
-          style={{ transformOrigin: `${size / 2}px ${size / 2}px` }}
+          style={{ transformOrigin: `${size / 2}px ${size / 2}px`, ['--ring-grad' as string]: `url(#${gid})` }}
           initial={{ strokeDashoffset: c }}
           animate={burst ? { strokeDashoffset: c * (1 - v), scale: [1, 1.07, 1, 1.045, 1] } : { strokeDashoffset: c * (1 - v) }}
           transition={celebrate
@@ -347,7 +356,7 @@ export function Button({
       whileHover={disabled ? undefined : { y: -1 }}
       whileTap={disabled ? undefined : { scale: 0.95 }}
       transition={springPress}
-      className="lr-btn"
+      className={variant === 'primary' ? 'lr-btn lr-btn-primary' : 'lr-btn'}
       style={{ ...base, ...variants[variant], ...style }}
     >
       <AnimatePresence>

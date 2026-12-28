@@ -11,7 +11,7 @@ export type AreaId = 'health' | 'money' | 'meals' | 'plans' | 'life' | 'focus';
 /** A part of a screen. */
 export type PartId =
   | 'focus.checkin' | 'focus.energy' | 'focus.timer' | 'focus.screens' | 'focus.skills' | 'focus.reading' | 'focus.lookingBack' | 'focus.wins'
-  | 'health.habits' | 'health.moving' | 'health.weight' | 'health.water' | 'health.sleep'
+  | 'health.habits' | 'health.food' | 'health.moving' | 'health.weight' | 'health.water' | 'health.sleep'
   | 'meals.kitchen'
   | 'money.earning' | 'money.bills' | 'money.budgets' | 'money.saving' | 'money.beforeBuy' | 'money.checkin' | 'money.noSpend' | 'money.bankNotes'
   | 'plans.myDay' | 'plans.school' | 'plans.week' | 'plans.chapters'
@@ -40,6 +40,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: 'health', name: 'Body', desc: 'Habits, sleep, water, weight and how you move', icon: 'Heart',
     parts: [
       { id: 'health.habits', name: 'Habits', desc: 'Your daily habits and their week' },
+      { id: 'health.food', name: 'Food', desc: 'What you ate, calories and protein, barcode scanning and your calorie target' },
       { id: 'health.moving', name: 'Steps and workouts', desc: 'Filled in from your phone (Health Connect)' },
       { id: 'health.sleep', name: 'Sleep and morning light', desc: 'When you slept, light in the first hour' },
       { id: 'health.water', name: 'Water', desc: 'Glasses a day' },
@@ -176,7 +177,7 @@ export function suggestionOn(data: AppData, key: string): boolean {
 
 /** The + menu and quick add, by what they add. */
 const ADD_FEATURE: Record<string, FeatureId> = {
-  task: 'plans', expense: 'money', meal: 'meals', weigh: 'health.weight', energy: 'focus.checkin', habit: 'health.habits',
+  task: 'plans', expense: 'money', meal: 'meals', weigh: 'health.weight', food: 'health.food', energy: 'focus.checkin', habit: 'health.habits',
 };
 export const addOn = (data: AppData, target: string): boolean => {
   const f = ADD_FEATURE[target];

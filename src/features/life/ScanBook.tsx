@@ -7,7 +7,7 @@ import { Field, Sheet, TextInput } from '../../ui/Sheet';
 import { hapticSuccess } from '../../lib/native';
 import { toIsbn13 } from './bookLogic';
 
-type Detect = (video: HTMLVideoElement, canvas: HTMLCanvasElement) => Promise<string | null>;
+export type Detect = (video: HTMLVideoElement, canvas: HTMLCanvasElement) => Promise<string | null>;
 
 interface NativeDetector { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> }
 interface NativeDetectorClass {
@@ -15,14 +15,15 @@ interface NativeDetectorClass {
   getSupportedFormats?: () => Promise<string[]>;
 }
 
-/** The fastest barcode reader this device has. */
-async function makeDetector(): Promise<Detect> {
+/** The fastest barcode reader this device has, for the given kinds of barcode. */
+export async function makeDetector(formats: ('ean_13' | 'ean_8' | 'upc_a' | 'upc_e')[] = ['ean_13']): Promise<Detect> {
   const Native = (window as unknown as { BarcodeDetector?: NativeDetectorClass }).BarcodeDetector;
   if (Native) {
     try {
-      const formats = (await Native.getSupportedFormats?.()) ?? [];
-      if (formats.includes('ean_13')) {
-        const d = new Native({ formats: ['ean_13'] });
+      const supported = (await Native.getSupportedFormats?.()) ?? [];
+      const use = formats.filter((f) => supported.includes(f));
+      if (use.length) {
+        const d = new Native({ formats: use });
         return async (video) => {
           const found = await d.detect(video);
           return found[0]?.rawValue ?? null;
@@ -34,7 +35,8 @@ async function makeDetector(): Promise<Detect> {
   const z = await import('@zxing/library');
   const reader = new z.MultiFormatReader();
   const hints = new Map();
-  hints.set(z.DecodeHintType.POSSIBLE_FORMATS, [z.BarcodeFormat.EAN_13]);
+  const map = { ean_13: z.BarcodeFormat.EAN_13, ean_8: z.BarcodeFormat.EAN_8, upc_a: z.BarcodeFormat.UPC_A, upc_e: z.BarcodeFormat.UPC_E };
+  hints.set(z.DecodeHintType.POSSIBLE_FORMATS, formats.map((f) => map[f]));
   hints.set(z.DecodeHintType.TRY_HARDER, true);
   reader.setHints(hints);
   return async (video, canvas) => {

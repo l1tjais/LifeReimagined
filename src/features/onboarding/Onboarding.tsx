@@ -1401,6 +1401,7 @@ export function Onboarding() {
                     onChange={(v) => { hapticTick(); update((d) => { d.settings.theme = v; }); }}
                     options={[
                       { value: 'system', label: 'Like my phone' },
+                      { value: 'sun', label: 'By the sun' },
                       { value: 'light', label: 'Light' },
                       { value: 'dark', label: 'Dark' },
                     ]}

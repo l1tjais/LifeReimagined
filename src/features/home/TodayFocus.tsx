@@ -1,7 +1,7 @@
 // "One focus" Today layout: a big "Do this now" tile with nested activity
 // rings, a Later-today list, ring tiles, this month's spending and tonight's
 // dinner. Data comes from the store; nothing here keeps its own records.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
@@ -104,12 +104,15 @@ function RingArc({ spec, size, radius, stroke, track, delay, reduced, onClosed }
   }, [closed, goal, spec.key, delay, reduced]);
   const cx = size / 2;
   const [, b2, b3] = CUES.ring;
+  const gid = `rg${useId().replace(/:/g, '')}`;
   return (
     <g ref={gRef}>
+      <RingGradient id={gid} color={spec.color} />
       <circle cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke} style={{ stroke: track ?? spec.color, opacity: track ? 1 : 0.18 }} />
       <motion.circle
+        className="lr-ring-arc"
         cx={cx} cy={cx} r={radius} fill="none" strokeWidth={stroke} strokeLinecap="round"
-        style={{ stroke: spec.color, opacity: v === 0 ? 0 : 1, transformOrigin: `${cx}px ${cx}px` }}
+        style={{ stroke: spec.color, opacity: v === 0 ? 0 : 1, transformOrigin: `${cx}px ${cx}px`, ['--ring-grad' as string]: `url(#${gid})` }}
         strokeDasharray={c}
         initial={reduced ? false : { strokeDashoffset: c }}
         // The pop bounces on the bell's notes: up on the first, a small dip, up again on the last.
@@ -984,6 +987,19 @@ export function nextUpItems(items: DayItem[], nowMin: number, mode: string, limi
   const picked = [...open].sort((a, b) => weight(a) - weight(b)).slice(0, limit);
   const at = (i: DayItem) => (i.minute === null ? 24 * 60 : i.kind === 'habit' && nowMin - i.minute > 180 ? 24 * 60 + 1 : Math.max(nowMin - 1, i.minute));
   return picked.sort((a, b) => at(a) - at(b));
+}
+
+// Livelier colors: each ring runs from a lighter tint of its color into the full color.
+// Plain Calm ignores it (the CSS only swaps the stroke when data-lively is on).
+export function RingGradient({ id, color }: { id: string; color: string }) {
+  return (
+    <defs>
+      <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" style={{ stopColor: `color-mix(in srgb, ${color} 62%, #ffffff)` }} />
+        <stop offset="100%" style={{ stopColor: color }} />
+      </linearGradient>
+    </defs>
+  );
 }
 
 // ---------- Slim ring row ----------
