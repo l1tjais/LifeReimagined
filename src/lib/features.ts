@@ -14,7 +14,7 @@ export type PartId =
   | 'health.habits' | 'health.food' | 'health.moving' | 'health.weight' | 'health.water' | 'health.sleep'
   | 'meals.kitchen'
   | 'money.earning' | 'money.bills' | 'money.budgets' | 'money.saving' | 'money.beforeBuy' | 'money.checkin' | 'money.noSpend' | 'money.bankNotes'
-  | 'plans.myDay' | 'plans.school' | 'plans.week' | 'plans.chapters'
+  | 'plans.myDay' | 'plans.rhythm' | 'plans.school' | 'plans.week' | 'plans.chapters'
   | 'life.outside' | 'life.bored' | 'life.people' | 'life.places';
 
 export type FeatureId = AreaId | PartId;
@@ -80,6 +80,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
     parts: [
       { id: 'plans.myDay', name: 'My day', desc: 'Your day as a timeline' },
       { id: 'plans.school', name: 'School', desc: 'Your school week' },
+      { id: 'plans.rhythm', name: 'Morning and evening', desc: 'A 20-second morning launch with 3 wins, and a calm wind-down at night' },
       { id: 'plans.week', name: 'Your week', desc: 'On Sunday: close last week, then plan the next' },
       { id: 'plans.chapters', name: 'Chapters', desc: 'A three-month theme Today leans toward' },
     ],

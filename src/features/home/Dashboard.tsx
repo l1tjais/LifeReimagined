@@ -50,6 +50,8 @@ import type { TabId } from '../../app/Shell';
 import { hapticSuccess, hapticTap, useIsCompact } from '../../lib/native';
 import { RoughDayCard, RoughDaySheet, WinsReminderCard, openRoughDay, openWins } from '../rough/RoughDay';
 import { roughSignal, roughToday, whenAgo, winsToShow } from '../rough/roughLogic';
+import { MorningLaunchSheet, WindDownSheet } from '../rhythm/Rhythm';
+import { launchDue, winsOn, windDownDue } from '../rhythm/rhythmLogic';
 
 export function Dashboard({
   onTab,
@@ -104,6 +106,7 @@ export function Dashboard({
   // Global "add" targeting energy opens the check-in sheet right here on home.
   const [energyOpen, setEnergyOpen] = useState(false);
   const [celebrate, setCelebrate] = useState(0);
+  const [rhythmOpen, setRhythmOpen] = useState<'morning' | 'evening' | null>(null);
   useAddEffect((target) => { if (target === 'energy') setEnergyOpen(true); });
 
   const outMinToday = data.outdoor.filter((o) => o.date === t).reduce((s, o) => s + o.minutes, 0);
@@ -332,6 +335,20 @@ export function Dashboard({
     },
     extra: [
       ...pauseTiles,
+      // Morning launch: 20 seconds to sort what's left from before and pick today's wins.
+      ...(launchDue(data, now) ? [{
+        key: 'launch', label: 'Morning launch', icon: 'Sun' as IconName, score: 150,
+        title: 'Pick today’s 3 wins',
+        body: 'Twenty seconds: what would make today count? Then you’re clear for the day.',
+        cta: 'Start', onAction: () => { hapticTap(); setRhythmOpen('morning'); },
+      }] : []),
+      // Evening wind-down: tick your wins, how you feel, then the screen goes away.
+      ...(windDownDue(data, now) ? [{
+        key: 'wind-down', label: 'Wind down', icon: 'MoonStars' as IconName, score: 150,
+        title: (() => { const w = winsOn(data, t); const d = w.filter((x) => x.done).length; return w.length ? `${d} of ${w.length} wins today` : 'Close the day'; })(),
+        body: 'A minute to look back: your wins, how you feel, time on the PC or TV. Then rest.',
+        cta: 'Wind down', onAction: () => { hapticTap(); setRhythmOpen('evening'); },
+      }] : []),
       // A low mood or energy today, or a low forecast: offer to make the day small.
       ...(lowDay ? [{
         key: 'rough-offer', label: 'Go easy', icon: 'Umbrella' as IconName, score: lowDay === 'forecast' ? 64 : 84,
@@ -670,6 +687,8 @@ export function Dashboard({
 
         <EnergySheet open={energyOpen} onClose={() => setEnergyOpen(false)} />
         <RoughDaySheet />
+        <MorningLaunchSheet open={rhythmOpen === 'morning'} onClose={() => setRhythmOpen(null)} />
+        <WindDownSheet open={rhythmOpen === 'evening'} onClose={() => setRhythmOpen(null)} />
         <Celebration trigger={celebrate} />
         <SeasonalTouch />
       </Stagger>

@@ -137,6 +137,31 @@ export interface Task {
   firstStep?: string;
   /** How many times it has slid to a later day. Only used to offer a smaller first step. */
   moved?: number;
+  /** One of the day's three wins, picked in the morning launch. */
+  win?: boolean;
+}
+
+/** The morning launch and evening wind-down for one day. */
+export interface DayCheckin {
+  date: string; // YYYY-MM-DD
+  launchedAt?: string; // ISO time the morning launch was done
+  skippedLaunch?: boolean; // "Not today"
+  windDownAt?: string; // ISO time the evening wind-down was done
+  skippedWindDown?: boolean;
+  mood?: 1 | 2 | 3 | 4 | 5;
+  moodId?: string; // the mood entry it added, so changing it replaces that one
+  /** Minutes on the PC or TV today, as you guessed it in the evening. */
+  pcTvMin?: number;
+  goodThing?: string;
+}
+
+export interface RhythmSettings {
+  /** A gentle reminder for the morning launch. Missing means off. */
+  morning?: boolean;
+  morningAt?: string; // HH:mm, missing means 08:00
+  /** A gentle reminder for the evening wind-down. Missing means off. */
+  evening?: boolean;
+  eveningAt?: string; // HH:mm, missing means 21:00
 }
 
 export interface Profile {
@@ -753,6 +778,7 @@ export interface AppData {
   foods: FoodItem[]; // your own food library: scanned, typed in, or picked from the basics
   foodLog: FoodEntry[]; // what you ate, one row per food
   foodDays: FoodDay[]; // days you didn't track, or only gave a rough total
+  checkins: DayCheckin[]; // morning launch and evening wind-down, one row a day
   skills: Skill[]; // skills you're building in tiny practice steps (Life → Skills)
   baseline?: DayZeroBaseline; // honest Day 0 snapshot
   about?: AboutYou; // what you told the app about yourself (Life → About you)
@@ -827,6 +853,7 @@ export interface AppData {
     features?: Partial<Record<string, boolean>>;
     phoneHealth?: PhoneHealthSettings; // steps, sleep and workouts from the phone (Android)
     food?: FoodSettings; // calorie target, pace and protein
+    rhythm?: RhythmSettings; // reminders for the morning launch and evening wind-down
     /** The monthly "what to drop" look at what you don't use (src/lib/dropReview.ts). */
     dropReview?: DropReviewState;
     /** Try new features early (src/lib/early.ts). Missing means off. */

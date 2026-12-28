@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { launchDue } from '../rhythm/rhythmLogic';
 import { motion } from 'framer-motion';
 import { useStore } from '../../lib/store';
 import { useToast } from '../../ui/Toast';
@@ -50,6 +51,8 @@ export function useAutomations() {
     if (fired.current.rollover === today) return;
     const hour = new Date().getHours();
     if (hour < 7 || hour >= 14) return;
+    // The morning launch asks about these one by one (today, later or drop), so wait for it.
+    if (launchDue(data)) return;
 
     const stale = data.tasks.filter((t) => !t.done && t.date && t.date < today);
     if (stale.length === 0) return;
@@ -73,7 +76,7 @@ export function useAutomations() {
         if (orig) { orig.date = today; orig.moved = (orig.moved ?? 0) + 1; }
       }
     });
-  }, [data.settings.automationsEnabled, data.tasks, today, toast, update]);
+  }, [data.settings.automationsEnabled, data.tasks, data.checkins, today, toast, update]);
 
   // 2. Morning shopping digest — once per day, when the list is waiting.
   useEffect(() => {

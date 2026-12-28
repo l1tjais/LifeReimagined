@@ -78,6 +78,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     foods: Array.isArray(d.foods) ? d.foods.filter((f) => f && typeof f === 'object' && typeof f.name === 'string' && f.per100) : [],
     foodLog: Array.isArray(d.foodLog) ? d.foodLog.filter((f) => f && typeof f === 'object' && typeof f.date === 'string') : [],
+    checkins: Array.isArray(d.checkins) ? d.checkins.filter((c) => c && typeof c === 'object' && typeof c.date === 'string') : [],
     foodDays: Array.isArray(d.foodDays) ? d.foodDays.filter((f) => f && typeof f === 'object' && typeof f.date === 'string') : [],
     skills: Array.isArray(d.skills) ? d.skills.filter((k) => k && typeof k === 'object' && Array.isArray(k.steps)).map((k) => ({ ...k, practice: Array.isArray(k.practice) ? k.practice : [] })) : [],
     noSpendDays: Array.isArray(d.noSpendDays) ? d.noSpendDays.filter((x) => typeof x === 'string') : [],
